@@ -1,10 +1,11 @@
 --!strict
--- Temporary, server-only store of captured anomalies per player. Pure, unit-tested.
--- Not saved between sessions (persistent data is a later phase): cleared when a
--- player leaves.
+-- Server-only store of captured anomalies per player. Pure, unit-tested.
+-- Saved with the player's profile (Phase 6): RestoreSaved on join, Clear on leave.
 --
--- An anomaly instance (by Uid) can only ever be held once across all players,
--- so the same capture can never be rewarded twice.
+-- An anomaly instance (by Uid) can only ever be held once across all players on a
+-- server (in an inventory or a chamber), so it can never be duplicated. Uids are
+-- unique across servers (Util/Uid), and the session lock keeps one profile on one
+-- server at a time.
 
 export type Item = {
 	Uid: string,
@@ -130,13 +131,50 @@ function CaptureInventory.Forget(self: Inventory, uid: string)
 	end
 end
 
--- Removes everything an owner holds (player left). Uids stay claimed: a captured
--- anomaly instance is gone from the world and must never be rewarded again.
+-- A returning player's saved items (validated profile). Capacity is not enforced
+-- here, so a saved anomaly is never lost. A uid held by anyone on this server is
+-- refused; a parked uid (left with its owner, see Clear) is taken back. Returns the
+-- number added.
+function CaptureInventory.RestoreSaved(self: Inventory, owner: any, items: { Item }): number
+	local list = self._items[owner]
+	if list == nil then
+		list = {}
+		self._items[owner] = list
+	end
+	local added = 0
+	for _, item in items do
+		local holder = self._holder[item.Uid]
+		if holder == nil or holder == STORED then
+			table.insert(list, table.clone(item))
+			self._holder[item.Uid] = owner
+			added += 1
+		end
+	end
+	return added
+end
+
+-- Marks a uid as being in a chamber (a saved chamber restored on join), so it can
+-- be retrieved into the inventory later but never added twice. False if another
+-- player holds it.
+function CaptureInventory.Claim(self: Inventory, uid: string): boolean
+	local holder = self._holder[uid]
+	if holder ~= nil and holder ~= STORED then
+		return false
+	end
+	self._holder[uid] = STORED
+	return true
+end
+
+-- Removes everything an owner holds (player left). The uids stay claimed (parked):
+-- nobody can Add them again, but the owner's saved profile can restore them with
+-- RestoreSaved / Claim when they come back.
 function CaptureInventory.Clear(self: Inventory, owner: any)
 	local items = self._items[owner]
 	if items then
 		for _, item in items do
-			self._holder[item.Uid] = false -- still claimed, but no reference to the departed owner
+			if self._holder[item.Uid] == owner then
+				self._holder[item.Uid] = STORED
+			end
 		end
 	end
 	self._items[owner] = nil

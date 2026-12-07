@@ -10,7 +10,8 @@
 --   * capture XP is paid once per anomaly uid for the whole server
 --   * discovery and first-containment XP once per species per player
 --   * recapture XP only for helping with someone else's anomaly, once per uid
---   * no time-based resets (no daily contracts until saving exists)
+--   * no time-based resets; progress, completed contracts and counted uids are
+--     saved with the profile (Export / Open with saved data)
 
 local Ledger = require(script.Parent.Ledger)
 
@@ -84,23 +85,85 @@ function Progression.rankOf(xp: number, ranks: { any }): (number, number?)
 	return index, if nextRank then nextRank.Xp else nil
 end
 
-function Progression.Open(self: Progression, key: any)
+export type Saved = {
+	Xp: number,
+	Discovered: { string },
+	Contained: { string },
+	Contracts: { [string]: { Progress: number, Done: boolean, Counted: { string } } },
+	ResearchCarry: number,
+	Helped: { string },
+}
+
+local function toSet(list: { string }?): { [string]: boolean }
+	local set = {}
+	for _, s in list or {} do
+		set[s] = true
+	end
+	return set
+end
+
+local function toList(set: { [string]: boolean }, limit: number?): { string }
+	local list = {}
+	for s in set do
+		table.insert(list, s)
+	end
+	table.sort(list)
+	if limit then
+		while #list > limit do
+			table.remove(list, 1)
+		end
+	end
+	return list
+end
+
+-- Opens a player's progression, from `saved` (validated profile) or fresh.
+function Progression.Open(self: Progression, key: any, saved: Saved?)
 	if self._profiles[key] then
 		return
 	end
 	local contracts = {}
 	for _, contract in self.Config.Contracts do
-		contracts[contract.Id] = { Progress = 0, Done = false, Counted = {} }
+		local s = if saved then saved.Contracts[contract.Id] else nil
+		contracts[contract.Id] = {
+			Progress = if s then s.Progress else 0,
+			Done = if s then s.Done else false,
+			Counted = toSet(if s then s.Counted else nil),
+		}
 	end
+	local xp = if saved then saved.Xp else 0
 	self._profiles[key] = {
-		Xp = 0,
-		Rank = 1,
-		Discovered = {},
-		Contained = {},
+		Xp = xp,
+		Rank = (Progression.rankOf(xp, self.Config.Ranks)),
+		Discovered = toSet(if saved then saved.Discovered else nil),
+		Contained = toSet(if saved then saved.Contained else nil),
 		Contracts = contracts,
 		Secure = {},
-		ResearchCarry = 0,
-		Helped = {},
+		ResearchCarry = if saved then saved.ResearchCarry else 0,
+		Helped = toSet(if saved then saved.Helped else nil),
+	}
+end
+
+-- The saved form of a player's progression, or nil. Secure streaks are not saved:
+-- the contract needs one continuous stretch.
+function Progression.Export(self: Progression, key: any, helpedLimit: number?): Saved?
+	local profile = self._profiles[key]
+	if profile == nil then
+		return nil
+	end
+	local contracts = {}
+	for id, state in profile.Contracts do
+		if state.Progress > 0 or state.Done or next(state.Counted) then
+			contracts[id] =
+				{ Progress = math.floor(state.Progress), Done = state.Done, Counted = toList(state.Counted) }
+		end
+	end
+	return {
+		Xp = profile.Xp,
+		Discovered = toList(profile.Discovered),
+		Contained = toList(profile.Contained),
+		Contracts = contracts,
+		ResearchCarry = profile.ResearchCarry,
+		Helped = toList(profile.Helped, helpedLimit),
 	}
 end
 

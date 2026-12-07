@@ -16,7 +16,9 @@
 --   * Chamber state is replicated as attributes on the chamber room model once a
 --     second (only when changed); the control room dashboard reads them.
 --   * Breaches are reported to BreachService (OnBreach), which owns the escape.
---   * Nothing is saved: when an owner leaves, their chambers are emptied (OnCleared).
+--   * Saved (Phase 6): the leave snapshot is taken before the chambers are emptied
+--     (DataService:Capture), and RestoreChambers puts a returning owner's anomalies
+--     back into whichever facility they are given (OfflineRules).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -42,6 +44,8 @@ local FacilityBuilder = require(Server.World.FacilityBuilder)
 local UpgradeVisuals = require(Server.World.UpgradeVisuals)
 local Income = require(Server.Economy.Income)
 local EconomyConfig = require(Shared.Economy.EconomyConfig)
+local Uid = require(Server.Util.Uid)
+local ProfileSections = require(Server.Data.ProfileSections)
 
 type Chamber = ContainmentManager.Chamber
 
@@ -84,6 +88,7 @@ local FacilityService: any
 local CaptureService: any
 local AnomalyService: any
 local NetService: any
+local DataService: any
 local manager: ContainmentManager.Manager
 local rigs: { [string]: Rig } = {}
 local rng = Rng.new()
@@ -539,6 +544,9 @@ local function rigFacility(facilityId: number, facility: Model)
 end
 
 local function onReleased(facilityId: number, player: Player)
+	if DataService then
+		DataService:Capture(player, facilityId) -- save what is in the chambers first
+	end
 	local cleared = manager:ClearFacility(facilityId)
 	for _, slot in SLOTS do
 		local key = ContainmentManager.keyOf(facilityId, slot)
@@ -686,8 +694,6 @@ end
 -- Studio-only debug hook (never created in live servers)
 ---------------------------------------------------------------------------
 
-local debugUid = 0
-
 local function createDebugHook()
 	if not DebugAccess.enabled() then
 		return
@@ -723,14 +729,14 @@ local function createDebugHook()
 			if player == nil or not player:IsA("Player") or AnomalyDefinitions.get(args[2]) == nil then
 				return "bad args"
 			end
-			debugUid += 1
+			local uid = Uid.new("D")
 			local ok, reason = CaptureService:GetInventoryStore():Add(player, {
-				Uid = "D" .. debugUid,
+				Uid = uid,
 				AnomalyId = args[2],
-				CapturedAt = os.clock(),
+				CapturedAt = os.time(),
 			})
 			CaptureService:SendInventory(player)
-			return if ok then "D" .. debugUid else reason
+			return if ok then uid else reason
 		elseif command == "State" then
 			local out = {}
 			for _, chamber in manager:Chambers() do
@@ -766,6 +772,7 @@ function ContainmentService:Init(services: { [string]: any })
 	CaptureService = services.CaptureService
 	AnomalyService = services.AnomalyService
 	NetService = services.NetService
+	DataService = services.DataService
 	assert(
 		FacilityService and CaptureService and AnomalyService and NetService,
 		"ContainmentService needs FacilityService, CaptureService, AnomalyService and NetService"
@@ -928,6 +935,28 @@ function ContainmentService:SetFacilityUpgrades(facilityId: number, effects: any
 		facility:SetAttribute(A.Upgrades, table.concat(owned, ","))
 	end
 	applyVisuals(facilityId)
+end
+
+function ContainmentService:GetManager(): ContainmentManager.Manager
+	return manager
+end
+
+-- A returning owner's saved chambers (profile Chambers) go back into facility
+-- `facilityId`. Returns ProfileSections.ChamberResult.
+function ContainmentService:RestoreChambers(facilityId: number, saved: { [string]: any }): any
+	local now = os.clock()
+	local result = ProfileSections.applyChambers({ Containment = manager } :: any, facilityId, saved, now)
+	for _, slot in result.Restored do
+		local chamber = manager:Get(facilityId, slot)
+		local rig = rigs[ContainmentManager.keyOf(facilityId, slot)]
+		if chamber and rig then
+			setCellOpen(rig, false)
+			showContained(rig, chamber)
+			publish(rig, chamber, now)
+		end
+	end
+	sendDashboards(true)
+	return result
 end
 
 -- Builds and rigs expansion chamber `slot` (C / D) at a facility. Returns true if it

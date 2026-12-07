@@ -462,6 +462,69 @@ function ContainmentManager.CompleteRecapture(self: Manager, uid: string, now: n
 	return chamber
 end
 
+-- Puts a saved anomaly back into an empty chamber (owner rejoined, Phase 6). The
+-- uid is claimed in the inventory so it exists once. `stability` / `needActive`
+-- come from OfflineRules.restore. Timers restart: Critical must last
+-- MinCriticalTime again and ReturnGrace applies from `now`.
+-- Reasons: UnknownChamber, Occupied, UnknownAnomaly, Duplicate.
+function ContainmentManager.RestoreChamber(
+	self: Manager,
+	facilityId: number,
+	slot: string,
+	item: CaptureInventory.Item,
+	stability: number,
+	needActive: boolean,
+	now: number
+): (Chamber?, string?)
+	local chamber = self._chambers[ContainmentManager.keyOf(facilityId, slot)]
+	if chamber == nil then
+		return nil, "UnknownChamber"
+	end
+	if chamber.State ~= "Empty" then
+		return nil, "Occupied"
+	end
+	local anomalyKey = self._world.keyOf(item.AnomalyId)
+	if anomalyKey == nil then
+		return nil, "UnknownAnomaly"
+	end
+	if self._byUid[item.Uid] or not self.Inventory:Claim(item.Uid) then
+		return nil, "Duplicate"
+	end
+	chamber.State = "Contained"
+	chamber.Uid = item.Uid
+	chamber.AnomalyId = item.AnomalyId
+	chamber.AnomalyKey = anomalyKey
+	chamber.Item = table.clone(item)
+	chamber.Stability = math.clamp(stability, 0, self.Config.MaxStability)
+	chamber.Status = ContainmentManager.statusOf(chamber.Stability, self.Config)
+	chamber.CriticalSince = nil
+	chamber.Home = true
+	chamber.HomeSince = now
+	scheduleNeed(self, chamber, now)
+	if needActive and self:RequirementOf(chamber) then
+		chamber.NeedActive = true
+		chamber.NeedSince = now
+	end
+	self._byUid[item.Uid] = chamber
+	return chamber
+end
+
+-- Brings a contained chamber's next maintenance need forward to at most `delay`
+-- seconds from now (tutorial: the first maintenance comes quickly). Only ever
+-- makes a need come sooner. Returns true if a chamber was changed.
+function ContainmentManager.RequestNeedSoon(self: Manager, facilityId: number, delay: number, now: number): boolean
+	for _, chamber in self:Chambers() do
+		if chamber.FacilityId == facilityId and chamber.State == "Contained" and self:RequirementOf(chamber) then
+			if chamber.NeedActive then
+				return true
+			end
+			chamber.NextNeedAt = math.min(chamber.NextNeedAt, now + delay)
+			return true
+		end
+	end
+	return false
+end
+
 -- Testing aid (Studio debug hook only): sets a contained chamber's stability and,
 -- optionally, starts its maintenance need now.
 function ContainmentManager.DebugSet(

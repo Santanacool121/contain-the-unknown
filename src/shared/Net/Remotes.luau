@@ -115,6 +115,36 @@ local Remotes = {
 		EconomyFeedback = {
 			Direction = "ServerToClient",
 		} :: EventSpec,
+
+		-- Phase 6: saved data. The player's profile state:
+		-- (status: "Loading" | "Loaded" | "Retrying" | "Failed", data: { Message, Settings? }).
+		ProfileStatus = {
+			Direction = "ServerToClient",
+		} :: EventSpec,
+
+		-- The player asks to try loading their profile again after "Failed". No arguments.
+		ProfileRetry = {
+			Direction = "ClientToServer",
+			RateLimit = { Max = 2, Window = 10 },
+		} :: EventSpec,
+
+		-- Change one player setting: (key: string, value: boolean | number), validated
+		-- against ProfileSchema.SettingsSpec.
+		UpdateSetting = {
+			Direction = "ClientToServer",
+			RateLimit = { Max = 10, Window = 5 },
+		} :: EventSpec,
+
+		-- Tutorial state: ({ Active, Step, Count, Title, Text, Done }).
+		TutorialUpdate = {
+			Direction = "ServerToClient",
+		} :: EventSpec,
+
+		-- Tutorial input: (action: "Skip" | "OpenedShop" | "Restart").
+		TutorialAction = {
+			Direction = "ClientToServer",
+			RateLimit = { Max = 6, Window = 5 },
+		} :: EventSpec,
 	},
 }
 

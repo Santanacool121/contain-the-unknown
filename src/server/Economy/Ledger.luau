@@ -5,7 +5,8 @@
 --   * Every change goes through Credit / Debit with a reason, and is logged.
 --   * A Credit with a `once` id is paid at most once per player (contract rewards,
 --     first-time bonuses), so a reward can never be duplicated.
---   * Session-based: Open on join, Close on leave. Nothing is saved until Phase 6.
+--   * Open on join (from the saved profile, Phase 6), Close on leave. Export gives
+--     the saved form; `Earned` is lifetime earnings, `SessionEarned` this visit only.
 
 export type Transaction = {
 	Amount: number, -- positive = credit, negative = debit
@@ -16,7 +17,8 @@ export type Transaction = {
 
 type Account = {
 	Balance: number,
-	Earned: number, -- total credited this session (income, rewards)
+	Earned: number, -- total ever credited (income, rewards), saved
+	SessionEarned: number, -- credited since joining this server
 	Spent: number,
 	Log: { Transaction },
 	Once: { [string]: boolean },
@@ -40,14 +42,46 @@ local function validAmount(amount: any): boolean
 	return typeof(amount) == "number" and amount == amount and amount > 0 and amount < math.huge and amount % 1 == 0
 end
 
--- Starts a player's account at StartingBalance. Opening an open account does nothing.
-function Ledger.Open(self: Ledger, key: any, now: number)
+export type Saved = { Balance: number, Earned: number, Spent: number, Once: { string } }
+
+-- Opens a player's account: from `saved` (a returning player's profile, already
+-- validated) or at StartingBalance. Opening an open account does nothing.
+function Ledger.Open(self: Ledger, key: any, now: number, saved: Saved?)
 	if self._accounts[key] then
 		return
 	end
+	if saved then
+		local once = {}
+		for _, id in saved.Once do
+			once[id] = true
+		end
+		self._accounts[key] = {
+			Balance = saved.Balance,
+			Earned = saved.Earned,
+			SessionEarned = 0,
+			Spent = saved.Spent,
+			Log = { { Amount = 0, Balance = saved.Balance, Reason = "Loaded", At = now } },
+			Once = once,
+		}
+		return
+	end
 	local start = self.Config.StartingBalance
-	self._accounts[key] = { Balance = start, Earned = 0, Spent = 0, Log = {}, Once = {} }
+	self._accounts[key] = { Balance = start, Earned = 0, SessionEarned = 0, Spent = 0, Log = {}, Once = {} }
 	table.insert(self._accounts[key].Log, { Amount = start, Balance = start, Reason = "StartingBalance", At = now })
+end
+
+-- The saved form of an open account, or nil.
+function Ledger.Export(self: Ledger, key: any): Saved?
+	local account = self._accounts[key]
+	if account == nil then
+		return nil
+	end
+	local once = {}
+	for id in account.Once do
+		table.insert(once, id)
+	end
+	table.sort(once)
+	return { Balance = account.Balance, Earned = account.Earned, Spent = account.Spent, Once = once }
 end
 
 -- Removes the account (player left). Returns the final balance, or nil.
@@ -69,6 +103,11 @@ end
 function Ledger.Earned(self: Ledger, key: any): number
 	local account = self._accounts[key]
 	return if account then account.Earned else 0
+end
+
+function Ledger.SessionEarned(self: Ledger, key: any): number
+	local account = self._accounts[key]
+	return if account then account.SessionEarned else 0
 end
 
 function Ledger.CanAfford(self: Ledger, key: any, amount: number): boolean
@@ -112,6 +151,7 @@ function Ledger.Credit(
 		account.Once[once] = true
 	end
 	account.Earned += amount
+	account.SessionEarned += amount
 	record(self, account, amount, reason, now)
 	return true
 end

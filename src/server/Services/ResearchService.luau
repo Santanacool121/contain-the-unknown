@@ -13,6 +13,7 @@
 --   Research XP  income actually paid (EconomyService:OnIncome)
 --
 -- Contract rewards are paid through the EconomyService ledger with once-only ids.
+-- Progress is saved with the profile (DataService opens it from the save).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -38,6 +39,7 @@ local CaptureService: any
 local ContainmentService: any
 local AnomalyService: any
 local FacilityService: any
+local DataService: any
 
 local progression: Progression.Progression
 
@@ -98,11 +100,6 @@ local function onScanDiscover(player: Player, uid: string)
 	discover(player, info.AnomalyId)
 end
 
-local function onPlayerAdded(player: Player)
-	progression:Open(player)
-	EconomyService:MarkDirty(player)
-end
-
 function ResearchService:Init(services: { [string]: any })
 	NetService = services.NetService
 	EconomyService = services.EconomyService
@@ -110,6 +107,7 @@ function ResearchService:Init(services: { [string]: any })
 	ContainmentService = services.ContainmentService
 	AnomalyService = services.AnomalyService
 	FacilityService = services.FacilityService
+	DataService = services.DataService
 	assert(
 		NetService and EconomyService and CaptureService and ContainmentService and AnomalyService and FacilityService,
 		"ResearchService needs NetService, EconomyService, CaptureService, ContainmentService, AnomalyService, FacilityService"
@@ -119,11 +117,11 @@ function ResearchService:Init(services: { [string]: any })
 end
 
 function ResearchService:Start()
-	Players.PlayerAdded:Connect(onPlayerAdded)
-	for _, player in Players:GetPlayers() do
-		onPlayerAdded(player)
-	end
+	-- Progression is opened from the saved profile by DataService (ProfileSections).
 	Players.PlayerRemoving:Connect(function(player: Player)
+		if DataService then
+			DataService:Capture(player)
+		end
 		progression:Close(player)
 	end)
 
@@ -172,6 +170,14 @@ end
 ---------------------------------------------------------------------------
 -- API
 ---------------------------------------------------------------------------
+
+function ResearchService:GetProgression(): Progression.Progression
+	return progression
+end
+
+function ResearchService:ForgetPlayer(player: Player)
+	progression:Close(player)
+end
 
 function ResearchService:Snapshot(player: Player): Progression.Snapshot?
 	return progression:Snapshot(player)

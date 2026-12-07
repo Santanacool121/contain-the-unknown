@@ -7,8 +7,9 @@
 --     equipped tool, line of sight, observation) from the engine and AnomalyService.
 --   * Ticks running attempts every TICK seconds and sends feedback to the player.
 --   * Applies equipment disruption from anomalies (Void pulse, Watcher reach).
---   * Keeps the temporary inventory (CaptureInventory) and sends it to its owner.
---     Nothing is saved; it is cleared when the player leaves.
+--   * Keeps the inventory (CaptureInventory) and sends it to its owner. It is saved
+--     with the profile (DataService restores it on join); captures are refused until
+--     the profile has loaded, and on leave the save snapshot is taken first.
 --   * Emergency recapture (Phase 4): escaped anomalies are captured cooperatively and
 --     go back to their owner's chamber (OnRecaptured -> BreachService), never into
 --     the capturer's inventory.
@@ -40,6 +41,7 @@ local CaptureService = {
 
 local NetService: any
 local AnomalyService: any
+local DataService: any
 local inventory: CaptureInventory.Inventory
 local manager: CaptureManager.Manager
 local scanners: { [Player]: Tool } = {}
@@ -171,6 +173,10 @@ local function disrupt(player: Player, duration: number)
 end
 
 local function onCaptureStart(player: Player, uid: string)
+	if DataService and not DataService:IsLoaded(player) then
+		feedback(player, "Rejected", { Uid = uid, Reason = "NotReady" })
+		return
+	end
 	local event, reason = manager:Start(player, uid, os.clock())
 	if event then
 		handle(event)
@@ -215,6 +221,7 @@ end
 function CaptureService:Init(services: { [string]: any })
 	NetService = services.NetService
 	AnomalyService = services.AnomalyService
+	DataService = services.DataService
 	assert(NetService and AnomalyService, "CaptureService needs NetService and AnomalyService")
 
 	inventory = CaptureInventory.new(Equipment.Inventory.Capacity)
@@ -230,6 +237,10 @@ function CaptureService:Start()
 		task.spawn(onPlayerAdded, player)
 	end
 	Players.PlayerRemoving:Connect(function(player: Player)
+		if DataService then
+			DataService:Capture(player) -- save snapshot before the inventory is cleared
+		end
+		inventory:Clear(player)
 		local session = manager:GetSession(player)
 		manager:RemovePlayer(player)
 		if session then
@@ -275,6 +286,20 @@ function CaptureService:Start()
 			log:Error("Capture tick failed: " .. tostring(err))
 		end
 	end)
+end
+
+-- Forgets the player's inventory and scanner upgrade (debug reload; leaving does
+-- the same in its PlayerRemoving handler).
+function CaptureService:ForgetPlayer(player: Player)
+	local session = manager:GetSession(player)
+	manager:RemovePlayer(player)
+	if session then
+		refreshCapturing(session.Uid)
+	end
+	inventory:Clear(player)
+	scannerTier[player] = nil
+	manager:SetChannelMultiplier(player, 1)
+	sendInventory(player)
 end
 
 -- Read-only copy of a player's captured anomalies.

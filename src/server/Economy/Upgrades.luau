@@ -7,7 +7,7 @@
 --   * upgrades can only be bought at the player's own facility (shop terminal), and
 --     facility upgrades need a facility
 --   * scanner bonuses do not stack: the best owned ChannelMultiplier applies
---   * session-based: Clear when the player leaves (no saving until Phase 6)
+--   * saved with the profile (Phase 6): Restore on join, Clear when the player leaves
 
 local Ledger = require(script.Parent.Ledger)
 
@@ -161,7 +161,19 @@ function Upgrades.Effects(self: Upgrades, key: any): Effects
 	return effects
 end
 
--- Player left: everything they bought is gone (session-based).
+-- A returning player's purchases (ids from the validated profile). Unknown ids are
+-- ignored; nothing is charged.
+function Upgrades.Restore(self: Upgrades, key: any, ids: { string })
+	local owned = {}
+	for _, id in ids do
+		if self:Find(id) then
+			owned[id] = true
+		end
+	end
+	self._owned[key] = owned
+end
+
+-- Player left: their purchases are forgotten by this server (the profile keeps them).
 function Upgrades.Clear(self: Upgrades, key: any)
 	self._owned[key] = nil
 end

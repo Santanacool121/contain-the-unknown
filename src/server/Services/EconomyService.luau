@@ -8,7 +8,10 @@
 --     breached and escaped earn nothing). One scheduled loop, no per-frame work.
 --   * Upgrades apply to the buyer's scanner, inventory and facility, with visible
 --     changes (ContainmentService / CaptureService), and are cleared when they leave.
---   * Session-based: everything is dropped when the player leaves (no saving yet).
+--   * Saved (Phase 6): DataService opens the account from the player's profile
+--     (ProfileSections) and calls ApplyEffects; this service never opens an account
+--     on its own, so nothing can be bought before the profile has loaded. On leave
+--     DataService:Capture runs first, then the account is forgotten.
 
 local Players = game:GetService("Players")
 local ServerStorage = game:GetService("ServerStorage")
@@ -38,6 +41,7 @@ local FacilityService: any
 local CaptureService: any
 local ContainmentService: any
 local ResearchService: any
+local DataService: any
 
 local ledger: Ledger.Ledger
 local upgrades: Upgrades.Upgrades
@@ -197,9 +201,15 @@ local function sendDirty()
 	end
 end
 
-local function onPlayerAdded(player: Player)
-	ledger:Open(player, os.clock())
-	EconomyService:MarkDirty(player)
+local function forget(player: Player)
+	local final = ledger:Close(player)
+	upgrades:Clear(player)
+	accumulator:Forget(player)
+	dirty[player] = nil
+	lastSent[player] = nil
+	if final then
+		log:Debug(`{player.Name} left with {final} CR`)
+	end
 end
 
 function EconomyService:Init(services: { [string]: any })
@@ -208,6 +218,7 @@ function EconomyService:Init(services: { [string]: any })
 	CaptureService = services.CaptureService
 	ContainmentService = services.ContainmentService
 	ResearchService = services.ResearchService
+	DataService = services.DataService
 	assert(
 		NetService and FacilityService and CaptureService and ContainmentService,
 		"EconomyService needs NetService, FacilityService, CaptureService and ContainmentService"
@@ -251,19 +262,11 @@ end
 
 function EconomyService:Start()
 	createDebugHook()
-	Players.PlayerAdded:Connect(onPlayerAdded)
-	for _, player in Players:GetPlayers() do
-		onPlayerAdded(player)
-	end
 	Players.PlayerRemoving:Connect(function(player: Player)
-		local final = ledger:Close(player)
-		upgrades:Clear(player)
-		accumulator:Forget(player)
-		dirty[player] = nil
-		lastSent[player] = nil
-		if final then
-			log:Debug(`{player.Name} left with {final} CR (session only, not saved)`)
+		if DataService then
+			DataService:Capture(player) -- save snapshot before the account is forgotten
 		end
+		forget(player)
 	end)
 	-- A late facility assignment (someone left) gets the new owner's facility upgrades.
 	FacilityService:OnLateAssignment(function(player: Player)
@@ -299,6 +302,27 @@ end
 
 function EconomyService:GetLedger(): Ledger.Ledger
 	return ledger
+end
+
+function EconomyService:GetUpgrades(): Upgrades.Upgrades
+	return upgrades
+end
+
+-- Applies the player's purchases to their scanner, inventory and facility
+-- (DataService calls it after loading a profile). Idempotent.
+function EconomyService:ApplyEffects(player: Player)
+	applyEffects(player)
+	EconomyService:MarkDirty(player)
+end
+
+-- Drops the player's account and purchases from this server (leave / debug reload).
+function EconomyService:ForgetPlayer(player: Player)
+	forget(player)
+end
+
+-- True while the player stands on the plot of their own facility.
+function EconomyService:IsAtOwnFacility(player: Player): boolean
+	return atOwnFacility(player, FacilityService:GetFacilityId(player))
 end
 
 function EconomyService:GetBalance(player: Player): number

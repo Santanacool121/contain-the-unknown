@@ -26,6 +26,7 @@ local Logger = require(Shared.Logger)
 
 local FacilityRegistry = require(script.Parent.Parent.Facilities.FacilityRegistry)
 local FacilityBuilder = require(script.Parent.Parent.World.FacilityBuilder)
+local DebugAccess = require(script.Parent.Parent.Util.DebugAccess)
 
 local log = Logger.new("FacilityService")
 
@@ -168,6 +169,23 @@ end
 -- SpawnService calls this before the first spawn so players appear at their facility.
 function FacilityService:EnsureAssigned(player: Player): number?
 	return assign(player)
+end
+
+-- Studio testing aid (DataService "Reload"): releases the player's facility as if
+-- they had left (it is rebuilt) and assigns them the lowest free one again, which is
+-- how a returning player is reconstructed on a different plot.
+function FacilityService:DebugReassign(player: Player): number?
+	if not DebugAccess.enabled() then
+		return nil
+	end
+	onPlayerRemoving(player)
+	local id = assign(player)
+	if id then
+		for _, listener in assignedListeners do
+			task.spawn(listener, player, id)
+		end
+	end
+	return id
 end
 
 -- Where `player` should spawn: their facility's spawn point, or nil (use HQ).

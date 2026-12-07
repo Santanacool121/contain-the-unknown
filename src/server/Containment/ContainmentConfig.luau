@@ -97,8 +97,11 @@ local ContainmentConfig = {
 		AlarmSoundId = "rbxasset://sounds/electronicpingshort.wav", -- ships with the client
 		AlarmVolume = 0.5,
 		-- What happens to an escaped anomaly if its owner leaves the game:
-		--   "Remove": it is removed after OwnerLeftDelay seconds (no permanent loss: nothing is saved yet)
-		--   "Wild":   it is moved to the exploration zone as an ordinary wild anomaly
+		--   "Remove": it is removed after OwnerLeftDelay seconds. No loss: the owner's
+		--             profile saved it as a breached chamber, and it comes back in a
+		--             recovery state when they return (Data/OfflineRules).
+		--   "Wild":   it is moved to the exploration zone as an ordinary wild anomaly.
+		--             Must not be used with saving: the saved uid would exist twice.
 		OwnerLeftPolicy = "Remove",
 		OwnerLeftDelay = 0,
 	}),

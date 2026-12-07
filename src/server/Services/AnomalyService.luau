@@ -42,6 +42,7 @@ local AnomalyStateMachine = require(AnomaliesFolder.AnomalyStateMachine)
 local Common = require(AnomaliesFolder.Behaviors.Common)
 local Observation = require(AnomaliesFolder.Observation)
 local Rng = require(Server.Util.Rng)
+local Uid = require(Server.Util.Uid)
 local Steering = require(AnomaliesFolder.Steering)
 local ZoneBuilder = require(Server.World.ZoneBuilder)
 
@@ -228,7 +229,7 @@ end
 
 local function spawnAnomaly(def: Definition, point: AnomalySpawner.SpawnPoint, now: number)
 	nextUid += 1
-	local uid = "A" .. nextUid
+	local uid = Uid.new("A") -- unique across servers (anomalies are saved)
 	local cf = CFrame.new(point.Position + Vector3.new(0, def.Model.HoverHeight, 0))
 		* CFrame.Angles(0, rng:range(0, math.pi * 2), 0)
 	local model = AnomalyModels.build(def, cf, uid)
