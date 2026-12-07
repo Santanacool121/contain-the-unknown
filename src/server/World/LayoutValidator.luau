@@ -1,0 +1,83 @@
+--!strict
+-- Checks the world and facility layout tables for mistakes before anything is
+-- built. Pure function: returns a list of problems (empty = valid), so it can be
+-- unit-tested and reused by WorldService.
+
+local LayoutValidator = {}
+
+function LayoutValidator.check(world: any, facility: any, expectedPlots: number?): { string }
+	local problems: { string } = {}
+	local function problem(message: string)
+		table.insert(problems, message)
+	end
+
+	local plotW, plotD = facility.PlotSize.X, facility.PlotSize.Y
+	local avenueEdge = world.Avenue.Width / 2 + world.Avenue.SidewalkWidth
+	local per = world.Perimeter
+	local ids: { [number]: boolean } = {}
+
+	if expectedPlots and #world.Plots ~= expectedPlots then
+		problem(`{#world.Plots} plots, expected {expectedPlots}`)
+	end
+
+	for i, a in world.Plots do
+		if ids[a.Id] then
+			problem(`duplicate plot id {a.Id}`)
+		end
+		ids[a.Id] = true
+		local x, z = a.Position.X, a.Position.Z
+		if math.abs(x) - plotW / 2 < avenueEdge then
+			problem(`plot {a.Id} overlaps the avenue`)
+		end
+		if x - plotW / 2 < per.MinX + per.Thickness / 2 or x + plotW / 2 > per.MaxX - per.Thickness / 2 then
+			problem(`plot {a.Id} crosses the perimeter wall`)
+		end
+		if z - plotD / 2 < per.MinZ + per.Thickness / 2 or z + plotD / 2 > per.MaxZ - per.Thickness / 2 then
+			problem(`plot {a.Id} crosses the perimeter wall`)
+		end
+		for j = i + 1, #world.Plots do
+			local b = world.Plots[j]
+			if math.abs(x - b.Position.X) < plotW and math.abs(z - b.Position.Z) < plotD then
+				problem(`plots {a.Id} and {b.Id} overlap`)
+			end
+		end
+	end
+
+	-- Rooms must stay inside the plot and must not overlap each other.
+	local names: { [string]: boolean } = {}
+	for i, room in facility.Rooms do
+		if names[room.Name] then
+			problem(`duplicate room name {room.Name}`)
+		end
+		names[room.Name] = true
+		local hx, hz = room.Size.X / 2, room.Size.Y / 2
+		if math.abs(room.Center.X) + hx > plotW / 2 or math.abs(room.Center.Y) + hz > plotD / 2 then
+			problem(`room {room.Name} extends outside the plot`)
+		end
+		for j = i + 1, #facility.Rooms do
+			local other = facility.Rooms[j]
+			local overlapX = math.abs(room.Center.X - other.Center.X) < (room.Size.X + other.Size.X) / 2 - 1e-3
+			local overlapZ = math.abs(room.Center.Y - other.Center.Y) < (room.Size.Y + other.Size.Y) / 2 - 1e-3
+			if overlapX and overlapZ then
+				problem(`rooms {room.Name} and {other.Name} overlap`)
+			end
+		end
+	end
+
+	for _, conn in facility.Connections do
+		if not names[conn.A] or not names[conn.B] then
+			problem(`connection {conn.A} -> {conn.B} refers to an unknown room`)
+		end
+	end
+
+	for _, slot in facility.ExpansionSlots do
+		local hx, hz = slot.Size.X / 2, slot.Size.Y / 2
+		if math.abs(slot.Center.X) + hx > plotW / 2 or math.abs(slot.Center.Y) + hz > plotD / 2 then
+			problem(`expansion slot {slot.Name} extends outside the plot`)
+		end
+	end
+
+	return problems
+end
+
+return LayoutValidator

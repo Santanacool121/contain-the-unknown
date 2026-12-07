@@ -16,6 +16,7 @@ All free:
 | Rojo | 7.7.1 (pinned) | Syncs `src/` into Studio, builds place files |
 | Selene | 0.33.0 (pinned) | Luau linter |
 | StyLua | 2.6.0 (pinned) | Luau formatter |
+| [Lune](https://github.com/lune-org/lune) | 0.11.2 (pinned) | Runs automated tests outside Studio (MPL-2.0) |
 
 Tool versions are pinned in [`rokit.toml`](rokit.toml) so everyone uses the same ones.
 
@@ -27,7 +28,7 @@ winget install --id Rojo.Rokit -e
 rokit self-install          # adds ~/.rokit/bin to PATH; open a new terminal afterwards
 git clone https://github.com/Santanacool121/contain-the-unknown.git
 cd contain-the-unknown
-rokit install               # installs rojo, selene, stylua at the pinned versions
+rokit install               # installs rojo, selene, stylua, lune at the pinned versions
 rojo plugin install         # installs the Rojo plugin into Roblox Studio
 ```
 
@@ -42,12 +43,35 @@ rojo plugin install         # installs the Rojo plugin into Roblox Studio
 3. Open the **Plugins** tab, click **Rojo**, then **Connect** (default `localhost:34872`).
 4. Studio now mirrors `src/`. Edit `.luau` files in your editor; changes appear in Studio within a second.
    Do not edit synced scripts inside Studio — Rojo overwrites them from disk.
-5. Press **Play** (F5). The Output window should show, among others:
+5. Press **Play** (F5). The world is generated when the game starts (it is not visible in edit mode). The Output window should show, among others:
    ```
+   [CTU][Server][WorldService] World built in … ms (8 plots)
+   [CTU][Server][FacilityService] Built 8 facilities in … ms
    [CTU][Server][Boot] Server ready
+   [CTU][Server][FacilityService] Assigned facility 1 to <you>
    [CTU][Client][Boot] Client ready
    [CTU][Client][Session] Connected to server v0.1.0
+   [CTU][Client][Facility] Assigned facility 1
+   [CTU][Client][Facility] Character appeared at (-42, -70), facility 1
    ```
+   You should appear directly in front of facility 01 (never at HQ), its sign showing your username, and a tag in the bottom-left corner reading `FACILITY 01 // ASSIGNED`.
+
+Optional one-time place setting for the intended lighting: in the Explorer select **Lighting** and set **Technology** to **Future**.
+
+Characters are loaded by the server (`Players.CharacterAutoLoads` is off in `default.project.json`), so do not turn it back on in the place.
+
+## Multiplayer playtest in Studio
+
+1. With Rojo connected, use the play-mode dropdown next to the Play button (or the **Test** tab).
+2. Choose **Server & Clients** (older Studio: **Local Server**), set the player count to **2** or **3**, and click **Start**. Studio opens one server window and one window per player.
+3. Check in the **server** window's Output:
+   - `Assigned facility 1 …`, `Assigned facility 2 …`, `Assigned facility 3 …` — one per player, no number repeated.
+   - No `ERROR` lines from `[CTU]`.
+4. In each player window: the player stands at their own facility, the bottom-left tag shows a different number, and the signs on facilities 01–03 show the three usernames (04–08 show `VACANT`).
+5. In one player window press **Esc → Leave**. The server Output shows `Released facility N from …`, and that facility's sign returns to `VACANT`.
+6. Click the red **Cleanup/Stop** button to close all windows.
+
+Expected Studio-only noise, not from this project: `rbxassetid://203785492 … Asset type does not match` (Rojo plugin sound) — see `docs/KNOWN_ISSUES.md`.
 
 ## Everyday commands
 
@@ -55,10 +79,11 @@ rojo plugin install         # installs the Rojo plugin into Roblox Studio
 rojo serve                                              # live sync into Studio
 rojo build -o build/ContainTheUnknown.rbxlx             # build a place file (git-ignored)
 selene src                                              # lint
-stylua src                                              # format (stylua --check src to only check)
+stylua src tests                                        # format (stylua --check src tests to only check)
+lune run tests/run                                      # automated tests (add a name to filter, e.g. "registry")
 ```
 
-Before committing: `stylua --check src`, `selene src` and `rojo build` must all pass.
+Before committing: `stylua --check src tests`, `selene src`, `rojo build -o build/check.rbxl` and `lune run tests/run` must all pass.
 
 ## Project layout
 
@@ -70,7 +95,10 @@ stylua.toml            Formatter settings
 src/
   shared/   -> ReplicatedStorage.Shared              code and data both sides use
   server/   -> ServerScriptService.Server            server-only, authoritative game logic
+    Services/                                        WorldService, FacilityService, NetService, ...
+    World/                                           layout configs, builders, reusable geometry components
   client/   -> StarterPlayer.StarterPlayerScripts.Client   input, UI, presentation
+tests/                 Lune test runner, harness and specs (not part of the game)
 docs/
   GAME_DESIGN.md  ARCHITECTURE.md  ROADMAP.md  DEVELOPMENT_LOG.md  KNOWN_ISSUES.md
 ```

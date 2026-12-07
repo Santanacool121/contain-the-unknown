@@ -26,6 +26,23 @@ The game has its own original universe and identity; it does not borrow names, l
 
 Explore → discover → capture → transport → contain → research → earn → expand/upgrade → explore further.
 
+## Hub world (approved for Phase 2 prototype)
+
+- A central **headquarters** with the player spawn area in front of it.
+- **Eight player-owned facility plots**, connected by roads and pathways.
+- An **entrance to a future anomaly exploration zone** (sealed for now).
+- Dark, industrial, mysterious atmosphere with atmospheric lighting and subtle fog.
+- Visual direction: original paranormal research facility look — reinforced concrete, dark metal, industrial lighting, yellow hazard markings, reinforced containment glass, red emergency lights. No bright, rainbow-coloured tycoon style.
+
+Placeholder geometry; functionality before art.
+
+## Player facilities (approved for Phase 2 prototype)
+
+- Every player automatically receives an available facility on joining, and spawns there.
+- A starting facility contains: security entrance, control room, two empty containment chambers, research station, equipment area, space for future expansions, and a sign with the owner's username.
+- When the owner leaves, the facility is cleaned up and becomes available again.
+- Only the owner may modify their facility.
+
 ## Open questions (TBD)
 
 - Setting, lore and tone of the universe.
@@ -37,7 +54,10 @@ Explore → discover → capture → transport → contain → research → earn
 - Research and income model; currencies; upgrades.
 - Breach rules: triggers, consequences, recovery.
 - Co-operation and competition between players in the same server.
-- Facility layout: placement, size, persistence.
+- Facility persistence between sessions; what expansions exist and how they are unlocked.
+- Whether players may enter other players' facilities (currently anyone can walk in; only modification is owner-only).
+- What happens when a server is full (currently: the extra player waits at HQ until a plot frees up).
+- What lies beyond the exploration gate, and how it opens.
 - Saving and progression between sessions.
 - Monetisation (if any).
 
@@ -46,3 +66,4 @@ Explore → discover → capture → transport → contain → research → earn
 | Date | Change |
 | --- | --- |
 | 2026-12-07 | Created from the project owner's overview. |
+| 2026-12-07 | Added hub world and starting facility (Phase 2 brief). |
