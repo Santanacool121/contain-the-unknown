@@ -2,6 +2,44 @@
 
 Newest entries first. Add an entry after each development milestone: what changed, how it was tested, and anything left open.
 
+## 2026-12-07 — Phase 5: research economy and facility upgrades
+
+**Phase 4 finalization (verified live in Studio, no debug acceleration)**
+
+- **Natural containment timing.** A Blob (A) and a Watcher (B) were stored at 19:53:35 and left alone: first Blob need ≈ 4 min after storing, Warning ≈ 8.2 min, Critical ≈ 10.5 min, breach at 20:05:52 (12 min 17 s). KNOWN_ISSUES #22 closed.
+- **Watcher surveillance maintenance.** At 19:59:30 the surveillance panel was serviced by holding F for 2.5 s: "CHAMBER B STABILISED" and the screen returned to normal. The Watcher breached at 20:10:25 when no longer serviced.
+- **Watcher damage.** While on screen (observed) the escaped Watcher stayed frozen next to the player; with the camera turned away it hit once for 15 (health 100 → 85 at 20:12:30), and health then regenerated. KNOWN_ISSUES #21 closed.
+- **Bug fixed:** the control-room console prompt had `RequiresLineOfSight = false`, so it reached through the wall and hid chamber B's F-key maintenance prompts (Roblox shows one prompt per key). Now true; verified live.
+- **Debug tools** are behind one gate, `Util/DebugAccess` (`IsStudio` and `Config.DEBUG`); hooks are BindableFunctions in ServerStorage; no remote carries debug commands. Covered by `tests/specs/debug.spec.luau`.
+- Phase 4 was confirmed pushed (`c88409d`, main up to date with origin).
+
+**Done**
+
+- **EconomyService** (Priority 80): Research Credits, 500 to start; every change through the pure `Ledger` (positive whole amounts, no negatives, once-ids against duplicate rewards, 50-entry log). Session only.
+- **Income** every 5 s: Blob 60, Watcher 150, Void 350 CR/min × stability / 100; 0 for empty, breached or escaped. Shown on the HUD, the dashboard (per chamber and total) and the RESEARCH tab.
+- **ResearchService** (Priority 85): server-validated scanner discoveries (`ScanDiscover`: exists, ≤ 80 studs, line of sight), capture and storing also count; XP and six ranks; six contracts with anti-farming rules (unique uids, once-ids, continuous secure streak, helpers-only recapture reward).
+- **Upgrades** (`PurchaseUpgrade`, only inside your own facility): Improved/Advanced Scanner (capture time × 0.85 / × 0.70, best one applies, scanner stripe recoloured), Inventory Expansion (8 cells), Reinforced Containment (decay × 0.75, braces and hazard headers), Automatic Feeder (Blob needs 1.65× rarer, feeder boxes), Backup Power (disruptions × 0.4, Void drain × 0.75, generator in the equipment room), Chambers C (10,000) and D (25,000, needs C) built in the rear expansion bay with dashboard, maintenance, breach and recapture support.
+- **UI:** HUD (credits with count-up, +income/min, rank, XP bar, SHOP/RESEARCH buttons); research terminal panel with EQUIPMENT, FACILITY, CONTRACTS, ARCHIVE, RESEARCH tabs, scaled for desktop and phones; Shop terminal (equipment room) and Research console (research room) prompts for the owner; toasts for purchases, refusals, contracts, ranks and discoveries. Dashboard became a scrolling grid for up to four chambers.
+- All balance in `Shared/Economy/EconomyConfig`. No Robux, passes, products or premium currency.
+- Decisions: ARCHITECTURE.md decision log #31–#40.
+
+**Fixed during Studio verification**
+
+- Storing a species now also marks it discovered (the archive showed stored anomalies as undiscovered when they had been given rather than captured).
+- The scanner readout drew over the research terminal; full-screen panels now sit above HUD widgets (ZIndex 5) and toasts above both (10).
+
+**Tested**
+
+- `stylua --check src tests`: pass. `selene src`: 0 errors, 0 warnings. `rojo build`: pass.
+- `lune run tests/run`: **168 passed, 0 failed** (130 before; 38 new: ledger transactions, insufficient funds, invalid and duplicate purchases, income and stability scaling, no income when breached/empty, scanner no-stacking, inventory expansion, chambers C/D and removal, contract progress and duplicate rewards, anti-farming, ranks, discoveries, disconnect cleanup, debug gating, expansion layout, upgraded-facility budget). Upgraded facility: 451 parts, 29 lights (budget 520).
+- Balance simulation (real rules, scripted beginner): first upgrade (1,500 CR) after **11.9 min**.
+- **Studio single player:** HUD 500 CR / RESEARCH ASSISTANT; storing a Blob and a Void completed *Null Containment* (+1,500) and promoted to Junior Researcher; income 410 CR/min, server paid 34–35 CR every 5 s. Advanced Scanner refused with "NOT ENOUGH RESEARCH CREDITS"; Improved Scanner, Inventory Expansion (CELLS 0/8), Advanced Scanner and all five facility upgrades bought through the panel; `Built expansion chamber 1:C` / `1:D`; a Blob stored in C raised income to 470 CR/min; dashboard showed four cards (A +60, B +350, C +60, D empty); chamber C shown with sign, cell and reinforcement braces. Contracts, archive and research tabs rendered. Fresh session: "NEED 1,000" labels, Improved Scanner bought at the shop terminal; a wild Blob capture took 2.65 s (base 3 s; 2.55 s + tick granularity); aiming at the Watcher completed *Eyes in the Dark* (+250); storing an unscanned Void unlocked its archive entry.
+- **Studio multiplayer (Server & Clients, 2 players):** Player2 standing in facility 01 fired `PurchaseUpgrade` from its client: `ThirdChamber` and `ImprovedScanner` refused `NotAtFacility`, `Robux` refused `UnknownUpgrade`, a number argument rejected by validation. At home: `FourthChamber` refused `RequiresUpgrade`, `ThirdChamber` built 2:C only (facility 01 unchanged), a repeat refused `AlreadyOwned`. Player1 storing into Player2's chamber C refused `NotOwner`; Player2 stored a Watcher there (+150 CR/min on its HUD). Player2 left: `left with 40800 CR (session only, not saved)`, chamber cleared, facility released, chamber C and the Upgrades attribute removed. No project errors.
+
+**Estimated beginner progression:** first upgrade ≈ 12 min; Inventory Expansion and Reinforced Containment within ≈ 30–40 min; all upgrades (70,000 CR) ≈ 2–3 h of active play in one session.
+
+**Open:** KNOWN_ISSUES #14 (session only), #24–#27.
+
 ## 2026-12-07 — Phase 4: containment, stability and breaches
 
 **Done**

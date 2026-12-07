@@ -58,11 +58,25 @@ Out of scope for Phase 3 (by brief): passive/research income, containment chambe
 
 Out of scope for Phase 4 (by brief): passive income, purchases, monetisation, saving, premium equipment.
 
+## Phase 5 — Research economy and facility upgrades ✅ (2026-12-07)
+
+- [x] Phase 4 finalization: Watcher damage and surveillance maintenance verified live; natural containment timing measured without debug acceleration; debug tools gated by `DebugAccess`
+- [x] EconomyService: Research Credits (start 500), validated and logged transactions, no negatives, no duplicate rewards, session-only
+- [x] Research income from contained anomalies (60 / 150 / 350 CR/min × stability), none from empty, breached or escaped chambers; on dashboard and HUD
+- [x] Research terminals (shop and research console) with equipment, facility, contracts, archive and research tabs
+- [x] Equipment: Improved Scanner, Inventory Expansion, Advanced Scanner (bonuses do not stack)
+- [x] Facility upgrades: Reinforced Containment, Automatic Feeder, Backup Power, Chambers C and D (fully integrated), with visible props
+- [x] Six contracts with anti-farming rules; six ranks from meaningful actions; archive of discovered species
+- [x] Centralised balance (`EconomyConfig`); first upgrade after ≈ 12 minutes of beginner play; no monetisation
+- [x] Automated tests (168) and single-player + multiplayer Studio playtests
+
+Out of scope for Phase 5 (by brief): saving progress (Phase 6), monetisation of any kind.
+
 ## Later phases (to be defined)
 
 Placeholders in core-loop order. Scope, order and details are decided by design and approval, not here.
 
-- Player data and saving
+- Player data and saving (Phase 6: credits, upgrades, rank, archive)
 - Exploration environments
 - Anomaly framework (behaviours, requirements, risks)
 - Capture

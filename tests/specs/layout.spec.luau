@@ -51,6 +51,18 @@ return function(ctx)
 			Test.truthy(#LayoutValidator.check(WorldLayout, outside) > 0, "outside")
 		end)
 
+		Test.it("detects expansion chambers outside their bay or overlapping", function()
+			local facility = deepCopy(FacilityLayout)
+			facility.ExpansionChambers.C.Center = Vector2.new(-25, 20)
+			Test.truthy(#LayoutValidator.check(WorldLayout, facility) > 0, "outside bay")
+			local overlap = deepCopy(FacilityLayout)
+			overlap.ExpansionChambers.D.Center = overlap.ExpansionChambers.C.Center
+			Test.truthy(#LayoutValidator.check(WorldLayout, overlap) > 0, "overlap")
+			local unknown = deepCopy(FacilityLayout)
+			unknown.ExpansionChambers.C.Bay = "Nowhere"
+			Test.truthy(#LayoutValidator.check(WorldLayout, unknown) > 0, "unknown bay")
+		end)
+
 		Test.it("detects the wrong number of plots", function()
 			Test.truthy(#LayoutValidator.check(WorldLayout, FacilityLayout, 6) > 0, "expected a problem")
 		end)

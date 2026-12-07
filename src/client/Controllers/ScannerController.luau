@@ -58,7 +58,8 @@ type Entry = { Model: Model, Root: BasePart, Def: AnomalyDefinitions.Definition,
 local equippedTool: Tool? = nil
 local target: Entry? = nil
 local nearby: { Entry } = {}
-local discovered: { [string]: boolean } = {}
+local discovered: { [string]: boolean } = {} -- species the server says this player has discovered
+local reported: { [string]: number } = {} -- anomaly uid -> when it was last reported
 local capture: { Uid: string, Started: number, Duration: number }? = nil
 local pending = false -- CaptureStart sent, no answer yet
 local disruptedUntil = 0
@@ -371,11 +372,16 @@ end
 local function scanStep()
 	nearby = scan()
 	target = pickTarget(nearby)
+	-- Discoveries are recorded by the server (range + line of sight checked there);
+	-- it confirms with EconomyFeedback "Discovered" and the research state.
+	local now = os.clock()
 	for _, e in nearby do
 		if not discovered[e.Def.Id] then
-			discovered[e.Def.Id] = true
-			Hud.toast("ANOMALY DISCOVERED: " .. label(e.Def), AnomalyDefinitions.Rarities[e.Def.Rarity].Color, 3.5)
-			log:Info("Discovered " .. e.Def.Id)
+			local last = reported[e.Uid]
+			if last == nil or now - last > 3 then
+				reported[e.Uid] = now
+				NetController:Fire("ScanDiscover", e.Uid)
+			end
 		end
 	end
 end
@@ -410,6 +416,14 @@ end
 function ScannerController:Start()
 	buildUi()
 	NetController:On("CaptureFeedback", onFeedback)
+	NetController:On("EconomyUpdate", function(state: any)
+		local research = if typeof(state) == "table" then state.Research else nil
+		if typeof(research) == "table" and typeof(research.Discovered) == "table" then
+			for _, id in research.Discovered do
+				discovered[tostring(id)] = true
+			end
+		end
+	end)
 
 	local function watchContainer(container: Instance)
 		for _, child in container:GetChildren() do

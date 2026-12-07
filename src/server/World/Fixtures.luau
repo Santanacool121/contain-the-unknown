@@ -4,6 +4,10 @@
 -- entry. Room-local axes: Front = -Z, Back = +Z, Left = -X, Right = +X.
 -- Everything here is set dressing only: no gameplay behaviour.
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Keys = require(ReplicatedStorage:WaitForChild("Shared").Keys)
+
 local ChamberLayout = require(script.Parent.ChamberLayout)
 local Hazard = require(script.Parent.Components.Hazard)
 local Lights = require(script.Parent.Components.Lights)
@@ -124,6 +128,18 @@ Fixtures.Equipment = function(model, cf, size, def)
 	onFloor(model, "Crate", cf, 4, 4, Vector3.new(4, 3, 4), S.Rust)
 	onFloor(model, "Crate", cf, 8, 5, Vector3.new(3, 2.5, 3), S.Rust)
 	onFloor(model, "Crate", cf, 5.5, 4.5, Vector3.new(2.5, 2, 2.5), S.MetalPanel)
+	-- Shop terminal against the back wall (Phase 5 equipment shop), facing into the room.
+	local shop = onFloor(model, "ShopTerminal", cf, 4, d / 2 - 1.9, Vector3.new(4, 4.2, 1.6), S.MetalPanel)
+	shop:SetAttribute(Keys.Attributes.Terminal, "Shop")
+	shop:AddTag(Keys.Tags.Terminal)
+	box(
+		model,
+		"ShopScreen",
+		cf * CFrame.new(4, FLOOR + 3.4, d / 2 - 2.75),
+		Vector3.new(3.2, 1.4, 0.1),
+		S.HazardYellow,
+		false
+	)
 	backWallSign(model, cf, size, def.Label or "EQUIPMENT")
 end
 
@@ -134,8 +150,14 @@ Fixtures.Research = function(model, cf, size, def)
 		onFloor(model, "LabBench", cf, x, 6, Vector3.new(4, 3.2, 16), S.MetalPanel)
 		box(model, "BenchTop", cf * CFrame.new(x, FLOOR + 3.3, 6), Vector3.new(4.4, 0.2, 16.4), S.MetalDark)
 	end
-	-- Analysis terminal at the back wall.
+	-- Analysis terminal at the back wall: the research terminal (Phase 5).
 	console(model, cf, 0, d / 2 - 4, 10)
+	local desk = model:FindFirstChild("ConsoleDesk")
+	if desk and desk:IsA("BasePart") then
+		desk.Name = "ResearchTerminal"
+		desk:SetAttribute(Keys.Attributes.Terminal, "Research")
+		desk:AddTag(Keys.Tags.Terminal)
+	end
 	-- Cabinets near the front corners.
 	-- (kept clear of the chamber doors on the side walls)
 	onFloor(model, "Cabinet", cf, -w / 2 + 2.5, -d / 2 + 3, Vector3.new(3, 6, 4), S.MetalDark)

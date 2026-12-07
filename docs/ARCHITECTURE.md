@@ -133,7 +133,18 @@ The server never trusts the player identity in arguments — it uses the `player
 | `Server/Services/BreachService` | server | Breach effects, escaped anomalies, recapture objective, damage, owner-left policy |
 | `Client/Controllers/ContainmentController` | client | Store chooser, control-room dashboard, breach banner, alerts, prompt hiding |
 
-Service start order (by `Priority`): NetService (0) → WorldService (10) → FacilityService (20) → SpawnService (30) → AnomalyService (40) → CaptureService (50) → ContainmentService (60) → BreachService (70) → PlayerSessionService (100).
+| `Shared/Economy/EconomyConfig` | both | All Phase 5 balance: currency, income, upgrades, contracts, XP, ranks, ranges |
+| `Server/Economy/Ledger` | server | Pure credit accounts: validated credit/debit, no negatives, once-only rewards, bounded transaction log |
+| `Server/Economy/Income` | server | Pure income rules (rate × stability / 100, only when Contained) and a fractional accumulator |
+| `Server/Economy/Upgrades` | server | Pure purchases (ownership, prerequisites, facility checks) and combined effects |
+| `Server/Economy/Progression` | server | Pure XP, ranks, discoveries and contract progress with anti-farming rules |
+| `Server/Util/DebugAccess` | server | Single gate for Studio-only debug tools (`IsStudio` and `Config.DEBUG`) |
+| `Server/World/UpgradeVisuals` | server | Idempotent visible upgrade props (braces, feeders, backup generator) |
+| `Server/Services/EconomyService` | server | Balances, purchases, effects on capture/containment, income loop, state sync |
+| `Server/Services/ResearchService` | server | Discoveries (ScanDiscover), XP, ranks, contracts from server events |
+| `Client/Controllers/EconomyController` | client | HUD (credits, income, rank), research terminal panel with five tabs, toasts |
+
+Service start order (by `Priority`): NetService (0) → WorldService (10) → FacilityService (20) → SpawnService (30) → AnomalyService (40) → CaptureService (50) → ContainmentService (60) → BreachService (70) → EconomyService (80) → ResearchService (85) → PlayerSessionService (100).
 
 ## World and facilities
 
@@ -293,6 +304,46 @@ Maintenance, retrieval and transfer use ProximityPrompts handled on the server.
 
 In Studio only, `ServerStorage.CTU_ContainmentDebug` (BindableFunction) supports `SetStability`, `Give`, `Store`, `Capture` and `State` to drive scenarios quickly. It is not created in live servers.
 
+## Research economy (Phase 5)
+
+All balance values are in `Shared/Economy/EconomyConfig` (frozen; shared so the client can show prices and the archive). Rules live in four pure modules under `Server/Economy`, tested in Lune; the two services only wire them to Roblox.
+
+### Credits (Ledger)
+
+- Every account change goes through `Ledger:Credit` / `Ledger:Debit` with a reason and is kept in a bounded log (50 entries). Amounts must be positive whole numbers; debits never go below zero.
+- One-time rewards pass a `once` id (`Contract:<id>`); a second credit with the same id is refused (`Duplicate`).
+- Accounts open on join with `StartingBalance` (500) and close on leave. **Session only** — nothing is saved until Phase 6.
+
+### Income
+
+- `EconomyService` adds up time on Heartbeat and pays every `IncomeInterval` (5 s), not per frame. Rate per chamber = `Income[key] × stability / 100` when the chamber is Contained, else 0. Fractions carry over between payouts.
+- `ContainmentService` publishes each chamber's rate as the `IncomeRate` attribute and in the dashboard snapshot.
+
+### Upgrades
+
+- `PurchaseUpgrade(id)` (validated string, 4 per 3 s). The server checks: known id, not owned, prerequisite owned, the player has a facility and is standing inside it, enough credits. Refusals are sent back as `EconomyFeedback`.
+- `Upgrades:Effects` combines owned upgrades: scanner multiplier = the minimum (no stacking), capacity = the maximum, decay/disruption multipliers multiply, chambers listed as slots. `EconomyService.applyEffects` pushes them to `CaptureService:SetScanner/SetCapacity` and `ContainmentService:SetFacilityUpgrades/AddExpansionChamber`, again after a late facility assignment.
+- Chambers C/D are built by `FacilityBuilder.buildExpansionChamber` in the rear expansion bay (`FacilityLayout.ExpansionChambers`), rigged like A/B, and removed when the facility is released. `LayoutValidator` checks they stay inside their bay and do not overlap.
+
+### Research, contracts and ranks
+
+- `ResearchService` listens to server events only: `CaptureService:OnCaptured` (also a discovery), `ContainmentService:OnStored` (also a discovery) and `OnMaintained`, `CaptureService:OnRecaptured` (helpers of another player's anomaly), `EconomyService:OnIncome` (XP per credit and the secure-chamber timer).
+- `ScanDiscover(uid)` from the scanner is accepted only if the anomaly exists, is within `DiscoveryRange` (80) and in line of sight.
+- Anti-farming: capture XP and contract progress count each uid once server-wide; recapture rewards only helpers, once per uid; contract rewards use once ids; first-containment XP once per species; the secure timer needs a continuous streak.
+
+### Networking (Phase 5 remotes)
+
+| Remote | Direction | Args | Rate limit |
+| --- | --- | --- | --- |
+| `PurchaseUpgrade` | C→S | upgrade id | 4 / 3 s |
+| `ScanDiscover` | C→S | anomaly uid | 10 / 5 s |
+| `EconomyUpdate` | S→C | balance, earned, income/min, owned, research snapshot (sent only when changed, ≤ 2 per s) | — |
+| `EconomyFeedback` | S→C | kind (Purchased, Refused, ContractComplete, RankUp, Discovered), data | — |
+
+### Debug tools in published servers
+
+`DebugAccess.enabled()` is the only gate: it needs `RunService:IsStudio()` **and** `Config.DEBUG`. Both debug hooks (`CTU_ContainmentDebug`, `CTU_EconomyDebug`) are BindableFunctions in ServerStorage, which clients cannot see, and no remote carries a debug command. `tests/specs/debug.spec.luau` checks the gate, the remote list and that services use `DebugAccess` rather than calling `IsStudio` themselves. `CTU_EconomyDebug` supports `Grant(player, amount)` and `State(player)`.
+
 ## Coding conventions
 
 - `--!strict` in every file; tabs; 120-column lines (StyLua enforces).
@@ -334,3 +385,13 @@ In Studio only, `ServerStorage.CTU_ContainmentDebug` (BindableFunction) supports
 | 28 | 2026-12-07 | Chamber state as attributes plus an owner-only dashboard remote | Attributes let everyone see chambers; the remote keeps the owner's dashboard working under StreamingEnabled. |
 | 29 | 2026-12-07 | `ContainmentGlass` uses SmoothPlastic (Transparency 0.68) instead of Glass material | Roblox does not draw transparent parts behind Glass material, which hid the contained Blob. |
 | 30 | 2026-12-07 | Facility part budget raised 310 → 340 | Chamber devices, cell and camera added 13+ parts per chamber; still tested. |
+| 31 | 2026-12-07 | Economy rules as four pure modules (Ledger, Income, Upgrades, Progression) behind two services | Same pattern as capture and containment: every rule is unit-tested in Lune without Roblox. |
+| 32 | 2026-12-07 | Once-ids in the ledger for every one-time reward | Duplicate rewards are refused at the single place money enters, whatever the caller does. |
+| 33 | 2026-12-07 | Purchases only while standing in your own facility | Matches "upgrade your facility" and stops buying for (or from) another player's plot. |
+| 34 | 2026-12-07 | Scanner upgrades use the best multiplier, not the product | Brief: bonuses must not stack. |
+| 35 | 2026-12-07 | Chambers C/D built in the existing rear expansion bay at purchase time | Bays were reserved in Phase 2; nothing is pre-built or hidden, and release removes them. |
+| 36 | 2026-12-07 | Discovery = server-validated scan (range + sight), capture, or storing the species | The client can only report what it aims at; the server decides. Storing counts so the archive is never behind the chambers. |
+| 37 | 2026-12-07 | Income paid every 5 s from a Heartbeat accumulator; UI state sent only when changed, at most twice a second | Low network and CPU cost; no per-frame work. |
+| 38 | 2026-12-07 | One `DebugAccess` gate for all debug tools | One place to audit; a test fails if a service checks `IsStudio` on its own. |
+| 39 | 2026-12-07 | Control-room console prompt requires line of sight | It reached through the wall and hid chamber B's F-key maintenance prompts (Roblox shows one prompt per key). |
+| 40 | 2026-12-07 | Full-screen panels drawn above HUD widgets (ZIndex 5), toasts above both (10) | The scanner readout overlapped the research terminal. |

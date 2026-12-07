@@ -27,6 +27,7 @@ local AnomaliesFolder = script.Parent.Parent.Anomalies
 local CaptureInventory = require(AnomaliesFolder.CaptureInventory)
 local CaptureManager = require(AnomaliesFolder.CaptureManager)
 local ScannerTool = require(AnomaliesFolder.ScannerTool)
+local DebugAccess = require(script.Parent.Parent.Util.DebugAccess)
 local ContainmentConfig = require(script.Parent.Parent.Containment.ContainmentConfig)
 
 local log = Logger.new("CaptureService")
@@ -44,6 +45,8 @@ local manager: CaptureManager.Manager
 local scanners: { [Player]: Tool } = {}
 local recapturedListeners: { (uid: string, helpers: { Player }) -> () } = {}
 local recaptureHelpers: { [string]: { Player } } = {}
+local capturedListeners: { (player: Player, uid: string, anomalyId: string) -> () } = {}
+local scannerTier: { [Player]: string } = {}
 
 local function aliveCharacter(player: Player): (Model?, BasePart?)
 	local character = player.Character
@@ -100,7 +103,7 @@ local function sendInventory(player: Player)
 	for _, item in inventory:Get(player) do
 		table.insert(items, { Uid = item.Uid, AnomalyId = item.AnomalyId })
 	end
-	NetService:FireClient("InventoryUpdate", player, { Capacity = inventory.Capacity, Items = items })
+	NetService:FireClient("InventoryUpdate", player, { Capacity = inventory:CapacityOf(player), Items = items })
 end
 
 local function nameOf(anomalyId: string): string
@@ -151,6 +154,9 @@ local function handle(event: CaptureManager.Event)
 		AnomalyService:MarkCaptured(event.Uid)
 		feedback(player, "Success", { Uid = event.Uid, AnomalyId = event.AnomalyId })
 		sendInventory(player)
+		for _, listener in capturedListeners do
+			task.spawn(listener, player, event.Uid, event.AnomalyId)
+		end
 		log:Info(`{player.Name} captured {event.AnomalyId} {nameOf(event.AnomalyId)} ({event.Uid})`)
 	end
 end
@@ -191,6 +197,7 @@ local function giveScanner(player: Player, character: Model)
 		old:Destroy()
 	end
 	local tool = ScannerTool.build()
+	ScannerTool.applyTier(tool, scannerTier[player])
 	tool.Parent = backpack
 	scanners[player] = tool
 end
@@ -230,6 +237,7 @@ function CaptureService:Start()
 			log:Debug(`{player.Name} left during a capture of {session.Uid}; attempt cancelled`)
 		end
 		scanners[player] = nil
+		scannerTier[player] = nil
 	end)
 
 	AnomalyService:OnPulse(function(position: Vector3, radius: number, duration: number)
@@ -296,9 +304,30 @@ end
 
 -- Studio testing aid (ContainmentService debug hook): the CaptureStart handler.
 function CaptureService:DebugStart(player: Player, uid: string)
-	if RunService:IsStudio() then
+	if DebugAccess.enabled() then
 		onCaptureStart(player, uid)
 	end
+end
+
+-- Called after every successful wild capture (not emergency recaptures).
+function CaptureService:OnCaptured(listener: (player: Player, uid: string, anomalyId: string) -> ())
+	table.insert(capturedListeners, listener)
+end
+
+-- Scanner upgrade (Phase 5): capture time multiplier and the visible tier.
+function CaptureService:SetScanner(player: Player, multiplier: number, tier: string?)
+	manager:SetChannelMultiplier(player, multiplier)
+	scannerTier[player] = tier
+	local tool = scanners[player]
+	if tool and tool.Parent then
+		ScannerTool.applyTier(tool, tier)
+	end
+end
+
+-- Inventory Expansion (Phase 5).
+function CaptureService:SetCapacity(player: Player, capacity: number)
+	inventory:SetCapacity(player, capacity)
+	sendInventory(player)
 end
 
 -- Called once per recaptured anomaly with everyone who was beaming at it.

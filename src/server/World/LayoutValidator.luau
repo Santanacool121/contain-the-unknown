@@ -77,6 +77,34 @@ function LayoutValidator.check(world: any, facility: any, expectedPlots: number?
 		end
 	end
 
+	-- Expansion chambers must sit inside their bay and not overlap each other.
+	local bays = {}
+	for _, slot in facility.ExpansionSlots do
+		bays[slot.Name] = slot
+	end
+	local built = {}
+	for slotId, room in facility.ExpansionChambers or {} do
+		local bay = bays[room.Bay]
+		if bay == nil then
+			problem(`expansion chamber {slotId} uses unknown bay {tostring(room.Bay)}`)
+			continue
+		end
+		if
+			math.abs(room.Center.X - bay.Center.X) + room.Size.X / 2 > bay.Size.X / 2 + 1e-3
+			or math.abs(room.Center.Y - bay.Center.Y) + room.Size.Y / 2 > bay.Size.Y / 2 + 1e-3
+		then
+			problem(`expansion chamber {slotId} extends outside bay {room.Bay}`)
+		end
+		for _, other in built do
+			local overlapX = math.abs(room.Center.X - other.Center.X) < (room.Size.X + other.Size.X) / 2 - 1e-3
+			local overlapZ = math.abs(room.Center.Y - other.Center.Y) < (room.Size.Y + other.Size.Y) / 2 - 1e-3
+			if overlapX and overlapZ then
+				problem(`expansion chambers {room.Name} and {other.Name} overlap`)
+			end
+		end
+		table.insert(built, room)
+	end
+
 	return problems
 end
 

@@ -76,9 +76,17 @@ export type Manager = typeof(setmetatable(
 		_world: World,
 		_chambers: { [string]: Chamber },
 		_byUid: { [string]: Chamber },
+		_modifiers: { [number]: Modifiers },
 	},
 	ContainmentManager
 ))
+
+-- Facility upgrades (Phase 5). Missing fields mean "no change".
+export type Modifiers = {
+	DecayMultiplier: number?, -- all drain x this (Reinforced Containment)
+	NeedIntervalMultiplier: { [string]: number }?, -- time between needs x this, per anomaly Key
+	NeedDecayMultiplier: { [string]: number }?, -- drain x this, per anomaly Key
+}
 
 function ContainmentManager.new(world: World, inventory: CaptureInventory.Inventory, config: Config?): Manager
 	return setmetatable({
@@ -87,6 +95,7 @@ function ContainmentManager.new(world: World, inventory: CaptureInventory.Invent
 		_world = world,
 		_chambers = {},
 		_byUid = {},
+		_modifiers = {},
 	}, ContainmentManager)
 end
 
@@ -130,6 +139,30 @@ function ContainmentManager.AddFacility(self: Manager, facilityId: number, slots
 	end
 end
 
+-- Upgrade effects for a facility's chambers (replaces any earlier ones).
+function ContainmentManager.SetModifiers(self: Manager, facilityId: number, modifiers: Modifiers?)
+	self._modifiers[facilityId] = modifiers
+end
+
+function ContainmentManager.GetModifiers(self: Manager, facilityId: number): Modifiers?
+	return self._modifiers[facilityId]
+end
+
+-- Removes an empty chamber (an expansion chamber whose facility was released).
+-- Returns false if it holds an anomaly.
+function ContainmentManager.RemoveChamber(self: Manager, facilityId: number, slot: string): boolean
+	local key = ContainmentManager.keyOf(facilityId, slot)
+	local chamber = self._chambers[key]
+	if chamber == nil then
+		return true
+	end
+	if chamber.State ~= "Empty" then
+		return false
+	end
+	self._chambers[key] = nil
+	return true
+end
+
 -- Empties every chamber of a facility (its owner left). Returns the chambers as they
 -- were (copies), so the caller can clean up their models and escaped anomalies.
 function ContainmentManager.ClearFacility(self: Manager, facilityId: number): { Chamber }
@@ -143,6 +176,7 @@ function ContainmentManager.ClearFacility(self: Manager, facilityId: number): { 
 			reset(chamber)
 		end
 	end
+	self._modifiers[facilityId] = nil
 	table.sort(cleared, function(a, b)
 		return a.Key < b.Key
 	end)
@@ -183,11 +217,21 @@ function ContainmentManager.RequirementOf(self: Manager, chamber: Chamber): any
 	return if chamber.AnomalyKey then self.Config.Requirements[chamber.AnomalyKey] else nil
 end
 
+-- A per-anomaly multiplier from a facility's modifiers (1 when not set).
+local function perKey(mods: Modifiers?, field: string, anomalyKey: string?): number
+	if mods == nil or anomalyKey == nil then
+		return 1
+	end
+	local map = (mods :: any)[field]
+	return if map and map[anomalyKey] then map[anomalyKey] else 1
+end
+
 local function scheduleNeed(self: Manager, chamber: Chamber, now: number)
 	local req = self:RequirementOf(chamber)
 	chamber.NeedActive = false
 	chamber.NeedSince = nil
-	chamber.NextNeedAt = if req then now + self._world.random(req.IntervalMin, req.IntervalMax) else math.huge
+	local stretch = perKey(self._modifiers[chamber.FacilityId], "NeedIntervalMultiplier", chamber.AnomalyKey)
+	chamber.NextNeedAt = if req then now + self._world.random(req.IntervalMin, req.IntervalMax) * stretch else math.huge
 end
 
 -- Shared checks for owner actions. Returns the chamber, or nil and a reason:
@@ -355,7 +399,11 @@ function ContainmentManager.Tick(self: Manager, dt: number, now: number): { Even
 
 		local stability = chamber.Stability
 		if chamber.NeedActive and req then
-			stability -= req.DecayPerSecond * dt * (if home then 1 else config.AwayDecayMultiplier)
+			local mods = self._modifiers[chamber.FacilityId]
+			local decay = req.DecayPerSecond
+				* (if mods then mods.DecayMultiplier or 1 else 1)
+				* perKey(mods, "NeedDecayMultiplier", chamber.AnomalyKey)
+			stability -= decay * dt * (if home then 1 else config.AwayDecayMultiplier)
 		else
 			stability = math.min(config.MaxStability, stability + config.RecoverPerSecond * dt)
 		end

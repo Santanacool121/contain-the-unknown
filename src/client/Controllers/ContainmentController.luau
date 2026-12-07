@@ -288,6 +288,8 @@ end
 ---------------------------------------------------------------------------
 
 local dashboard: Frame
+local cardRow: ScrollingFrame
+local totalLabel: TextLabel
 local cards: { [string]: { [string]: any } } = {}
 local latest: any = nil
 
@@ -300,7 +302,6 @@ local function buildCard(parent: Instance, slot: string, order: number)
 	local card = Instance.new("Frame")
 	card.Name = "Chamber" .. slot
 	card.LayoutOrder = order
-	card.Size = UDim2.new(0.5, -6, 1, 0)
 	card.BackgroundColor3 = rgb(24, 25, 28)
 	card.BorderSizePixel = 0
 	card.Parent = parent
@@ -324,6 +325,9 @@ local function buildCard(parent: Instance, slot: string, order: number)
 	fill.Parent = bar
 	c.Fill = fill
 	c.Stability = cardLabel(card, "Stability", 96, 14)
+	c.Income = cardLabel(card, "Income", 96, 14)
+	c.Income.TextXAlignment = Enum.TextXAlignment.Right
+	c.Income.TextColor3 = Hud.Colors.Good
 	c.Maintenance = cardLabel(card, "Maintenance", 118, 13)
 	c.Security = cardLabel(card, "Security", 136, 13)
 	c.Power = cardLabel(card, "Power", 154, 13)
@@ -341,10 +345,21 @@ local function renderDashboard()
 	end
 	local bySlot = {}
 	if latest and typeof(latest.Chambers) == "table" then
-		for _, chamber in latest.Chambers do
-			bySlot[tostring(chamber.Slot)] = chamber
+		for i, chamber in latest.Chambers do
+			local slot = tostring(chamber.Slot)
+			bySlot[slot] = chamber
+			if cards[slot] == nil then
+				buildCard(cardRow, slot, i) -- expansion chamber bought (C / D)
+			end
 		end
 	end
+	for slot, c in cards do
+		if bySlot[slot] == nil and slot ~= "A" and slot ~= "B" then
+			c.Frame:Destroy() -- facility changed
+			cards[slot] = nil
+		end
+	end
+	totalLabel.Text = `RESEARCH INCOME  +{tonumber(latest and latest.IncomePerMinute) or 0} CR/MIN`
 	for slot, c in cards do
 		local data = bySlot[slot] or { State = "Empty", Status = "Empty", Stability = 0 }
 		local def = AnomalyDefinitions.get(tostring(data.AnomalyId or ""))
@@ -356,6 +371,7 @@ local function renderDashboard()
 			c.Class.Text = "Store a captured anomaly at the chamber terminal"
 			c.Fill.Size = UDim2.fromScale(0, 1)
 			c.Stability.Text = "STABILITY  --"
+			c.Income.Text = ""
 			c.Maintenance.Text = ""
 			c.Security.Text = ""
 			c.Power.Text = ""
@@ -370,6 +386,8 @@ local function renderDashboard()
 		c.Fill.BackgroundColor3 = color
 		c.Stability.Text = `STABILITY  {stability}%  {string.upper(status)}`
 		c.Stability.TextColor3 = color
+		c.Income.Text = if data.State == "Contained" then `+{tonumber(data.Income) or 0} CR/MIN` else "NO INCOME"
+		c.Income.TextColor3 = if data.State == "Contained" then Hud.Colors.Good else STATUS_COLORS.Breach
 		local need = NEED_TEXT[data.Need] or "NONE"
 		c.Maintenance.Text = `MAINTENANCE: {need}{if data.NeedActive then "  - OVERDUE" else "  - OK"}`
 		c.Maintenance.TextColor3 = if data.NeedActive then STATUS_COLORS.Warning else Hud.Colors.Text
@@ -400,14 +418,25 @@ end
 local function buildDashboard()
 	local screen = Hud.screen()
 	dashboard =
-		Hud.panel(screen, "Dashboard", UDim2.new(0.94, 0, 0, 268), UDim2.fromScale(0.5, 0.5), Vector2.new(0.5, 0.5))
+		Hud.panel(screen, "Dashboard", UDim2.fromScale(0.94, 0.8), UDim2.fromScale(0.5, 0.5), Vector2.new(0.5, 0.5))
 	dashboard.BackgroundColor3 = rgb(12, 13, 15)
 	dashboard.BackgroundTransparency = 0.05
 	dashboard.Visible = false
+	dashboard.ZIndex = 5 -- above the HUD widgets, like the research panel
 	local limit = Instance.new("UISizeConstraint")
-	limit.MaxSize = Vector2.new(680, math.huge)
+	limit.MaxSize = Vector2.new(680, 500)
 	limit.Parent = dashboard
-	Hud.label(dashboard, "Title", "CONTAINMENT CONTROL", 18, UDim2.fromOffset(16, 10), UDim2.new(1, -70, 0, 24))
+	Hud.label(dashboard, "Title", "CONTAINMENT CONTROL", 18, UDim2.fromOffset(16, 10), UDim2.new(0.5, -20, 0, 24))
+	totalLabel = Hud.label(
+		dashboard,
+		"Income",
+		"RESEARCH INCOME  +0 CR/MIN",
+		14,
+		UDim2.new(0.5, 0, 0, 13),
+		UDim2.new(0.5, -64, 0, 20)
+	)
+	totalLabel.TextXAlignment = Enum.TextXAlignment.Right
+	totalLabel.TextColor3 = Hud.Colors.Good
 	local close = Instance.new("TextButton")
 	close.Name = "Close"
 	close.AnchorPoint = Vector2.new(1, 0)
@@ -423,15 +452,21 @@ local function buildDashboard()
 	close.Activated:Connect(function()
 		toggleDashboard(false)
 	end)
-	local row = Instance.new("Frame")
+	-- Chamber cards in a scrolling two-column grid (A, B, and bought C, D).
+	local row = Instance.new("ScrollingFrame")
 	row.Name = "Cards"
 	row.BackgroundTransparency = 1
+	row.BorderSizePixel = 0
 	row.Position = UDim2.fromOffset(12, 44)
 	row.Size = UDim2.new(1, -20, 1, -54)
+	row.ScrollBarThickness = 6
+	row.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	row.CanvasSize = UDim2.new()
 	row.Parent = dashboard
-	local layout = Instance.new("UIListLayout")
-	layout.FillDirection = Enum.FillDirection.Horizontal
-	layout.Padding = UDim.new(0, 8)
+	cardRow = row
+	local layout = Instance.new("UIGridLayout")
+	layout.CellSize = UDim2.new(0.5, -10, 0, 212)
+	layout.CellPadding = UDim2.fromOffset(8, 8)
 	layout.SortOrder = Enum.SortOrder.LayoutOrder
 	layout.Parent = row
 	buildCard(row, "A", 1)
@@ -476,7 +511,9 @@ local function attachConsolePrompt()
 			prompt.ObjectText = "Containment control"
 			prompt.KeyboardKeyCode = Enum.KeyCode.F
 			prompt.MaxActivationDistance = 9
-			prompt.RequiresLineOfSight = false
+			-- Line of sight: the console sits behind chamber B's front wall, and without it
+			-- this prompt (same F key) hid the chamber's maintenance prompts.
+			prompt.RequiresLineOfSight = true
 			prompt.Parent = desk
 			prompt.Triggered:Connect(function()
 				toggleDashboard(true)

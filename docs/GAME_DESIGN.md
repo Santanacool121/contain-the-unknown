@@ -66,6 +66,55 @@ Danger is shown in the scanner but there is no damage yet. Each definition alrea
 - Only one player can capture a given anomaly at a time; the first to start wins.
 - Captured anomalies go into **containment cells** (5, temporary, lost on leaving). Press **B** or the CELLS button to view them.
 
+## Containment (approved for Phase 4 prototype)
+
+- Each facility has two chambers (A, B); two more (C, D) can be bought in Phase 5. Store an anomaly at a chamber's transfer terminal; retrieve it when the chamber is Stable or better.
+- **Stability** 0–100 falls slowly and faster while a need is unmet. Each species has its own need: the Blob must be fed (feeding hatch), the Watcher kept on camera (surveillance panel), the Void kept powered (power stabilizer).
+- Bands: Secure 76+, Stable 51+, Warning 26+, Critical 1+, Breach 0. Warnings come at each step, and a breach needs at least 60 s at Critical; it never happens while the owner is away.
+- A **breach** releases the same anomaly inside the owner's plot. Anyone can help recapture it (cooperative, slower than a wild capture); it returns to its chamber at 70 %.
+- Measured without debug acceleration (Phase 5 Phase-0 check): first Blob need ≈ 4 min after storing, Warning ≈ 8 min, Critical ≈ 10.5 min, breach ≈ 12 min when completely ignored.
+
+## Research economy (approved for Phase 5 prototype)
+
+One currency, **Research Credits (CR)**, earned only through play. No Robux, game passes, developer products or premium currency.
+
+**Income.** Every contained anomaly produces research: Blob 60, Watcher 150, Void 350 CR per minute, multiplied by stability / 100. Empty, breached or escaped chambers produce nothing. Paid every 5 s on the server.
+
+**Contracts** (each once per session; progress is only counted from server events, and breaches or moving an anomaly between chambers cannot farm them):
+
+| Contract | Goal | Reward |
+| --- | --- | --- |
+| Specimen Collection | Capture 3 different Blobs | 400 CR |
+| Eyes in the Dark | Discover a Watcher | 250 CR |
+| Null Containment | Contain a Void | 1,500 CR |
+| Routine Upkeep | 5 maintenance actions | 500 CR |
+| Emergency Response | Help recapture another player's escaped anomaly | 600 CR |
+| Steady Hands | Keep a chamber above 75 % for 5 minutes in a row | 700 CR |
+
+**Upgrades** (bought inside your own facility; one each):
+
+| Upgrade | Price | Effect |
+| --- | --- | --- |
+| Improved Scanner | 1,500 | Captures ≈15 % faster |
+| Inventory Expansion | 2,500 | 5 → 8 cells |
+| Advanced Scanner | 15,000 | Captures ≈30 % faster (replaces, does not stack with, Improved) |
+| Reinforced Containment | 3,500 | Stability drains 25 % slower |
+| Automatic Feeder | 5,000 | Blob hungry ≈40 % less often (still needs feeding) |
+| Backup Power | 7,500 | Void pulses disrupt equipment 60 % shorter; Void power drain 25 % slower (the Void stays dangerous) |
+| Containment Chamber C | 10,000 | Third chamber in the rear expansion bay |
+| Containment Chamber D | 25,000 | Fourth chamber (needs C) |
+
+**Ranks** (XP from discoveries, captures, first containment of a species, helping recaptures, contracts, and 1 XP per 50 CR researched; nothing essential is locked behind rank): Research Assistant 0, Junior Researcher 200, Field Investigator 600, Containment Specialist 1,500, Senior Researcher 3,500, Facility Director 8,000.
+
+**Archive.** Each species is hidden ("??? – UNDISCOVERED") until you scan it, capture it or store it; then its description, behaviour and containment notes appear.
+
+### Balance analysis
+
+- **First upgrade:** a scripted beginner session (walk to the zone, catch a Blob at minute 5, store it at minute 7, feed it 30 s after each need) reaches 1,500 CR at **≈ 12 minutes**, mostly from 60 CR/min plus *Steady Hands* (+700). Without any contract it would take ≈ 24 minutes. Target was 10–20 minutes.
+- **Mid game:** a Blob + Void pair earns ≈ 410 CR/min at full stability; containing the first Void alone pays 1,500. Inventory Expansion and Reinforced Containment arrive within the first 30–40 minutes.
+- **Everything:** all upgrades together cost 70,000 CR (plus 3,950 CR from contracts available once). At a typical 400–560 CR/min that is ≈ 2–3 hours of active play in one session. Facility Director (8,000 XP) is a long-term goal for when progress is saved (Phase 6).
+- All values live in `EconomyConfig`; a test checks that the first upgrade stays inside 8–20 minutes.
+
 ## Open questions (TBD)
 
 - Setting, lore and tone of the universe.
@@ -74,8 +123,7 @@ Danger is shown in the scanner but there is no damage yet. Each definition alrea
 - Capture mechanics and equipment.
 - Transport mechanics (carrying, vehicles, risk during transport).
 - Containment requirements and how they are met.
-- Research and income model; currencies; upgrades.
-- Breach rules: triggers, consequences, recovery.
+- Long-term economy beyond Phase 5 (more upgrades, sinks, what carries over between sessions).
 - Co-operation and competition between players in the same server.
 - Facility persistence between sessions; what expansions exist and how they are unlocked.
 - Whether players may enter other players' facilities (currently anyone can walk in; only modification is owner-only).
@@ -91,3 +139,5 @@ Danger is shown in the scanner but there is no damage yet. Each definition alrea
 | 2026-12-07 | Created from the project owner's overview. |
 | 2026-12-07 | Added hub world and starting facility (Phase 2 brief). |
 | 2026-12-07 | Added the Blackwood Exclusion Zone, first three anomalies and capture (Phase 3 brief). |
+| 2026-12-07 | Added containment, stability and breaches (Phase 4 brief). |
+| 2026-12-07 | Added the research economy: credits, income, contracts, upgrades, ranks, archive and balance analysis (Phase 5 brief). |

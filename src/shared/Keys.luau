@@ -47,6 +47,14 @@ local Keys = {
 		Alarm = "Alarm", -- true during a breach: emergency lights and siren
 		-- Chamber device part: which device it is (TransferTerminal, FeedingHatch, ...).
 		ChamberDevice = "ChamberDevice",
+		-- Containment chamber room: research income it earns now, credits per minute.
+		IncomeRate = "IncomeRate",
+		-- Room model built by an upgrade (expansion chamber).
+		Expansion = "Expansion",
+		-- Facility model: comma-separated ids of the facility upgrades its owner bought.
+		Upgrades = "Upgrades",
+		-- Terminal part: "Shop" (equipment area) or "Research" (research station).
+		Terminal = "Terminal",
 	}),
 
 	Tags = table.freeze({
@@ -61,6 +69,10 @@ local Keys = {
 		-- Containment chamber room models, and the prompts on their devices.
 		ContainmentChamber = "ContainmentChamber",
 		ChamberPrompt = "ChamberPrompt",
+		-- Shop / research terminal parts (opened with a local prompt on the owner's facility).
+		Terminal = "Terminal",
+		-- Visible parts added by an upgrade (removed when the facility is rebuilt).
+		UpgradeVisual = "UpgradeVisual",
 	}),
 }
 

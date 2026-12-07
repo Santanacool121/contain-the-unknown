@@ -12,6 +12,7 @@ local BUDGET = {
 	LightsPerFacility = 24,
 	ShadowLightsPerFacility = 13,
 	WorldParts = 260, -- hub without facilities
+	PartsPerUpgradedFacility = 520, -- Phase 5: both expansion chambers and every upgrade visual
 }
 
 local function stats(root)
@@ -214,6 +215,80 @@ return function(ctx)
 		end)
 
 		Test.it("logs no errors while building", function()
+			Test.eq(#rt:logsMatching("ERROR"), 0, "error log lines")
+		end)
+	end)
+
+	Test.describe("Facility upgrades", function()
+		local FacilityBuilder = rt:require(SERVER .. ".World.FacilityBuilder")
+		local UpgradeVisuals = rt:require(SERVER .. ".World.UpgradeVisuals")
+		local f = facilities[2]
+		local plot = world.Plots[2]
+		local rooms = f.Model:FindFirstChild("Rooms")
+
+		Test.it("has a shop terminal and a research terminal", function()
+			local shop = rooms.EquipmentArea:FindFirstChild("ShopTerminal")
+			local research = rooms.ResearchStation:FindFirstChild("ResearchTerminal")
+			Test.truthy(shop and shop:HasTag("Terminal"), "shop terminal tagged")
+			Test.eq(shop:GetAttribute("Terminal"), "Shop")
+			Test.truthy(research and research:HasTag("Terminal"), "research terminal tagged")
+			Test.eq(research:GetAttribute("Terminal"), "Research")
+		end)
+
+		Test.it("builds chambers C and D in the rear expansion bay, once each", function()
+			local devices = { "TransferTerminal", "FeedingHatch", "SurveillancePanel", "StabilizerTerminal" }
+			for _, slot in { "C", "D" } do
+				local room = FacilityBuilder.buildExpansionChamber(f.Model, plot.CFrame, slot)
+				Test.truthy(room, "built " .. slot)
+				Test.eq(room.Name, "ContainmentChamber" .. slot)
+				Test.eq(room:GetAttribute("RoomType"), "Containment")
+				Test.truthy(room:FindFirstChild("CellCore", true), slot .. " core")
+				Test.truthy(room:FindFirstChild("CellFront"), slot .. " cell")
+				for _, device in devices do
+					Test.truthy(room:FindFirstChild(device), `{slot} {device}`)
+				end
+				Test.eq(FacilityBuilder.buildExpansionChamber(f.Model, plot.CFrame, slot), nil, "not built twice")
+				-- inside the RearBay, behind the main building
+				local p = plot.CFrame:PointToObjectSpace(room:FindFirstChild("CellFront").CFrame.Position)
+				Test.truthy(p.Z > 30 and p.Z < 58 and math.abs(p.X) < 50, `{slot} in the rear bay ({p.X}, {p.Z})`)
+			end
+			Test.eq(FacilityBuilder.buildExpansionChamber(f.Model, plot.CFrame, "E"), nil, "unknown slot")
+		end)
+
+		Test.it("adds visible upgrade parts once", function()
+			for _, name in { "ContainmentChamberA", "ContainmentChamberC" } do
+				UpgradeVisuals.reinforceChamber(rooms[name])
+				UpgradeVisuals.reinforceChamber(rooms[name])
+				UpgradeVisuals.feeder(rooms[name])
+				local braces = rooms[name]:FindFirstChild("Reinforcement")
+				Test.truthy(braces and #braces:GetChildren() > 0, name .. " reinforcement")
+				Test.truthy(rooms[name]:FindFirstChild("AutoFeeder"), name .. " feeder")
+				local count = 0
+				for _, child in rooms[name]:GetChildren() do
+					if child.Name == "Reinforcement" then
+						count += 1
+					end
+				end
+				Test.eq(count, 1, name .. " applied once")
+			end
+			UpgradeVisuals.backupPower(f.Model)
+			Test.truthy(rooms.EquipmentArea:FindFirstChild("BackupGenerator"), "generator")
+		end)
+
+		Test.it("keeps the upgraded facility inside its plot and within budget", function()
+			for _, part in f.Model:GetDescendants() do
+				if part:IsA("BasePart") then
+					local p = plot.CFrame:PointToObjectSpace(part.CFrame.Position)
+					if math.abs(p.X) > 60.01 or math.abs(p.Z) > 60.01 then
+						error(`{part:GetFullName()} outside the plot`)
+					end
+				end
+			end
+			local s = stats(f.Model)
+			print(string.format("        upgraded facility: %d parts, %d lights", s.parts, s.lights))
+			Test.lessOrEqual(s.parts, BUDGET.PartsPerUpgradedFacility, "parts")
+			Test.eq(s.unanchored, 0, "unanchored parts")
+			Test.eq(s.touchable, 0, "parts with CanTouch")
 			Test.eq(#rt:logsMatching("ERROR"), 0, "error log lines")
 		end)
 	end)

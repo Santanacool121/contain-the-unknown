@@ -1,0 +1,230 @@
+--!strict
+-- Every economy, research and progression number in one place (Phase 5).
+-- Shared so the client can show prices, rewards and ranks; the server is the only
+-- side that applies them, so editing this on a client changes nothing but its UI.
+-- Documented in docs/ARCHITECTURE.md ("Economy and progression") and GAME_DESIGN.md.
+--
+-- Beginner pacing at these defaults (see docs/GAME_DESIGN.md "Economy balance"):
+-- 500 starting credits + one contained Blob (60/min) + early contracts reach the
+-- first upgrade (Improved Scanner, 1,500) in about 10-15 minutes of active play.
+
+local EconomyConfig = {
+	CurrencyName = "Research Credits",
+	CurrencyShort = "CR",
+	StartingBalance = 500,
+	-- Recent transactions kept per player for the server log / debugging.
+	TransactionLogSize = 50,
+
+	-- Research income from contained anomalies, credits per minute at 100% stability.
+	-- Paid every IncomeInterval seconds: rate * (stability / 100) * interval / 60.
+	-- Empty, breached and escaped chambers pay nothing.
+	IncomeInterval = 5,
+	Income = table.freeze({
+		Blob = 60,
+		Watcher = 150,
+		Void = 350,
+	}),
+
+	-- Upgrades. Category "Equipment" = the player's own gear (equipment area),
+	-- "Facility" = their facility (applies while they own it). Bought once each.
+	--   ChannelMultiplier: capture time x this (scanners; the best owned one applies, never both)
+	--   Capacity: captured-anomaly cells
+	--   DecayMultiplier: stability drain x this in every chamber
+	--   NeedIntervalMultiplier: time between needs x this, per anomaly Key
+	--   DisruptionMultiplier: how long a Void pulse knocks out chamber equipment
+	--   NeedDecayMultiplier: drain x this while a need is active, per anomaly Key
+	--   Slot: builds that containment chamber in the rear expansion bay
+	--   Requires: another upgrade that must be owned first
+	Upgrades = table.freeze({
+		table.freeze({
+			Id = "ImprovedScanner",
+			Category = "Equipment",
+			Name = "Improved Scanner",
+			Price = 1500,
+			Description = "Tuned emitter coils. Captures take about 15% less time.",
+			ChannelMultiplier = 0.85,
+		}),
+		table.freeze({
+			Id = "InventoryExpansion",
+			Category = "Equipment",
+			Name = "Inventory Expansion",
+			Price = 2500,
+			Description = "Extra containment cells: carry 8 captured anomalies instead of 5.",
+			Capacity = 8,
+		}),
+		table.freeze({
+			Id = "AdvancedScanner",
+			Category = "Equipment",
+			Name = "Advanced Scanner",
+			Price = 15000,
+			Description = "Field-grade scanner. Captures take about 30% less time (replaces the Improved bonus).",
+			ChannelMultiplier = 0.70,
+		}),
+		table.freeze({
+			Id = "ReinforcedContainment",
+			Category = "Facility",
+			Name = "Reinforced Containment",
+			Price = 3500,
+			Description = "Steel bracing on every cell. Stability drains 25% slower.",
+			DecayMultiplier = 0.75,
+		}),
+		table.freeze({
+			Id = "AutomaticFeeder",
+			Category = "Facility",
+			Name = "Automatic Feeder",
+			Price = 5000,
+			Description = "Hoppers on the feeding hatches. Blobs get hungry about 40% less often.",
+			NeedIntervalMultiplier = table.freeze({ Blob = 1.65 }),
+		}),
+		table.freeze({
+			Id = "BackupPower",
+			Category = "Facility",
+			Name = "Backup Power System",
+			Price = 7500,
+			Description = "Generator for the chambers. Void pulses knock out equipment for less time and power faults drain slower.",
+			DisruptionMultiplier = 0.4,
+			NeedDecayMultiplier = table.freeze({ Void = 0.75 }),
+		}),
+		table.freeze({
+			Id = "ThirdChamber",
+			Category = "Facility",
+			Name = "Containment Chamber C",
+			Price = 10000,
+			Description = "Builds a third chamber in the rear expansion bay.",
+			Slot = "C",
+		}),
+		table.freeze({
+			Id = "FourthChamber",
+			Category = "Facility",
+			Name = "Containment Chamber D",
+			Price = 25000,
+			Description = "Builds a fourth chamber in the rear expansion bay.",
+			Slot = "D",
+			Requires = "ThirdChamber",
+		}),
+	}),
+
+	-- Research contracts: one-time objectives (no daily resets until saving exists).
+	--   Event: server-verified event that advances it (see ResearchService)
+	--   AnomalyKey: only events for this anomaly type count
+	--   Target: events needed (SecureSeconds: seconds)
+	--   Unique: each anomaly (uid) counts at most once, so moving the same anomaly in
+	--           and out of a chamber, or breaching it again, cannot farm progress
+	Contracts = table.freeze({
+		table.freeze({
+			Id = "CaptureBlobs",
+			Title = "Specimen Collection",
+			Description = "Capture three Blobs in the exclusion zone.",
+			Event = "Captured",
+			AnomalyKey = "Blob",
+			Target = 3,
+			Unique = true,
+			Reward = 400,
+			Xp = 60,
+		}),
+		table.freeze({
+			Id = "DiscoverWatcher",
+			Title = "Eyes in the Dark",
+			Description = "Discover a Watcher with your scanner.",
+			Event = "Discovered",
+			AnomalyKey = "Watcher",
+			Target = 1,
+			Unique = true,
+			Reward = 250,
+			Xp = 40,
+		}),
+		table.freeze({
+			Id = "ContainVoid",
+			Title = "Null Containment",
+			Description = "Store a Void in one of your containment chambers.",
+			Event = "Contained",
+			AnomalyKey = "Void",
+			Target = 1,
+			Unique = true,
+			Reward = 1500,
+			Xp = 150,
+		}),
+		table.freeze({
+			Id = "Maintenance",
+			Title = "Routine Upkeep",
+			Description = "Complete five maintenance interactions.",
+			Event = "Maintained",
+			Target = 5,
+			Unique = false, -- maintenance is only possible when a chamber really needs it
+			Reward = 500,
+			Xp = 60,
+		}),
+		table.freeze({
+			Id = "HelpRecapture",
+			Title = "Emergency Response",
+			Description = "Help recapture an escaped anomaly.",
+			Event = "Recaptured",
+			Target = 1,
+			Unique = true,
+			Reward = 600,
+			Xp = 80,
+		}),
+		table.freeze({
+			Id = "SecureChamber",
+			Title = "Steady Hands",
+			Description = "Keep a chamber above 75% stability for 5 minutes in a row.",
+			Event = "SecureSeconds",
+			Target = 300,
+			Unique = false,
+			Reward = 700,
+			Xp = 80,
+		}),
+	}),
+	-- A chamber counts towards SecureChamber while its stability is above this.
+	SecureAbove = 75,
+
+	-- Experience. Only meaningful, hard-to-repeat actions give XP:
+	--   Discovery: first time a player scans each species
+	--   Capture: each wild capture (every anomaly uid rewards once, ever)
+	--   FirstContainment: first time each species is stored by that player
+	--   ResearchPerXp: 1 XP per this many credits of research income
+	--   HelpRecapture: helping recapture someone else's anomaly (not your own breach)
+	--   Contract XP is on each contract above.
+	Experience = table.freeze({
+		Discovery = 50,
+		Capture = table.freeze({ Blob = 15, Watcher = 30, Void = 60 }),
+		FirstContainment = 25,
+		ResearchPerXp = 50,
+		HelpRecapture = 40,
+	}),
+
+	-- Research ranks (cosmetic titles; nothing essential is locked behind them).
+	Ranks = table.freeze({
+		table.freeze({ Name = "Research Assistant", Xp = 0 }),
+		table.freeze({ Name = "Junior Researcher", Xp = 200 }),
+		table.freeze({ Name = "Field Investigator", Xp = 600 }),
+		table.freeze({ Name = "Containment Specialist", Xp = 1500 }),
+		table.freeze({ Name = "Senior Researcher", Xp = 3500 }),
+		table.freeze({ Name = "Facility Director", Xp = 8000 }),
+	}),
+
+	-- Shop and research terminals: purchases need the player inside their own facility.
+	TerminalRange = 12,
+	-- How far (studs) a client's discovery report may be from the anomaly.
+	DiscoveryRange = 80,
+}
+
+function EconomyConfig.upgrade(id: string): any
+	for _, upgrade in EconomyConfig.Upgrades do
+		if upgrade.Id == id then
+			return upgrade
+		end
+	end
+	return nil
+end
+
+function EconomyConfig.contract(id: string): any
+	for _, contract in EconomyConfig.Contracts do
+		if contract.Id == id then
+			return contract
+		end
+	end
+	return nil
+end
+
+return table.freeze(EconomyConfig)

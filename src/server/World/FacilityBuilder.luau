@@ -326,4 +326,51 @@ function FacilityBuilder.build(plotId: number, plotCF: CFrame, parent: Instance,
 	return { Model = model, SignLabel = label, SpawnCFrame = spawnCFrame }
 end
 
+-- Builds an expansion containment chamber (FacilityLayout.ExpansionChambers[slotId])
+-- into an existing facility, in its expansion bay. Returns the room model, or nil
+-- if that slot is not in the layout or is already built.
+function FacilityBuilder.buildExpansionChamber(facility: Model, plotCF: CFrame, slotId: string, layout: Layout?): Model?
+	local L: Layout = layout or FacilityLayout
+	local def = (L :: any).ExpansionChambers and (L :: any).ExpansionChambers[slotId]
+	local rooms = facility:FindFirstChild("Rooms")
+	if def == nil or rooms == nil or rooms:FindFirstChild(def.Name) then
+		return nil
+	end
+	local base = plotCF * CFrame.new(0, L.PadTop, 0)
+	local t = L.WallThickness
+	local size = Vector3.new(def.Size.X, L.RoomHeight, def.Size.Y)
+	local cf = base * CFrame.new(def.Center.X, 0, def.Center.Y)
+	local openings: { Room.RoomOpening } = {}
+	local trimModel = facility:FindFirstChild("Trim") or Parts.model("Trim", facility)
+	for _, door in def.ExteriorDoors or {} do
+		table.insert(
+			openings,
+			{ Side = door.Side, Offset = door.Offset, Width = door.Width, Bottom = 0, Top = L.DoorHeight }
+		)
+		local wall = Room.wallCenter(size, t, door.Side)
+		local sideWall = Room.isSideWall(door.Side)
+		local point = Vector3.new(def.Center.X, 0, def.Center.Y)
+			+ wall
+			+ (if sideWall then Vector3.new(0, 0, door.Offset) else Vector3.new(door.Offset, 0, 0))
+		local trimCF = base * CFrame.new(point) * (if sideWall then TURN else CFrame.identity)
+		Trim.door(trimModel, trimCF, door.Width, L.DoorHeight, t, Room.FLOOR_TOP)
+	end
+	local roomModel = Room.build(rooms, cf, {
+		Name = def.Name,
+		Size = size,
+		WallThickness = t,
+		WallStyle = Theme.style(def.WallStyle or L.DefaultWallStyle),
+		FloorStyle = Theme.style(def.FloorStyle or L.DefaultFloorStyle),
+		Lights = def.Lights,
+		ColdLights = def.ColdLights,
+	}, openings)
+	roomModel:SetAttribute(Keys.Attributes.RoomType, def.Type)
+	roomModel:SetAttribute(Keys.Attributes.Expansion, true)
+	local fixture = Fixtures[def.Type]
+	if fixture then
+		fixture(roomModel, cf, size, def)
+	end
+	return roomModel
+end
+
 return FacilityBuilder

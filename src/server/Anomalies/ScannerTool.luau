@@ -96,4 +96,21 @@ function ScannerTool.build(): Tool
 	return tool
 end
 
+-- Visible scanner upgrade (Phase 5): stripe colour and tooltip by tier.
+local TIERS = {
+	Improved = { Stripe = rgb(80, 200, 255), Tip = "Improved Scanner" },
+	Advanced = { Stripe = rgb(190, 100, 255), Tip = "Advanced Scanner" },
+}
+
+function ScannerTool.applyTier(tool: Tool, tier: string?)
+	local spec = if tier then TIERS[tier] else nil
+	local stripe = tool:FindFirstChild("Stripe")
+	if stripe and stripe:IsA("BasePart") then
+		stripe.Color = if spec then spec.Stripe else rgb(212, 168, 26)
+		stripe.Material = if spec then Enum.Material.Neon else Enum.Material.SmoothPlastic
+	end
+	tool.ToolTip = if spec then spec.Tip else Equipment.Scanner.DisplayName
+	tool:SetAttribute("ScannerTier", tier or "Standard")
+end
+
 return ScannerTool

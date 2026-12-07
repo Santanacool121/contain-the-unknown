@@ -120,6 +120,26 @@ Tuning is in `src/server/Containment/ContainmentConfig.luau`. In Studio, `Server
 3. Escaped Watchers hurt players who look away; Void pulses hurt and disrupt scanners. No damage near spawns, in the HQ or at the zone checkpoint, and for 8 s after spawning.
 4. If the owner leaves during a breach, the escaped anomaly is removed and the facility is reset.
 
+## Phase 5 playtest: research economy and upgrades
+
+The HUD at the top right shows your **Research Credits** (CR), income per minute, rank and XP. **SHOP** and **RESEARCH** open the research terminal (also: hold **F** at the Shop terminal in the equipment room or the Research console in the research room of your own facility). Tabs: EQUIPMENT, FACILITY, CONTRACTS, ARCHIVE, RESEARCH.
+
+### Single player
+
+1. You start with 500 CR. Store an anomaly in a chamber: income starts (Blob 60, Watcher 150, Void 350 CR/min, scaled by stability). The dashboard and RESEARCH tab show income per chamber; a breached or empty chamber shows NO INCOME.
+2. Aim the scanner at a species you have not met yet: the server confirms the discovery (toast) and the ARCHIVE entry unlocks. Storing a species also unlocks it.
+3. Contracts complete on their own (toast and credits): catch 3 Blobs, discover a Watcher, contain a Void, 5 maintenance actions, help recapture someone's escaped anomaly, keep a chamber above 75 % for 5 minutes.
+4. Buy upgrades inside your own facility. Without enough credits the button shows `NEED x`. Scanner upgrades shorten captures (Improved 15 %, Advanced 30 %; they do not stack) and recolour the scanner; Inventory Expansion raises CELLS to 8; facility upgrades add braces to the chambers, feeders over the hatches and a backup generator in the equipment room. Chambers C and D are built in the rear expansion bay and work like A and B (dashboard, maintenance, breaches, recapture).
+5. Everything is session-only: leaving resets credits, upgrades and rank.
+
+Balance values are in `src/shared/Economy/EconomyConfig.luau`. In Studio, `ServerStorage.CTU_EconomyDebug` can `Grant` credits and print `State` (see docs/ARCHITECTURE.md).
+
+### Multiplayer (Server & Clients, 2 players)
+
+1. A purchase made while standing in another player's facility is refused (`NotAtFacility`); upgrades and chambers only change the buyer's own facility.
+2. Storing into another player's chamber is refused (`NotOwner`).
+3. When a player leaves, their balance, upgrades, extra chambers and visuals are removed and the facility is reset for the next owner.
+
 ## Everyday commands
 
 ```powershell

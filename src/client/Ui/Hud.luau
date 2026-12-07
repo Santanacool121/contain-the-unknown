@@ -40,6 +40,7 @@ function Hud.screen(): ScreenGui
 	list.Position = UDim2.new(0.5, 0, 0, 56)
 	list.Size = UDim2.fromOffset(460, 200)
 	list.BackgroundTransparency = 1
+	list.ZIndex = 10 -- toasts stay readable over open panels
 	list.Parent = screen
 	local layout = Instance.new("UIListLayout")
 	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center

@@ -20,13 +20,14 @@ export type Inventory = typeof(setmetatable(
 		Capacity: number,
 		_items: { [any]: { Item } },
 		_holder: { [string]: any },
+		_capacity: { [any]: number },
 	},
 	CaptureInventory
 ))
 
 function CaptureInventory.new(capacity: number): Inventory
 	assert(capacity >= 1 and capacity % 1 == 0, "capacity must be a positive integer")
-	return setmetatable({ Capacity = capacity, _items = {}, _holder = {} }, CaptureInventory)
+	return setmetatable({ Capacity = capacity, _items = {}, _holder = {}, _capacity = {} }, CaptureInventory)
 end
 
 function CaptureInventory.Count(self: Inventory, owner: any): number
@@ -34,8 +35,19 @@ function CaptureInventory.Count(self: Inventory, owner: any): number
 	return if items then #items else 0
 end
 
+-- Capacity for one owner: the default, or a larger one from an upgrade.
+function CaptureInventory.CapacityOf(self: Inventory, owner: any): number
+	return self._capacity[owner] or self.Capacity
+end
+
+-- Sets an owner's capacity (Inventory Expansion). Never below what they already hold.
+function CaptureInventory.SetCapacity(self: Inventory, owner: any, capacity: number)
+	assert(capacity >= 1 and capacity % 1 == 0, "capacity must be a positive integer")
+	self._capacity[owner] = math.max(capacity, self:Count(owner))
+end
+
 function CaptureInventory.IsFull(self: Inventory, owner: any): boolean
-	return self:Count(owner) >= self.Capacity
+	return self:Count(owner) >= self:CapacityOf(owner)
 end
 
 -- Adds an item. Fails with "Full" or "Duplicate" (this Uid is already held by anyone).
@@ -128,6 +140,7 @@ function CaptureInventory.Clear(self: Inventory, owner: any)
 		end
 	end
 	self._items[owner] = nil
+	self._capacity[owner] = nil
 end
 
 return CaptureInventory

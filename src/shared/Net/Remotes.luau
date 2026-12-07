@@ -89,6 +89,32 @@ local Remotes = {
 		ContainmentAlert = {
 			Direction = "ServerToClient",
 		} :: EventSpec,
+
+		-- Phase 5 economy and research.
+		-- Buy an upgrade: (upgradeId: string). Price, funds, ownership and location are
+		-- checked on the server; the client never sends amounts.
+		PurchaseUpgrade = {
+			Direction = "ClientToServer",
+			RateLimit = { Max = 4, Window = 3 },
+		} :: EventSpec,
+
+		-- The scanner sees an anomaly: (anomalyUid: string). The server checks range and
+		-- line of sight before recording a discovery.
+		ScanDiscover = {
+			Direction = "ClientToServer",
+			RateLimit = { Max = 10, Window = 5 },
+		} :: EventSpec,
+
+		-- The player's economy state: { Balance, Earned, IncomePerMinute, Owned, Research }.
+		EconomyUpdate = {
+			Direction = "ServerToClient",
+		} :: EventSpec,
+
+		-- Economy messages: (kind: string, data: table).
+		-- Kinds: Purchased, Refused, ContractComplete, RankUp, Discovered.
+		EconomyFeedback = {
+			Direction = "ServerToClient",
+		} :: EventSpec,
 	},
 }
 

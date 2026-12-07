@@ -103,6 +103,7 @@ export type Manager = typeof(setmetatable(
 		_claimed: { [string]: boolean },
 		_cooldownUntil: { [any]: number },
 		_disruptedUntil: { [any]: number },
+		_channelMultiplier: { [any]: number },
 	},
 	CaptureManager
 ))
@@ -124,11 +125,22 @@ function CaptureManager.new(
 		_claimed = {},
 		_cooldownUntil = {},
 		_disruptedUntil = {},
+		_channelMultiplier = {},
 	}, CaptureManager)
 end
 
 local function inRange(self: Manager, player: PlayerInfo, anomaly: AnomalyInfo): boolean
 	return (player.Position - anomaly.Position).Magnitude <= anomaly.Capture.MaxRange + self.Scanner.RangeTolerance
+end
+
+-- Capture time multiplier for one player (scanner upgrades, 0 < m <= 1).
+function CaptureManager.SetChannelMultiplier(self: Manager, key: any, multiplier: number)
+	assert(multiplier > 0 and multiplier <= 1, "channel multiplier must be in (0, 1]")
+	self._channelMultiplier[key] = if multiplier == 1 then nil else multiplier
+end
+
+function CaptureManager.ChannelMultiplier(self: Manager, key: any): number
+	return self._channelMultiplier[key] or 1
 end
 
 function CaptureManager.IsDisrupted(self: Manager, key: any, now: number): boolean
@@ -236,7 +248,10 @@ function CaptureManager.Start(self: Manager, key: any, uid: string, now: number)
 		Uid = uid,
 		AnomalyId = anomaly.AnomalyId,
 		StartedAt = now,
-		Duration = anomaly.Capture.ChannelTime,
+		-- Scanner upgrades shorten wild captures; emergency recaptures keep their shared time.
+		Duration = if recapture
+			then anomaly.Capture.ChannelTime
+			else anomaly.Capture.ChannelTime * (self._channelMultiplier[key] or 1),
 		Recapture = recapture,
 	}
 	local progress = 0
@@ -467,6 +482,7 @@ function CaptureManager.RemovePlayer(self: Manager, key: any)
 	end
 	self._cooldownUntil[key] = nil
 	self._disruptedUntil[key] = nil
+	self._channelMultiplier[key] = nil
 	self.Inventory:Clear(key)
 end
 

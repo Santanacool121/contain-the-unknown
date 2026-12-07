@@ -25,7 +25,7 @@ local ServerStorage = game:GetService("ServerStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local AnomalyDefinitions = require(Shared.Anomalies.AnomalyDefinitions)
-local Config = require(Shared.Config)
+local DebugAccess = require(script.Parent.Parent.Util.DebugAccess)
 local Keys = require(Shared.Keys)
 local Logger = require(Shared.Logger)
 local Validate = require(Shared.Net.Validate)
@@ -38,6 +38,10 @@ local ContainmentManager = require(Server.Containment.ContainmentManager)
 local FacilityLayout = require(Server.World.FacilityLayout)
 local Rng = require(Server.Util.Rng)
 local Theme = require(Server.World.Theme)
+local FacilityBuilder = require(Server.World.FacilityBuilder)
+local UpgradeVisuals = require(Server.World.UpgradeVisuals)
+local Income = require(Server.Economy.Income)
+local EconomyConfig = require(Shared.Economy.EconomyConfig)
 
 type Chamber = ContainmentManager.Chamber
 
@@ -48,7 +52,10 @@ local ContainmentService = {
 	Priority = 60, -- after FacilityService and CaptureService
 }
 
-local SLOTS = { "A", "B" }
+-- A and B are built with every facility; C and D are bought (Phase 5 upgrades) and
+-- built in the rear expansion bay.
+local SLOTS = { "A", "B", "C", "D" }
+local BASE_SLOTS = { "A", "B" }
 local NEED_STATUS = {
 	Feeding = { Security = "Nominal", Power = "Online" },
 	Surveillance = { Security = "Camera fault", Power = "Online" },
@@ -83,6 +90,16 @@ local rng = Rng.new()
 local breachListeners: { (Chamber, Rig) -> () } = {}
 local lastDashboard: { [number]: string } = {} -- facility id -> last snapshot sent (with owner)
 local clearedListeners: { (number, { Chamber }) -> () } = {}
+local storedListeners: { (Player, Chamber) -> () } = {}
+local maintainedListeners: { (Player, Chamber) -> () } = {}
+
+-- Facility upgrades currently applied (owner's purchases); cleared on release.
+type FacilityUpgrades = {
+	DisruptionMultiplier: number,
+	Reinforced: boolean,
+	Feeder: boolean,
+}
+local facilityUpgrades: { [number]: FacilityUpgrades } = {}
 
 ---------------------------------------------------------------------------
 -- Helpers
@@ -325,6 +342,7 @@ local function publish(rig: Rig, chamber: Chamber, now: number)
 		power = "Disrupted"
 	end
 	setIfChanged(room, A.PowerStatus, power)
+	setIfChanged(room, A.IncomeRate, math.floor(Income.ratePerMinute(chamber, EconomyConfig) + 0.5))
 	updateSign(rig, chamber)
 	updatePrompts(rig, chamber, now)
 end
@@ -368,6 +386,9 @@ local function onStore(player: Player, facilityId: number, slot: string, uid: st
 	CaptureService:SendInventory(player)
 	alert(player, "Stored", { Slot = slot, AnomalyId = chamber.AnomalyId })
 	log:Info(`{player.Name} stored {nameOf(chamber.AnomalyId)} ({uid}) in chamber {chamber.Key}`)
+	for _, listener in storedListeners do
+		task.spawn(listener, player, chamber)
+	end
 end
 
 local function onTransfer(player: Player, rig: Rig)
@@ -413,7 +434,10 @@ local function onMaintain(player: Player, rig: Rig, device: string)
 	clearManifestations(rig)
 	publish(rig, chamber, os.clock())
 	alert(player, "Maintained", { Slot = rig.Slot, Device = device, Stability = math.floor(chamber.Stability) })
-	log:Debug(`{player.Name} maintained chamber {chamber.Key} ({device})`)
+	log:Info(`{player.Name} maintained chamber {chamber.Key} ({device})`)
+	for _, listener in maintainedListeners do
+		task.spawn(listener, player, chamber)
+	end
 end
 
 ---------------------------------------------------------------------------
@@ -459,6 +483,10 @@ local function rigFacility(facilityId: number, facility: Model)
 		local slot = string.match(room.Name, "(%u)$")
 		if slot == nil or not table.find(SLOTS, slot) then
 			continue
+		end
+		local existing = rigs[ContainmentManager.keyOf(facilityId, slot)]
+		if existing and existing.Room == room then
+			continue -- already rigged (an expansion chamber was added to this facility)
 		end
 		local core = room:FindFirstChild(ChamberLayout.CoreName, true)
 		if core == nil or not core:IsA("Attachment") then
@@ -513,12 +541,19 @@ end
 local function onReleased(facilityId: number, player: Player)
 	local cleared = manager:ClearFacility(facilityId)
 	for _, slot in SLOTS do
-		local rig = rigs[ContainmentManager.keyOf(facilityId, slot)]
+		local key = ContainmentManager.keyOf(facilityId, slot)
+		local rig = rigs[key]
 		if rig then
 			removeContained(rig)
 			clearManifestations(rig)
 		end
+		if not table.find(BASE_SLOTS, slot) then
+			-- Expansion chambers belonged to the leaving owner's upgrades.
+			manager:RemoveChamber(facilityId, slot)
+			rigs[key] = nil
+		end
 	end
+	facilityUpgrades[facilityId] = nil
 	if #cleared > 0 then
 		log:Info(`{player.Name} left: cleared {#cleared} chamber(s) of facility {facilityId}`)
 	end
@@ -550,10 +585,15 @@ local function snapshot(facilityId: number): { [string]: any }
 				NeedActive = room:GetAttribute(A.NeedActive) == true,
 				Security = room:GetAttribute(A.SecurityStatus) or "Nominal",
 				Power = if now < rig.DisruptedUntil then "Disrupted" else room:GetAttribute(A.PowerStatus) or "Online",
+				Income = room:GetAttribute(A.IncomeRate) or 0,
 			})
 		end
 	end
-	return { FacilityId = facilityId, Chambers = chambers }
+	local total = 0
+	for _, c in chambers do
+		total += c.Income
+	end
+	return { FacilityId = facilityId, Chambers = chambers, IncomePerMinute = total }
 end
 
 local function encode(data: { [string]: any }): string
@@ -561,7 +601,7 @@ local function encode(data: { [string]: any }): string
 	for _, c in data.Chambers do
 		table.insert(
 			parts,
-			`{c.Slot}|{c.State}|{c.AnomalyId}|{c.Stability}|{c.Status}|{c.Need}|{c.NeedActive}|{c.Security}|{c.Power}`
+			`{c.Slot}|{c.State}|{c.AnomalyId}|{c.Stability}|{c.Status}|{c.Need}|{c.NeedActive}|{c.Security}|{c.Power}|{c.Income}`
 		)
 	end
 	return table.concat(parts, ";")
@@ -649,7 +689,7 @@ end
 local debugUid = 0
 
 local function createDebugHook()
-	if not RunService:IsStudio() or not Config.DEBUG then
+	if not DebugAccess.enabled() then
 		return
 	end
 	local hook = Instance.new("BindableFunction")
@@ -757,7 +797,7 @@ function ContainmentService:Start()
 			log:Error("Containment tick failed: " .. tostring(err))
 		end
 	end)
-	log:Info(`Ready: {#FacilityService:GetFacilityIds() * #SLOTS} chambers`)
+	log:Info(`Ready: {#FacilityService:GetFacilityIds() * #BASE_SLOTS} chambers`)
 end
 
 ---------------------------------------------------------------------------
@@ -805,6 +845,8 @@ end
 -- Void pulse near a facility's equipment: its chamber prompts stop working briefly.
 function ContainmentService:DisruptEquipment(facilityId: number, position: Vector3, radius: number, duration: number)
 	local now = os.clock()
+	local upgrades = facilityUpgrades[facilityId]
+	duration *= if upgrades then upgrades.DisruptionMultiplier else 1 -- Backup Power
 	for _, slot in SLOTS do
 		local rig = rigs[ContainmentManager.keyOf(facilityId, slot)]
 		if rig and (rig.Core.WorldPosition - position).Magnitude <= radius + 20 then
@@ -815,6 +857,97 @@ function ContainmentService:DisruptEquipment(facilityId: number, position: Vecto
 			end
 		end
 	end
+end
+
+---------------------------------------------------------------------------
+-- API for the economy (Phase 5)
+---------------------------------------------------------------------------
+
+-- Called with (player, chamber) after a player stores an anomaly.
+function ContainmentService:OnStored(listener: (Player, Chamber) -> ())
+	table.insert(storedListeners, listener)
+end
+
+-- Called with (player, chamber) after a successful maintenance interaction.
+function ContainmentService:OnMaintained(listener: (Player, Chamber) -> ())
+	table.insert(maintainedListeners, listener)
+end
+
+-- The facility's chambers that are built (rigged), in slot order.
+function ContainmentService:GetChambers(facilityId: number): { Chamber }
+	local list = {}
+	for _, slot in SLOTS do
+		local chamber = manager:Get(facilityId, slot)
+		if chamber and rigs[chamber.Key] then
+			table.insert(list, chamber)
+		end
+	end
+	return list
+end
+
+local function applyVisuals(facilityId: number)
+	local upgrades = facilityUpgrades[facilityId]
+	if upgrades == nil then
+		return
+	end
+	for _, slot in SLOTS do
+		local rig = rigs[ContainmentManager.keyOf(facilityId, slot)]
+		if rig then
+			if upgrades.Reinforced then
+				UpgradeVisuals.reinforceChamber(rig.Room)
+			end
+			if upgrades.Feeder then
+				UpgradeVisuals.feeder(rig.Room)
+			end
+		end
+	end
+end
+
+-- Facility upgrade effects (from EconomyService); replaces earlier ones.
+function ContainmentService:SetFacilityUpgrades(facilityId: number, effects: any)
+	manager:SetModifiers(facilityId, {
+		DecayMultiplier = effects.DecayMultiplier,
+		NeedIntervalMultiplier = effects.NeedIntervalMultiplier,
+		NeedDecayMultiplier = effects.NeedDecayMultiplier,
+	})
+	facilityUpgrades[facilityId] = {
+		DisruptionMultiplier = effects.DisruptionMultiplier,
+		Reinforced = effects.Owned.ReinforcedContainment == true,
+		Feeder = effects.Owned.AutomaticFeeder == true,
+	}
+	local facility = FacilityService:GetFacilityModel(facilityId)
+	if facility and effects.Owned.BackupPower then
+		UpgradeVisuals.backupPower(facility)
+	end
+	if facility then
+		local owned = {}
+		for id in effects.Owned do
+			table.insert(owned, id)
+		end
+		table.sort(owned)
+		facility:SetAttribute(A.Upgrades, table.concat(owned, ","))
+	end
+	applyVisuals(facilityId)
+end
+
+-- Builds and rigs expansion chamber `slot` (C / D) at a facility. Returns true if it
+-- exists afterwards.
+function ContainmentService:AddExpansionChamber(facilityId: number, slot: string): boolean
+	if table.find(SLOTS, slot) == nil or table.find(BASE_SLOTS, slot) then
+		return false
+	end
+	local facility = FacilityService:GetFacilityModel(facilityId)
+	local plotCF = FacilityService:GetPlotCFrame(facilityId)
+	if facility == nil or plotCF == nil then
+		return false
+	end
+	if rigs[ContainmentManager.keyOf(facilityId, slot)] == nil then
+		FacilityBuilder.buildExpansionChamber(facility, plotCF, slot)
+		rigFacility(facilityId, facility)
+		applyVisuals(facilityId)
+		log:Info(`Built expansion chamber {facilityId}:{slot}`)
+	end
+	return rigs[ContainmentManager.keyOf(facilityId, slot)] ~= nil
 end
 
 return ContainmentService

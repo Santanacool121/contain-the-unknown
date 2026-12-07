@@ -153,6 +153,36 @@ local FacilityLayout = {
 		{ Name = "EastWing", Center = v2(50, -4), Size = v2(14, 60) },
 	} :: { ExpansionSlotDef },
 
+	-- Containment chambers built in an expansion bay when bought (Phase 5 upgrades
+	-- ThirdChamber / FourthChamber). Same fixtures as A and B; the door opens onto the
+	-- side yard. Must stay inside their bay (LayoutValidator).
+	ExpansionChambers = {
+		C = {
+			Name = "ContainmentChamberC",
+			Type = "Containment",
+			Label = "CONTAINMENT C",
+			Bay = "RearBay",
+			Center = v2(-25, 44),
+			Size = v2(26, 22),
+			WallStyle = "ReinforcedConcrete",
+			Lights = 2,
+			ColdLights = true,
+			ExteriorDoors = { { Side = "Left", Offset = -5, Width = 6 } },
+		},
+		D = {
+			Name = "ContainmentChamberD",
+			Type = "Containment",
+			Label = "CONTAINMENT D",
+			Bay = "RearBay",
+			Center = v2(25, 44),
+			Size = v2(26, 22),
+			WallStyle = "ReinforcedConcrete",
+			Lights = 2,
+			ColdLights = true,
+			ExteriorDoors = { { Side = "Right", Offset = -5, Width = 6 } },
+		},
+	} :: { [string]: RoomDef & { Bay: string } },
+
 	-- Owner sign in the front yard, facing the avenue.
 	Sign = { Center = v2(-22, -54), Width = 18, Height = 5, Post = 3 },
 
