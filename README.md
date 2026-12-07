@@ -98,6 +98,28 @@ Controls: **1** equips the Containment Scanner. Hold **E**, hold the **left mous
 5. **Watcher:** while one player looks at it, it stays frozen even if the other looks away.
 6. Server Output must show no `[CTU]` errors.
 
+## Phase 4 playtest: containment and breaches
+
+Controls: walk up to a chamber device and hold **F** (or tap the prompt on mobile). **C** (or the CONTROL button, or the console prompt in the control room) opens the dashboard.
+
+### Single player
+
+1. Capture an anomaly in the zone (Phase 3), return to your facility and hold **F** at a chamber's **transfer terminal**. With several anomalies a chooser appears. The anomaly appears in the glass cell and `CELLS` goes down by one.
+2. Open the dashboard: the chamber shows the anomaly, stability % and status (SECURE…).
+3. After a few minutes a need starts (toast, red screen on the device). Service it at the right device: Blob **feeding hatch**, Watcher **surveillance panel**, Void **power stabilizer**. Stability recovers.
+4. Ignore a need: WARNING then CRITICAL toasts; after at least 60 s at Critical the chamber breaches (alarm, red strobe, broken cell, objective banner) and the same anomaly escapes inside your plot.
+5. Recapture it with the scanner (takes longer than in the wild). It returns to your chamber at 70 %, the alarm stops, no new cell is used.
+6. Retrieve: hold **F** at the transfer terminal when the chamber is Stable or better; the anomaly goes back to your cells.
+
+Tuning is in `src/server/Containment/ContainmentConfig.luau`. In Studio, `ServerStorage.CTU_ContainmentDebug` can speed things up (see docs/ARCHITECTURE.md).
+
+### Multiplayer (Server & Clients, 2 players)
+
+1. Player 2 visits player 1's facility: no chamber prompts are shown, and any store attempt is refused on the server.
+2. During a breach at facility 01, player 2 nearby sees `BREACH AT FACILITY 01 … HELP`; both players can channel the recapture together and it finishes faster.
+3. Escaped Watchers hurt players who look away; Void pulses hurt and disrupt scanners. No damage near spawns, in the HQ or at the zone checkpoint, and for 8 s after spawning.
+4. If the owner leaves during a breach, the escaped anomaly is removed and the facility is reset.
+
 ## Everyday commands
 
 ```powershell

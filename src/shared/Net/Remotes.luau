@@ -62,6 +62,33 @@ local Remotes = {
 		InventoryUpdate = {
 			Direction = "ServerToClient",
 		} :: EventSpec,
+
+		-- Server asks the owner which captured anomaly to put in a chamber, after they used
+		-- its transfer terminal: ({ FacilityId, Slot, Items = { { Uid, AnomalyId } } }).
+		ContainmentChoose = {
+			Direction = "ServerToClient",
+		} :: EventSpec,
+
+		-- Owner picked one: (facilityId: number, slot: "A" | "B", anomalyUid: string).
+		-- The server re-checks ownership, distance, inventory and that the chamber is empty.
+		ContainmentStore = {
+			Direction = "ClientToServer",
+			RateLimit = { Max = 6, Window = 5 },
+		} :: EventSpec,
+
+		-- Server sends a facility owner the state of both chambers whenever it changes
+		-- (at most once a second): ({ FacilityId, Chambers = { { Slot, State, AnomalyId,
+		-- Stability, Status, Need, NeedActive, Security, Power } } }). Read by the dashboard.
+		ContainmentDashboard = {
+			Direction = "ServerToClient",
+		} :: EventSpec,
+
+		-- Containment and breach messages for one player: (kind: string, data: table).
+		-- Kinds: Stored, Retrieved, Maintained, Refused, Need, Status, Breach, Recaptured,
+		-- BreachEnded, Hurt.
+		ContainmentAlert = {
+			Direction = "ServerToClient",
+		} :: EventSpec,
 	},
 }
 

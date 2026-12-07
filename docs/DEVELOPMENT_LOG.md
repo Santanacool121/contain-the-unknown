@@ -2,6 +2,29 @@
 
 Newest entries first. Add an entry after each development milestone: what changed, how it was tested, and anything left open.
 
+## 2026-12-07 — Phase 4: containment, stability and breaches
+
+**Done**
+
+- **ContainmentService** (server-authoritative): two chambers per facility with transfer terminal, three maintenance devices, glass cell, camera and signs. Store from the capture inventory (chooser when several are held), view the contained anomaly and its status, retrieve at Stable or better. Owner, distance, inventory and state are checked on the server; visitors are refused and do not see the prompts. Uids are unique and cannot be stored twice.
+- **Stability** 0–100 with configurable bands (Secure 76+, Stable 51+, Warning 26+, Critical 1+, Breach 0), per-type maintenance needs and decay, recovery when serviced, warnings at need/Warning/Critical, ≥60 s at Critical before a breach, reduced decay and no breach while the owner is away, 60 s grace on return.
+- **Maintenance:** Blob feeding hatch (harmless manifestations at Critical), Watcher surveillance panel, Void power stabilizer.
+- **Dashboard** in the control room (console prompt, CONTROL button, C key), sized for desktop and mobile.
+- **BreachService:** alarm and strobing lights, broken cell with shards, escape with the same uid bounded to the facility, alerts to owner and nearby players, recapture objective, max 4 escaped, owner-left policy (Remove / Wild).
+- **Emergency recapture:** 1.6× longer channel, cooperative shared progress, returns to the owner's chamber at 70 %, no rewards.
+- **Damage** (`DamageRules`): Blob 0, Watcher 15 when unobserved, Void 10 per pulse; cooldowns, 8 s spawn protection, safe areas (HQ, spawn pads, zone checkpoint, facility spawns).
+- `ContainmentGlass` switched from Glass material to SmoothPlastic (transparent parts are not drawn behind Glass material, which hid the contained Blob). Facility budget raised 310 → 340 parts (facility now 323).
+- Config, rules and decisions: ARCHITECTURE.md "Containment and breaches" and decision log #24–#30.
+
+**Tested**
+
+- `stylua --check src tests`: pass. `selene src`: 0 errors, 0 warnings. `rojo build`: pass.
+- `lune run tests/run`: **130 passed, 0 failed** (103 before, 27 new: containment, damage, recapture, chamber transfer, chamber geometry).
+- **Studio single player:** stored the Blob through the prompt and chooser (CELLS 3 → 2); feeding need toast and red hatch light; dashboard showed 37 % WARNING "feeding overdue"; feeding → "STABILISED (50 %)"; Critical toast, breach 60.6 s later with the same uid, objective banner; scanner recapture in 4.9 s returned it to 1:A at 76 %, alarm off, glass restored, debris gone, inventory unchanged. After the glass change both the Blob (chamber A) and the Watcher (chamber B) are clearly visible in their cells.
+- **Studio multiplayer (Server & Clients, 2 players):** visitor store refused (`NotOwner`); Void breach; Void pulse damaged Player1 by 10 with cooldowns while Player2 out of range was unhurt; Player2 got "BREACH AT FACILITY 01 … HELP"; both players recaptured together (no Busy), a pulse disrupted both, shared progress continued with one player out of range; returned to 1:B at 70 %. Owner kicked mid-breach: chambers cleared, escaped anomaly removed, facility rebuilt, no errors.
+
+**Open:** KNOWN_ISSUES #21–#24.
+
 ## 2026-12-07 — Phase 3 finalization
 
 **Verified**

@@ -32,7 +32,14 @@ local Styles: { [string]: Style } = {
 	HazardBlack = { Color = rgb(20, 20, 20), Material = M.SmoothPlastic },
 	LineYellow = { Color = rgb(190, 150, 30), Material = M.SmoothPlastic },
 
-	ContainmentGlass = { Color = rgb(120, 165, 170), Material = M.Glass, Transparency = 0.6, Reflectance = 0.15 },
+	-- SmoothPlastic, not Glass: Roblox does not draw transparent parts (anomaly bodies, beams)
+	-- behind Glass-material parts, so contained anomalies would be invisible.
+	ContainmentGlass = {
+		Color = rgb(120, 165, 170),
+		Material = M.SmoothPlastic,
+		Transparency = 0.68,
+		Reflectance = 0.12,
+	},
 	TintedGlass = { Color = rgb(60, 80, 85), Material = M.Glass, Transparency = 0.45, Reflectance = 0.1 },
 
 	LightWarm = { Color = rgb(255, 230, 190), Material = M.Neon },

@@ -9,6 +9,9 @@
 --   * Applies equipment disruption from anomalies (Void pulse, Watcher reach).
 --   * Keeps the temporary inventory (CaptureInventory) and sends it to its owner.
 --     Nothing is saved; it is cleared when the player leaves.
+--   * Emergency recapture (Phase 4): escaped anomalies are captured cooperatively and
+--     go back to their owner's chamber (OnRecaptured -> BreachService), never into
+--     the capturer's inventory.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -24,6 +27,7 @@ local AnomaliesFolder = script.Parent.Parent.Anomalies
 local CaptureInventory = require(AnomaliesFolder.CaptureInventory)
 local CaptureManager = require(AnomaliesFolder.CaptureManager)
 local ScannerTool = require(AnomaliesFolder.ScannerTool)
+local ContainmentConfig = require(script.Parent.Parent.Containment.ContainmentConfig)
 
 local log = Logger.new("CaptureService")
 
@@ -38,6 +42,8 @@ local AnomalyService: any
 local inventory: CaptureInventory.Inventory
 local manager: CaptureManager.Manager
 local scanners: { [Player]: Tool } = {}
+local recapturedListeners: { (uid: string, helpers: { Player }) -> () } = {}
+local recaptureHelpers: { [string]: { Player } } = {}
 
 local function aliveCharacter(player: Player): (Model?, BasePart?)
 	local character = player.Character
@@ -102,16 +108,45 @@ local function nameOf(anomalyId: string): string
 	return if def then def.DisplayName else anomalyId
 end
 
+-- Who the anomaly treats as its capturer: the longest-running remaining capturer.
+local function refreshCapturing(uid: string)
+	local capturers = manager:CapturersOf(uid)
+	AnomalyService:SetCapturing(uid, capturers[1])
+end
+
 local function handle(event: CaptureManager.Event)
 	local player = event.Key :: Player
 	if event.Kind == "Started" then
-		AnomalyService:SetCapturing(event.Uid, player)
-		feedback(player, "Started", { Uid = event.Uid, AnomalyId = event.AnomalyId, Duration = event.Duration })
+		refreshCapturing(event.Uid)
+		feedback(player, "Started", {
+			Uid = event.Uid,
+			AnomalyId = event.AnomalyId,
+			Duration = event.Duration,
+			Progress = event.Progress,
+			Recapture = event.Recapture,
+		})
 		log:Debug(`{player.Name} started capturing {nameOf(event.AnomalyId)} ({event.Uid})`)
 	elseif event.Kind == "Interrupted" then
-		AnomalyService:SetCapturing(event.Uid, nil)
+		refreshCapturing(event.Uid)
 		feedback(player, "Interrupted", { Uid = event.Uid, AnomalyId = event.AnomalyId, Reason = event.Reason })
 		log:Debug(`{player.Name} capture of {event.Uid} interrupted: {event.Reason}`)
+	elseif event.Kind == "Success" and event.Recapture then
+		-- One Success per helper in the same tick; the anomaly is returned once.
+		local helpers = recaptureHelpers[event.Uid]
+		if helpers == nil then
+			helpers = {}
+			recaptureHelpers[event.Uid] = helpers
+			task.defer(function()
+				recaptureHelpers[event.Uid] = nil
+				AnomalyService:MarkCaptured(event.Uid)
+				for _, listener in recapturedListeners do
+					task.spawn(listener, event.Uid, helpers)
+				end
+			end)
+		end
+		table.insert(helpers, player)
+		feedback(player, "Success", { Uid = event.Uid, AnomalyId = event.AnomalyId, Recapture = true })
+		log:Info(`{player.Name} helped recapture {nameOf(event.AnomalyId)} ({event.Uid})`)
 	elseif event.Kind == "Success" then
 		AnomalyService:MarkCaptured(event.Uid)
 		feedback(player, "Success", { Uid = event.Uid, AnomalyId = event.AnomalyId })
@@ -176,7 +211,7 @@ function CaptureService:Init(services: { [string]: any })
 	assert(NetService and AnomalyService, "CaptureService needs NetService and AnomalyService")
 
 	inventory = CaptureInventory.new(Equipment.Inventory.Capacity)
-	manager = CaptureManager.new(world, inventory, Equipment.Scanner)
+	manager = CaptureManager.new(world, inventory, Equipment.Scanner, ContainmentConfig.Recapture)
 
 	NetService:Connect("CaptureStart", Validate.Args(Validate.String(32)), onCaptureStart)
 	NetService:Connect("CaptureStop", Validate.NoArgs, onCaptureStop)
@@ -189,11 +224,11 @@ function CaptureService:Start()
 	end
 	Players.PlayerRemoving:Connect(function(player: Player)
 		local session = manager:GetSession(player)
+		manager:RemovePlayer(player)
 		if session then
-			AnomalyService:SetCapturing(session.Uid, nil)
+			refreshCapturing(session.Uid)
 			log:Debug(`{player.Name} left during a capture of {session.Uid}; attempt cancelled`)
 		end
-		manager:RemovePlayer(player)
 		scanners[player] = nil
 	end)
 
@@ -211,8 +246,7 @@ function CaptureService:Start()
 		end
 	end)
 	AnomalyService:OnRemoved(function(uid: string)
-		local event = manager:AnomalyRemoved(uid, os.clock())
-		if event then
+		for _, event in manager:AnomalyRemovedAll(uid, os.clock()) do
 			handle(event)
 		end
 	end)
@@ -235,9 +269,41 @@ function CaptureService:Start()
 	end)
 end
 
--- For future systems (e.g. delivering captures to containment): read-only copy.
+-- Read-only copy of a player's captured anomalies.
 function CaptureService:GetInventory(player: Player): { CaptureInventory.Item }
 	return inventory:Get(player)
+end
+
+-- The inventory store itself, for ContainmentService (Take / Restore only).
+function CaptureService:GetInventoryStore(): CaptureInventory.Inventory
+	return inventory
+end
+
+function CaptureService:SendInventory(player: Player)
+	sendInventory(player)
+end
+
+-- An escaped anomaly is back in the world: allow one recapture of it.
+function CaptureService:ReopenForRecapture(uid: string)
+	manager:Reopen(uid)
+end
+
+-- The escaped anomaly became an ordinary wild one (its owner left): it may be
+-- captured into an inventory again.
+function CaptureService:ReleaseToWild(uid: string)
+	inventory:Forget(uid)
+end
+
+-- Studio testing aid (ContainmentService debug hook): the CaptureStart handler.
+function CaptureService:DebugStart(player: Player, uid: string)
+	if RunService:IsStudio() then
+		onCaptureStart(player, uid)
+	end
+end
+
+-- Called once per recaptured anomaly with everyone who was beaming at it.
+function CaptureService:OnRecaptured(listener: (uid: string, helpers: { Player }) -> ())
+	table.insert(recapturedListeners, listener)
 end
 
 return CaptureService

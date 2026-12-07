@@ -30,6 +30,23 @@ local Keys = {
 		PulseCount = "PulseCount",
 		-- Exploration zone: name of the zone a marker or region belongs to.
 		Zone = "Zone",
+		-- Anomaly model: true while it is an escaped (breached) contained anomaly.
+		Escaped = "Escaped",
+
+		-- Containment chamber room model (written by ContainmentService about once a second):
+		ChamberSlot = "ChamberSlot", -- "A" / "B"
+		ChamberState = "ChamberState", -- "Empty" / "Contained" / "Breached"
+		ChamberAnomalyId = "ChamberAnomalyId", -- "" when empty
+		ChamberUid = "ChamberUid",
+		Stability = "Stability", -- 0-100, whole number
+		StabilityStatus = "StabilityStatus", -- Secure / Stable / Warning / Critical / Breach / Empty
+		ChamberNeed = "ChamberNeed", -- "" or the need name (Feeding / Surveillance / Power)
+		NeedActive = "NeedActive", -- true while maintenance is overdue
+		SecurityStatus = "SecurityStatus", -- "Nominal" / "Camera fault"
+		PowerStatus = "PowerStatus", -- "Online" / "Fluctuating"
+		Alarm = "Alarm", -- true during a breach: emergency lights and siren
+		-- Chamber device part: which device it is (TransferTerminal, FeedingHatch, ...).
+		ChamberDevice = "ChamberDevice",
 	}),
 
 	Tags = table.freeze({
@@ -41,6 +58,9 @@ local Keys = {
 		Anomaly = "Anomaly",
 		ContainmentScanner = "ContainmentScanner",
 		FlickerLight = "FlickerLight",
+		-- Containment chamber room models, and the prompts on their devices.
+		ContainmentChamber = "ContainmentChamber",
+		ChamberPrompt = "ChamberPrompt",
 	}),
 }
 

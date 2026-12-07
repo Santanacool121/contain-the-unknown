@@ -8,7 +8,7 @@ local SERVER = "ServerScriptService.Server"
 
 -- Budgets: raise deliberately (and note why in DEVELOPMENT_LOG) if art needs more.
 local BUDGET = {
-	PartsPerFacility = 310,
+	PartsPerFacility = 340, -- Phase 4: chamber glass cells + 4 devices per chamber (+26)
 	LightsPerFacility = 24,
 	ShadowLightsPerFacility = 13,
 	WorldParts = 260, -- hub without facilities
@@ -121,6 +121,24 @@ return function(ctx)
 			Test.eq(#slots, #FacilityLayout.ExpansionSlots, "expansion slots")
 			for _, slot in slots do
 				Test.truthy(slot:HasTag("ExpansionSlot"), slot.Name .. " tagged")
+			end
+		end)
+
+		Test.it("gives both containment chambers a glass cell, a core point and four devices", function()
+			local devices = { "TransferTerminal", "FeedingHatch", "SurveillancePanel", "StabilizerTerminal" }
+			for _, name in { "ContainmentChamberA", "ContainmentChamberB" } do
+				local room = model:FindFirstChild("Rooms"):FindFirstChild(name)
+				Test.truthy(room, name)
+				local front = room:FindFirstChild("CellFront")
+				Test.truthy(front and front.CanCollide, name .. " cell front blocks the anomaly")
+				local core = room:FindFirstChild("CellCore", true)
+				Test.truthy(core and core:IsA("Attachment"), name .. " CellCore attachment")
+				for _, device in devices do
+					local part = room:FindFirstChild(device)
+					Test.truthy(part and part:IsA("BasePart"), `{name} {device}`)
+					Test.eq(part:GetAttribute("ChamberDevice"), device, `{name} {device} attribute`)
+					Test.truthy(room:FindFirstChild(device .. "Light"), `{name} {device} screen`)
+				end
 			end
 		end)
 

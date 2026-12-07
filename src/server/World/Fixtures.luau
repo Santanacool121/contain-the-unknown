@@ -4,6 +4,7 @@
 -- entry. Room-local axes: Front = -Z, Back = +Z, Left = -X, Right = +X.
 -- Everything here is set dressing only: no gameplay behaviour.
 
+local ChamberLayout = require(script.Parent.ChamberLayout)
 local Hazard = require(script.Parent.Components.Hazard)
 local Lights = require(script.Parent.Components.Lights)
 local Parts = require(script.Parent.Components.Parts)
@@ -142,24 +143,63 @@ Fixtures.Research = function(model, cf, size, def)
 	backWallSign(model, cf, size, def.Label or "RESEARCH")
 end
 
+-- Containment chamber: a glass cell at the back, and four devices on the front wall
+-- that ContainmentService turns into ProximityPrompts (see World/ChamberLayout).
 Fixtures.Containment = function(model, cf, size, def)
 	local w, d = size.X, size.Z
-	-- Empty chamber: striped hazard boundary, drain, two red beacons, status sign.
-	Hazard.floorBorder(model, cf * CFrame.new(0, FLOOR, 2), w - 6, d - 10, 1.2, 3)
-	Parts.block({
+	local cell = ChamberLayout.Cell
+	local back = d / 2 - 1 -- inner face of the back wall
+	local cellDepth = back - cell.Front
+	Hazard.floorBorder(model, cf * CFrame.new(0, FLOOR, cell.Center), cell.HalfWidth * 2 + 4, cellDepth + 3, 1.2, 3)
+	local drain = Parts.block({
 		Name = "Drain",
 		Shape = Enum.PartType.Cylinder,
 		Size = Vector3.new(0.1, 5, 5),
-		CFrame = cf * CFrame.new(0, FLOOR + 0.05, 2) * CFrame.Angles(0, 0, math.pi / 2),
+		CFrame = cf * CFrame.new(0, FLOOR + 0.05, cell.Center) * CFrame.Angles(0, 0, math.pi / 2),
 		Style = S.MetalDark,
 		Parent = model,
 		CanCollide = false,
 	})
+	-- Where a contained anomaly is shown (ContainmentService), on the floor at the cell centre.
+	local core = Instance.new("Attachment")
+	core.Name = "CellCore"
+	core.Parent = drain -- parent first: WorldCFrame is relative to the (rotated) drain
+	core.WorldCFrame = cf * CFrame.new(0, FLOOR, cell.Center)
+
+	-- Glass cell: front (opens on a breach), two sides, and a header beam.
+	local h = cell.Height
+	box(
+		model,
+		"CellFront",
+		cf * CFrame.new(0, FLOOR + h / 2, cell.Front),
+		Vector3.new(cell.HalfWidth * 2, h, 0.4),
+		S.ContainmentGlass,
+		true
+	)
+	for _, side in { -1, 1 } do
+		box(
+			model,
+			if side < 0 then "CellSideL" else "CellSideR",
+			cf * CFrame.new(side * cell.HalfWidth, FLOOR + h / 2, cell.Front + cellDepth / 2),
+			Vector3.new(0.4, h, cellDepth),
+			S.ContainmentGlass,
+			true
+		)
+	end
+	box(
+		model,
+		"CellFrame",
+		cf * CFrame.new(0, FLOOR + h + 0.4, cell.Front + cellDepth / 2),
+		Vector3.new(cell.HalfWidth * 2 + 0.8, 0.8, cellDepth),
+		S.MetalDark,
+		false
+	)
+
 	for _, x in { -w / 2 + 1.4, w / 2 - 1.4 } do
 		local facing = if x < 0 then -math.pi / 2 else math.pi / 2
 		Lights.emergency(model, cf * CFrame.new(x, size.Y - 1.5, d / 2 - 4) * CFrame.Angles(0, facing, 0))
 	end
-	-- Camera housing in a back corner.
+	-- Security camera in a back corner, watching the cell.
 	box(
 		model,
 		"Camera",
@@ -168,6 +208,21 @@ Fixtures.Containment = function(model, cf, size, def)
 		S.MetalDark,
 		false
 	)
+
+	-- Devices against the front wall, facing into the room (+Z).
+	local front = -d / 2 + 1 -- inner face of the front wall
+	for _, device in ChamberLayout.Devices do
+		local body = onFloor(model, device.Name, cf, device.X, front + 0.7, Vector3.new(2.6, 4.2, 1.4), S.MetalPanel)
+		body:SetAttribute(ChamberLayout.DeviceAttribute, device.Name)
+		box(
+			model,
+			device.Name .. "Light",
+			cf * CFrame.new(device.X, FLOOR + 3.3, front + 1.45),
+			Vector3.new(1.8, 0.9, 0.1),
+			S[device.Accent],
+			false
+		)
+	end
 	backWallSign(model, cf, size, `{def.Label or "CONTAINMENT"}\nSTATUS: EMPTY`)
 end
 

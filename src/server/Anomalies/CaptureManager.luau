@@ -17,6 +17,13 @@
 --   * an anomaly is rewarded at most once (claimed set + inventory Uid check)
 --   * cooldowns after success, failure and release
 --   * a player leaving ends their session and frees the anomaly
+--
+-- Emergency recapture (an escaped anomaly, AnomalyInfo.Recapture = true) differs:
+--   * several players may beam at it together; they share one progress bar that
+--     fills faster per extra helper (Recapture.HelperBonus)
+--   * nothing goes into anyone's inventory: on success every helper gets a Success
+--     event with Recapture = true and the service returns it to its owner's chamber
+--   * progress is kept for ProgressResetAfter seconds after everyone lets go
 
 local Equipment = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared").Equipment)
 local CaptureInventory = require(script.Parent.CaptureInventory)
@@ -34,6 +41,7 @@ export type AnomalyInfo = {
 	AnomalyId: string,
 	Position: Vector3,
 	Capturable: boolean, -- false once captured or while being removed
+	Recapture: boolean?, -- an escaped contained anomaly (see the header)
 	Capture: {
 		ChannelTime: number,
 		MaxRange: number,
@@ -57,7 +65,15 @@ export type Session = {
 	Duration: number,
 	SightLostAt: number?,
 	ObservationLostAt: number?,
+	Recapture: boolean,
 }
+
+export type RecaptureConfig = {
+	HelperBonus: number,
+	ProgressResetAfter: number,
+}
+
+type Pool = { Progress: number, LastTick: number, Duration: number }
 
 -- Results of Start/Tick, for the service to turn into feedback and side effects.
 export type Event = {
@@ -67,6 +83,9 @@ export type Event = {
 	AnomalyId: string,
 	Reason: string?,
 	Duration: number?,
+	Progress: number?, -- seconds of shared progress already made (recapture)
+	Recapture: boolean?,
+	Helpers: number?, -- players beaming at the moment of success (recapture)
 }
 
 local CaptureManager = {}
@@ -76,7 +95,9 @@ export type Manager = typeof(setmetatable(
 	{} :: {
 		Scanner: ScannerConfig,
 		Inventory: CaptureInventory.Inventory,
+		Recapture: RecaptureConfig,
 		_world: World,
+		_pools: { [string]: Pool },
 		_sessions: { [any]: Session },
 		_capturer: { [string]: any },
 		_claimed: { [string]: boolean },
@@ -86,11 +107,18 @@ export type Manager = typeof(setmetatable(
 	CaptureManager
 ))
 
-function CaptureManager.new(world: World, inventory: CaptureInventory.Inventory, scanner: ScannerConfig?): Manager
+function CaptureManager.new(
+	world: World,
+	inventory: CaptureInventory.Inventory,
+	scanner: ScannerConfig?,
+	recapture: RecaptureConfig?
+): Manager
 	return setmetatable({
 		Scanner = scanner or Equipment.Scanner,
 		Inventory = inventory,
+		Recapture = recapture or { HelperBonus = 0.5, ProgressResetAfter = 3 },
 		_world = world,
+		_pools = {},
 		_sessions = {},
 		_capturer = {},
 		_claimed = {},
@@ -123,6 +151,31 @@ function CaptureManager.IsClaimed(self: Manager, uid: string): boolean
 	return self._claimed[uid] == true
 end
 
+-- Every player currently capturing `uid` (several only during a recapture), oldest first.
+function CaptureManager.CapturersOf(self: Manager, uid: string): { any }
+	local list = {}
+	for _, session in self._sessions do
+		if session.Uid == uid then
+			table.insert(list, session)
+		end
+	end
+	table.sort(list, function(a, b)
+		return a.StartedAt < b.StartedAt
+	end)
+	local keys = {}
+	for i, session in list do
+		keys[i] = session.Key
+	end
+	return keys
+end
+
+-- An anomaly that was captured (claimed) is back in the world as an escaped
+-- anomaly: allow exactly one more successful capture of it, as a recapture.
+function CaptureManager.Reopen(self: Manager, uid: string)
+	self._claimed[uid] = nil
+	self._pools[uid] = nil
+end
+
 -- Checks whether `key` may start capturing `uid` now. Returns ok, or false and a reason code:
 -- NoPlayer, Dead, NoScanner, Disrupted, Cooldown, AlreadyCapturing, Unavailable,
 -- Busy (someone else is capturing it), InventoryFull, OutOfRange, NoLineOfSight, NotObserving.
@@ -150,11 +203,13 @@ function CaptureManager.CanStart(self: Manager, key: any, uid: string, now: numb
 	if anomaly == nil or not anomaly.Capturable or self._claimed[uid] then
 		return false, "Unavailable"
 	end
-	if self._capturer[uid] ~= nil then
-		return false, "Busy"
-	end
-	if self.Inventory:IsFull(key) then
-		return false, "InventoryFull"
+	if not anomaly.Recapture then
+		if self._capturer[uid] ~= nil then
+			return false, "Busy"
+		end
+		if self.Inventory:IsFull(key) then
+			return false, "InventoryFull"
+		end
 	end
 	if not inRange(self, player, anomaly) then
 		return false, "OutOfRange"
@@ -175,21 +230,38 @@ function CaptureManager.Start(self: Manager, key: any, uid: string, now: number)
 		return nil, reason
 	end
 	local anomaly = self._world.getAnomaly(uid) :: AnomalyInfo
+	local recapture = anomaly.Recapture == true
 	local session: Session = {
 		Key = key,
 		Uid = uid,
 		AnomalyId = anomaly.AnomalyId,
 		StartedAt = now,
 		Duration = anomaly.Capture.ChannelTime,
+		Recapture = recapture,
 	}
+	local progress = 0
+	if recapture then
+		local pool = self._pools[uid]
+		local others = #self:CapturersOf(uid)
+		if pool == nil or (others == 0 and now - pool.LastTick > self.Recapture.ProgressResetAfter) then
+			pool = { Progress = 0, LastTick = now, Duration = session.Duration }
+			self._pools[uid] = pool
+		elseif others == 0 then
+			pool.LastTick = now -- resume: the time nobody was beaming does not count
+		end
+		progress = (pool :: Pool).Progress
+	else
+		self._capturer[uid] = key
+	end
 	self._sessions[key] = session
-	self._capturer[uid] = key
 	return {
 		Kind = "Started",
 		Key = key,
 		Uid = uid,
 		AnomalyId = anomaly.AnomalyId,
 		Duration = session.Duration,
+		Progress = progress,
+		Recapture = recapture or nil,
 	}
 end
 
@@ -277,6 +349,7 @@ end
 -- Re-checks every running attempt. Returns Interrupted/Success events in a stable order.
 function CaptureManager.Tick(self: Manager, now: number): { Event }
 	local events: { Event } = {}
+	local recapturing: { [string]: { Session } } = {}
 	local running: { Session } = {}
 	for _, session in self._sessions do
 		table.insert(running, session)
@@ -295,6 +368,13 @@ function CaptureManager.Tick(self: Manager, now: number): { Event }
 		local reason = failureReason(self, session, now)
 		if reason then
 			table.insert(events, interrupt(self, session, reason, now))
+		elseif session.Recapture then
+			local group = recapturing[session.Uid]
+			if group == nil then
+				group = {}
+				recapturing[session.Uid] = group
+			end
+			table.insert(group, session)
 		elseif now - session.StartedAt >= session.Duration then
 			local added, addReason = self.Inventory:Add(session.Key, {
 				Uid = session.Uid,
@@ -319,17 +399,64 @@ function CaptureManager.Tick(self: Manager, now: number): { Event }
 			end
 		end
 	end
+
+	-- Shared recapture progress, one pool per escaped anomaly.
+	local uids = {}
+	for uid in recapturing do
+		table.insert(uids, uid)
+	end
+	table.sort(uids)
+	for _, uid in uids do
+		local group = recapturing[uid]
+		local pool = self._pools[uid]
+		if pool == nil then
+			pool = { Progress = 0, LastTick = now, Duration = group[1].Duration }
+			self._pools[uid] = pool
+		end
+		local p = pool :: Pool
+		local rate = 1 + self.Recapture.HelperBonus * (#group - 1)
+		p.Progress += math.max(0, now - p.LastTick) * rate
+		p.LastTick = now
+		if p.Progress >= p.Duration then
+			self._claimed[uid] = true
+			self._pools[uid] = nil
+			for _, session in group do
+				endSession(self, session)
+				self._cooldownUntil[session.Key] = now + self.Scanner.CooldownAfterCapture
+				table.insert(events, {
+					Kind = "Success",
+					Key = session.Key,
+					Uid = uid,
+					AnomalyId = session.AnomalyId,
+					Recapture = true,
+					Helpers = #group,
+				})
+			end
+		end
+	end
 	return events
 end
 
+-- Shared recapture progress for `uid` in seconds (0 when none).
+function CaptureManager.RecaptureProgress(self: Manager, uid: string): number
+	local pool = self._pools[uid]
+	return if pool then pool.Progress else 0
+end
+
 -- The anomaly left the world (despawned or destroyed): end any attempt on it.
+-- Returns the first Interrupted event (nil if nobody was capturing it); use
+-- AnomalyRemovedAll to get one per capturer during a recapture.
 function CaptureManager.AnomalyRemoved(self: Manager, uid: string, now: number): Event?
-	local key = self._capturer[uid]
-	local session = if key ~= nil then self._sessions[key] else nil
-	if session then
-		return interrupt(self, session, "Unavailable", now)
+	return self:AnomalyRemovedAll(uid, now)[1]
+end
+
+function CaptureManager.AnomalyRemovedAll(self: Manager, uid: string, now: number): { Event }
+	local events = {}
+	for _, key in self:CapturersOf(uid) do
+		table.insert(events, interrupt(self, self._sessions[key], "Unavailable", now))
 	end
-	return nil
+	self._pools[uid] = nil
+	return events
 end
 
 -- Player left the game: drop their attempt (freeing the anomaly), cooldowns and items.

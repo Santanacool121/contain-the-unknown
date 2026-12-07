@@ -47,6 +47,10 @@ local container: Folder
 
 -- Called with (player, facilityId) when a player who was waiting gets a facility.
 local assignedListeners: { (Player, number) -> () } = {}
+-- Called with (facilityId, formerOwner) before a released facility is rebuilt.
+local releasedListeners: { (number, Player) -> () } = {}
+-- Called with (facilityId, model) after a facility is (re)built.
+local builtListeners: { (number, Model) -> () } = {}
 
 local function refreshOwnerDisplay(plot: Plot)
 	local owner: Player? = registry:GetOwner(plot.Id)
@@ -61,6 +65,9 @@ local function buildFacility(plot: Plot)
 	plot.SignLabel = result.SignLabel
 	plot.SpawnCFrame = result.SpawnCFrame
 	refreshOwnerDisplay(plot)
+	for _, listener in builtListeners do
+		listener(plot.Id, plot.Model) -- synchronous: listeners must not yield
+	end
 end
 
 local function checkInvariants()
@@ -101,6 +108,12 @@ local function onPlayerRemoving(player: Player)
 		return
 	end
 	local plot = plotById[id]
+	for _, listener in releasedListeners do
+		local ok, err = pcall(listener, id, player)
+		if not ok then
+			log:Error(`Facility {id} release listener failed: {err}`)
+		end
+	end
 
 	-- Rebuild from the layout: wipes anything that changed while it was owned.
 	plot.Model:Destroy()
@@ -166,6 +179,44 @@ end
 -- Register a callback for players who get a facility after waiting at HQ.
 function FacilityService:OnLateAssignment(callback: (Player, number) -> ())
 	table.insert(assignedListeners, callback)
+end
+
+-- Register a callback for (facilityId, formerOwner), run before the facility is rebuilt.
+function FacilityService:OnReleased(callback: (number, Player) -> ())
+	table.insert(releasedListeners, callback)
+end
+
+-- Register a callback for (facilityId, model) whenever a facility is built or rebuilt.
+-- It is also called right away for every facility that already exists. Must not yield.
+function FacilityService:OnBuilt(callback: (number, Model) -> ())
+	table.insert(builtListeners, callback)
+	for id, plot in plotById do
+		if plot.Model then
+			callback(id, plot.Model)
+		end
+	end
+end
+
+-- Every facility id, ascending.
+function FacilityService:GetFacilityIds(): { number }
+	local ids = {}
+	for id in plotById do
+		table.insert(ids, id)
+	end
+	table.sort(ids)
+	return ids
+end
+
+-- Plot centre (ground level, -Z facing the avenue) of facility `id`, or nil.
+function FacilityService:GetPlotCFrame(id: number): CFrame?
+	local plot = plotById[id]
+	return if plot then plot.CFrame else nil
+end
+
+-- Spawn point of facility `id` (whether or not it is owned), or nil.
+function FacilityService:GetFacilitySpawn(id: number): CFrame?
+	local plot = plotById[id]
+	return if plot then plot.SpawnCFrame else nil
 end
 
 -- The facility id assigned to `player`, or nil.

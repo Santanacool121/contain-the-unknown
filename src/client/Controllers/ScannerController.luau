@@ -335,8 +335,11 @@ local function onFeedback(kind: string, data: { [string]: any })
 	local def = if typeof(data.AnomalyId) == "string" then AnomalyDefinitions.get(data.AnomalyId) else nil
 	if kind == "Started" then
 		pending = false
-		capture = { Uid = data.Uid, Started = now, Duration = tonumber(data.Duration) or 1 }
-		Hud.toast("CAPTURE STARTED: " .. (if def then label(def) else "ANOMALY"), Hud.Colors.Beam, 1.5)
+		-- A recapture may resume shared progress made by other players.
+		local progress = tonumber(data.Progress) or 0
+		capture = { Uid = data.Uid, Started = now - progress, Duration = tonumber(data.Duration) or 1 }
+		local verb = if data.Recapture then "RECAPTURE STARTED: " else "CAPTURE STARTED: "
+		Hud.toast(verb .. (if def then label(def) else "ANOMALY"), Hud.Colors.Beam, 1.5)
 	elseif kind == "Interrupted" then
 		pending = false
 		capture = nil
@@ -352,7 +355,8 @@ local function onFeedback(kind: string, data: { [string]: any })
 		pending = false
 		capture = nil
 		cooldownUntil = now + Equipment.Scanner.CooldownAfterCapture
-		Hud.toast("CAPTURE SUCCESSFUL: " .. (if def then label(def) else "ANOMALY"), Hud.Colors.Good, 3.5)
+		local verb = if data.Recapture then "RECAPTURE SUCCESSFUL: " else "CAPTURE SUCCESSFUL: "
+		Hud.toast(verb .. (if def then label(def) else "ANOMALY"), Hud.Colors.Good, 3.5)
 		log:Info("Captured " .. tostring(data.AnomalyId))
 	elseif kind == "Rejected" then
 		pending = false

@@ -125,7 +125,15 @@ The server never trusts the player identity in arguments — it uses the `player
 | `Client/Controllers/AnomalyEffectsController` | client | Beams, pulses, capture flash, flicker lights, zone atmosphere |
 | `Client/Ui/Hud` | client | Shared HUD widgets and toasts |
 
-Service start order (by `Priority`): NetService (0) → WorldService (10) → FacilityService (20) → SpawnService (30) → AnomalyService (40) → CaptureService (50) → PlayerSessionService (100).
+| `Server/Containment/ContainmentConfig` | server | All Phase 4 tuning: thresholds, decay, maintenance, breach, recapture, damage |
+| `Server/Containment/ContainmentManager` | server | Pure chamber rules: store, retrieve, maintain, stability tick, breach decision |
+| `Server/Containment/DamageRules` | server | Pure damage rules: amounts, cooldowns, spawn protection, safe areas |
+| `Server/World/ChamberLayout` | server | Chamber cell and maintenance device positions (shared by fixtures and service) |
+| `Server/Services/ContainmentService` | server | Chamber prompts, contained models, stability tick, dashboards, alerts |
+| `Server/Services/BreachService` | server | Breach effects, escaped anomalies, recapture objective, damage, owner-left policy |
+| `Client/Controllers/ContainmentController` | client | Store chooser, control-room dashboard, breach banner, alerts, prompt hiding |
+
+Service start order (by `Priority`): NetService (0) → WorldService (10) → FacilityService (20) → SpawnService (30) → AnomalyService (40) → CaptureService (50) → ContainmentService (60) → BreachService (70) → PlayerSessionService (100).
 
 ## World and facilities
 
@@ -221,6 +229,70 @@ The client sends `ObserveReport(lookVector)` about 4×/s while a Watcher is with
 
 All anomaly state is replicated as attributes (`AnomalyId`, `AnomalyUid`, `AnomalyState`, `CapturingUserId`, `PulseCount`); the client only presents it.
 
+## Containment and breaches (Phase 4)
+
+All numbers below live in `Server/Containment/ContainmentConfig` and can be changed there without touching code.
+
+### Chambers
+
+Each facility has two chambers (A, B), keyed `"<facilityId>:<slot>"`. `ContainmentManager` (pure) holds a chamber's `State` (Empty / Contained / Breached), the anomaly uid and id, and its stability. `ContainmentService` is the only writer.
+
+- **Store:** the owner uses the transfer terminal prompt; if more than one anomaly is held, a chooser lists the inventory (`ContainmentChoose` → `ContainmentStore`). The server checks owner, distance (`InteractRange` 14 studs from the terminal), chamber empty and not breached, and that the uid is in that player's inventory. The item is *taken* (marked stored), so it cannot be stored twice or in two chambers.
+- **Retrieve:** owner only, stability ≥ `RetrieveMinStability` (51, Stable or better), inventory has room. The uid goes back to the inventory.
+- **View:** chamber state is written as attributes on the chamber room (`ChamberState`, `ChamberAnomalyId`, `Stability`, `StabilityStatus`, `ChamberNeed`, `NeedActive`) once a second; the contained anomaly is shown as an anchored, untagged model on the cell's `CellCore` attachment. The owner also receives a diffed dashboard snapshot (`ContainmentDashboard`), so it works even if StreamingEnabled has streamed the facility out.
+- **Visitors** can see everything but every action is refused server-side (`NotOwner`); the client also hides the prompts on facilities it does not own (`MaxActivationDistance = 0` locally).
+
+### Stability
+
+0–100, banded by `Thresholds`: Secure 76–100, Stable 51–75, Warning 26–50, Critical 1–25, Breach 0.
+
+- Each type has one maintenance need that starts at a random time `NeedInterval` (Blob 240–360 s, Watcher 200–320 s, Void 160–260 s) after the last service. While it is active, stability drains (`DecayPerSecond` 0.2 / 0.25 / 0.3). With no need active it recovers at `RecoverPerSecond` 0.5 up to 100.
+- Servicing (hold the device prompt 1.5 / 2.5 / 3 s) ends the need, adds `Bonus` 15 and schedules the next need.
+- Fair warnings: alert on need start, on Warning, and on Critical. Stability then stops at 1 and the chamber breaches only after `MinCriticalTime` (60 s) at Critical. Full drain from 100 takes several minutes.
+- Owner away from the facility (beyond `HomeMargin`) → decay ×0.5, stability never below `AwayFloor` (1), and no breach; after returning there is a `ReturnGrace` of 60 s before a breach can happen.
+
+| Anomaly | Need | Device | Notes |
+| --- | --- | --- | --- |
+| CTU-001 Blob | Feeding | Feeding hatch | Harmless wobble/slime manifestations at Critical (max 2, every 20 s); flees when escaped, no damage |
+| CTU-002 Watcher | Surveillance | Surveillance panel | "Restore cameras"; freezes when observed; hurts only when unobserved and close |
+| CTU-003 Void | Power | Stabilizer terminal | Pulses disrupt equipment (scanners, control-room lights flicker, power status) and deal pulse damage |
+
+### Breach
+
+When the manager reports `Breach`, `BreachService`:
+
+1. Marks the chamber Breached (stability 0), opens the cell, scatters glass shards (`BreachDebris`), sets `Alarm` on room and facility (client strobe + alarm sound).
+2. Spawns the **same uid** as an escaped anomaly (`AnomalyService:SpawnEscaped`, refuses duplicates) bounded to the facility plot + `BoundsMargin` 12. At most `MaxEscaped` 4 escaped in the server.
+3. Alerts the owner (objective banner) and players within `NotifyRadius` 90 studs.
+4. Reopens the uid for capture (`CaptureService:ReopenForRecapture`).
+
+**Emergency recapture** uses the normal scanner, but the channel is `ChannelMultiplier` 1.6× longer. Several players may channel together (no Busy refusal); shared progress advances at `1 + HelperBonus × (helpers − 1)`; if everyone stops, progress resets after 3 s. On success the anomaly returns to the **owner's** chamber at `RecapturedStability` 70, cell and alarm restored, debris removed. No reward and no inventory change for anyone.
+
+**Owner leaves mid-breach:** `OwnerLeftPolicy` "Remove" (default; escaped anomaly removed, facility rebuilt) or "Wild" (it becomes a normal wild anomaly, capturable by anyone).
+
+### Damage (`DamageRules`)
+
+Non-graphic `Humanoid:TakeDamage` only; on by default only for escaped anomalies (`InBreach`), off in the wild (`InWild`).
+
+- Amounts: Blob 0, Watcher 15, Void 10 (pulse).
+- Cooldowns: 4 s per attacker per player, 1.5 s per player from any source.
+- Spawn protection 8 s after each spawn; no damage within 14 studs of a spawn, in the HQ, on the hub spawn pad or in the zone safe checkpoint.
+
+### Networking (Phase 4 remotes)
+
+| Remote | Direction | Args | Rate limit |
+| --- | --- | --- | --- |
+| `ContainmentChoose` | S→C | facility id, slot, inventory items | — |
+| `ContainmentStore` | C→S | facility id, slot, uid | 6 / 5 s |
+| `ContainmentDashboard` | S→C | owner's chamber snapshot | — |
+| `ContainmentAlert` | S→C | kind, data | — |
+
+Maintenance, retrieval and transfer use ProximityPrompts handled on the server.
+
+### Studio debug hook
+
+In Studio only, `ServerStorage.CTU_ContainmentDebug` (BindableFunction) supports `SetStability`, `Give`, `Store`, `Capture` and `State` to drive scenarios quickly. It is not created in live servers.
+
 ## Coding conventions
 
 - `--!strict` in every file; tabs; 120-column lines (StyLua enforces).
@@ -255,3 +327,10 @@ All anomaly state is replicated as attributes (`AnomalyId`, `AnomalyUid`, `Anoma
 | 21 | 2026-12-07 | Capture is a server-held channel; one capturer per anomaly; uids claimed once | Prevents duplicate rewards and multiple claimants. |
 | 22 | 2026-12-07 | Procedural models from parts only; no Toolbox assets or scripts | Original look, no copyrighted characters, no untrusted code. Only a built-in Roblox particle texture is used. |
 | 23 | 2026-12-07 | Obstacle avoidance by steering (sphere casts per decision) instead of PathfindingService | Bounded cost (≤9 casts per decision), no path requests or waypoints to manage; open forest rarely needs full paths. |
+| 24 | 2026-12-07 | Containment rules in a pure `ContainmentManager`; engine glue in `ContainmentService`/`BreachService` | Same pattern as #14/#18: every rule (bands, decay, breach, ownership) is unit-tested in Lune. |
+| 25 | 2026-12-07 | Breach needs ≥60 s at Critical, is paused while the owner is away and has a 60 s grace on return | Fair warnings: a breach is never instant or caused while the owner cannot react. |
+| 26 | 2026-12-07 | An escaped anomaly keeps its uid and goes back to the owner's chamber | No duplicates and no way to farm recaptures for rewards. |
+| 27 | 2026-12-07 | Cooperative recapture with shared progress instead of one capturer | Brief asks for cooperation; helpers speed it up but earn nothing. |
+| 28 | 2026-12-07 | Chamber state as attributes plus an owner-only dashboard remote | Attributes let everyone see chambers; the remote keeps the owner's dashboard working under StreamingEnabled. |
+| 29 | 2026-12-07 | `ContainmentGlass` uses SmoothPlastic (Transparency 0.68) instead of Glass material | Roblox does not draw transparent parts behind Glass material, which hid the contained Blob. |
+| 30 | 2026-12-07 | Facility part budget raised 310 → 340 | Chamber devices, cell and camera added 13+ parts per chamber; still tested. |

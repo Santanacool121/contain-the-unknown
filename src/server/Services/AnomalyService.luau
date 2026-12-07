@@ -14,6 +14,14 @@
 --
 -- Decisions come from pure behaviour modules (Anomalies/Behaviors), states are
 -- guarded by AnomalyStateMachine, spawn rules by AnomalySpawner.
+--
+-- Escaped anomalies (containment breaches, Phase 4) run on the same loop with the
+-- same behaviours, but:
+--   * keep the Uid they had in their chamber (BreachService creates them with SpawnEscaped)
+--   * stay inside their own Bounds (the facility plot plus a margin), not the zone
+--   * react to players inside those bounds, not to players in the zone
+--   * do not count toward zone spawn limits and are never despawned for idling or
+--     an empty zone; only recapture, the owner leaving, or BreachService removes them
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -45,6 +53,24 @@ local AnomalyService = {
 	Priority = 40, -- after WorldService (zone) and NetService
 }
 
+type Rect = { MinX: number, MaxX: number, MinZ: number, MaxZ: number }
+
+export type EscapeInfo = {
+	ChamberKey: string,
+	OwnerUserId: number,
+	Bounds: Rect,
+}
+
+-- An anomaly acting on players, for BreachService (damage) and CaptureService (disruption).
+export type AttackInfo = {
+	Uid: string,
+	Key: string, -- definition Key
+	Escaped: boolean,
+	Position: Vector3,
+	Radius: number?, -- pulse: everyone within this radius
+	Players: { Player }?, -- direct: these players
+}
+
 type Record = {
 	Uid: string,
 	Def: Definition,
@@ -63,6 +89,7 @@ type Record = {
 	CapturedBy: Player?,
 	Removing: boolean,
 	Phase: number,
+	Escape: EscapeInfo?,
 }
 
 type PlayerSnapshot = {
@@ -90,18 +117,24 @@ local nextSpawnCheck = 0
 local pulseListeners: { (position: Vector3, radius: number, duration: number) -> () } = {}
 local disruptListeners: { (players: { Player }, duration: number) -> () } = {}
 local removedListeners: { (uid: string) -> () } = {}
+local attackListeners: { (info: AttackInfo) -> () } = {}
+local RecaptureChannelMultiplier = 1
 
 ---------------------------------------------------------------------------
 -- Helpers
 ---------------------------------------------------------------------------
 
-local function clampToBounds(p: Vector3): Vector3
-	local b = zone.AnomalyBounds
+local function inRect(p: Vector3, r: Rect): boolean
+	return p.X >= r.MinX and p.X <= r.MaxX and p.Z >= r.MinZ and p.Z <= r.MaxZ
+end
+
+local function clampToBounds(record: Record, p: Vector3): Vector3
+	local b = if record.Escape then record.Escape.Bounds else zone.AnomalyBounds
 	return Vector3.new(math.clamp(p.X, b.MinX, b.MaxX), p.Y, math.clamp(p.Z, b.MinZ, b.MaxZ))
 end
 
 local function groundTarget(record: Record, p: Vector3, now: number): Vector3
-	local c = clampToBounds(p)
+	local c = clampToBounds(record, p)
 	local y = record.Def.Model.HoverHeight
 	if record.Def.Key == "Void" then
 		y += math.sin(now * 1.3 + record.Phase) * 0.8
@@ -184,9 +217,11 @@ end
 local function activeCounts(): ({ [string]: number }, number, { [string]: boolean })
 	local byDef, total, occupied = {}, 0, {}
 	for _, r in records do
-		byDef[r.Def.Id] = (byDef[r.Def.Id] or 0) + 1
-		total += 1
-		occupied[r.PointId] = true
+		if r.Escape == nil then
+			byDef[r.Def.Id] = (byDef[r.Def.Id] or 0) + 1
+			total += 1
+			occupied[r.PointId] = true
+		end
 	end
 	return byDef, total, occupied
 end
@@ -230,7 +265,9 @@ local function remove(record: Record, now: number, reason: string, delay: number
 	end
 	record.Removing = true
 	records[record.Uid] = nil
-	spawner:MarkRemoved(record.Def.Id, now)
+	if record.Escape == nil then
+		spawner:MarkRemoved(record.Def.Id, now)
+	end
 	for _, listener in removedListeners do
 		task.spawn(listener, record.Uid)
 	end
@@ -314,6 +351,16 @@ local function applyDecision(record: Record, decision: Common.Decision, now: num
 		for _, listener in pulseListeners do
 			task.spawn(listener, root.Position, def.Tuning.PulseRadius or 20, decision.DisruptDuration or 2)
 		end
+		local info: AttackInfo = {
+			Uid = record.Uid,
+			Key = def.Key,
+			Escaped = record.Escape ~= nil,
+			Position = root.Position,
+			Radius = def.Tuning.PulseRadius or 20,
+		}
+		for _, listener in attackListeners do
+			task.spawn(listener, info)
+		end
 	end
 	if decision.Disrupt and #decision.Disrupt > 0 then
 		local players = {}
@@ -325,6 +372,16 @@ local function applyDecision(record: Record, decision: Common.Decision, now: num
 		for _, listener in disruptListeners do
 			task.spawn(listener, players, decision.DisruptDuration or 2)
 		end
+		local info: AttackInfo = {
+			Uid = record.Uid,
+			Key = def.Key,
+			Escaped = record.Escape ~= nil,
+			Position = root.Position,
+			Players = players,
+		}
+		for _, listener in attackListeners do
+			task.spawn(listener, info)
+		end
 	end
 end
 
@@ -333,8 +390,9 @@ local function think(record: Record, now: number)
 	local position = record.Root.Position
 	local views: { Common.PlayerView } = {}
 	local wantsObservation = def.Tuning.ObserveRange ~= nil or def.Capture.RequiresObservation
+	local escape = record.Escape
 	for _, s in snapshots do
-		if s.InZone then
+		if if escape then inRect(s.Root, escape.Bounds) else s.InZone then
 			local distance = Common.flat(s.Root - position).Magnitude
 			if distance <= AnomalyConfig.ActivationRange then
 				table.insert(views, {
@@ -350,7 +408,7 @@ local function think(record: Record, now: number)
 	if #views == 0 then
 		-- Dormant: nobody near. Stand still and check rarely; clean up if left alone too long.
 		record.NextThink = now + AnomalyConfig.DormantThinkInterval
-		if now - record.LastActiveAt > AnomalyConfig.IdleDespawnAfter then
+		if escape == nil and now - record.LastActiveAt > AnomalyConfig.IdleDespawnAfter then
 			remove(record, now, "idle cleanup")
 			return
 		end
@@ -400,7 +458,9 @@ local function tick(now: number)
 		trySpawn(now)
 	elseif now - lastPlayerInZoneAt > AnomalyConfig.EmptyZoneDespawnAfter and next(records) ~= nil then
 		for _, record in records do
-			remove(record, now, "zone empty")
+			if record.Escape == nil then
+				remove(record, now, "zone empty")
+			end
 		end
 	end
 
@@ -483,6 +543,7 @@ export type CaptureInfo = {
 	Position: Vector3,
 	Capturable: boolean,
 	Capture: AnomalyDefinitions.CaptureSpec,
+	Recapture: boolean,
 }
 
 function AnomalyService:GetCaptureInfo(uid: string): CaptureInfo?
@@ -490,12 +551,19 @@ function AnomalyService:GetCaptureInfo(uid: string): CaptureInfo?
 	if record == nil or record.Removing then
 		return nil
 	end
+	local capture = record.Def.Capture
+	if record.Escape then
+		-- Emergency recapture takes longer than a wild capture.
+		capture = table.clone(capture)
+		capture.ChannelTime *= RecaptureChannelMultiplier
+	end
 	return {
 		Uid = uid,
 		AnomalyId = record.Def.Id,
 		Position = record.Root.Position,
 		Capturable = record.Machine.State ~= "Captured",
-		Capture = record.Def.Capture,
+		Capture = capture,
+		Recapture = record.Escape ~= nil,
 	}
 end
 
@@ -547,6 +615,105 @@ end
 
 function AnomalyService:OnRemoved(listener: (uid: string) -> ())
 	table.insert(removedListeners, listener)
+end
+
+-- Called with every attack (Void pulse, Watcher reach) for damage rules.
+function AnomalyService:OnAttack(listener: (info: AttackInfo) -> ())
+	table.insert(attackListeners, listener)
+end
+
+---------------------------------------------------------------------------
+-- API for BreachService (escaped anomalies)
+---------------------------------------------------------------------------
+
+function AnomalyService:SetRecaptureChannelMultiplier(multiplier: number)
+	RecaptureChannelMultiplier = multiplier
+end
+
+-- Creates an escaped anomaly with an existing Uid at `cf`. Fails if that Uid is
+-- already in the world (so a breach can never duplicate an anomaly).
+function AnomalyService:SpawnEscaped(def: Definition, uid: string, cf: CFrame, escape: EscapeInfo): (boolean, string?)
+	if records[uid] ~= nil then
+		return false, "Duplicate"
+	end
+	local now = os.clock()
+	local model = AnomalyModels.build(def, cf, uid)
+	model:SetAttribute(Keys.Attributes.Escaped, true)
+	local root = model.PrimaryPart :: BasePart
+	model.Parent = folder
+	pcall(root.SetNetworkOwner, root, nil)
+	records[uid] = {
+		Uid = uid,
+		Def = def,
+		Behavior = behaviors[def.Behavior],
+		Model = model,
+		Root = root,
+		Align = root:FindFirstChild("AlignPosition") :: AlignPosition,
+		Orient = root:FindFirstChild("AlignOrientation") :: AlignOrientation,
+		Machine = AnomalyStateMachine.new(def.States, now, "Idle"),
+		Home = cf.Position,
+		PointId = "",
+		Target = nil,
+		NextThink = now + 0.5,
+		LastActiveAt = now,
+		Data = {},
+		CapturedBy = nil,
+		Removing = false,
+		Phase = rng:range(0, math.pi * 2),
+		Escape = escape,
+	}
+	log:Info(`{def.DisplayName} ({uid}) escaped from chamber {escape.ChamberKey}`)
+	return true
+end
+
+function AnomalyService:IsEscaped(uid: string): boolean
+	local record = records[uid]
+	return record ~= nil and record.Escape ~= nil and not record.Removing
+end
+
+function AnomalyService:GetEscapedCount(): number
+	local n = 0
+	for _, record in records do
+		if record.Escape then
+			n += 1
+		end
+	end
+	return n
+end
+
+function AnomalyService:GetPosition(uid: string): Vector3?
+	local record = records[uid]
+	return if record then record.Root.Position else nil
+end
+
+-- Removes an escaped anomaly (its owner left). Returns true if it existed.
+function AnomalyService:RemoveEscaped(uid: string, reason: string): boolean
+	local record = records[uid]
+	if record == nil or record.Escape == nil then
+		return false
+	end
+	remove(record, os.clock(), reason)
+	return true
+end
+
+-- Turns an escaped anomaly into an ordinary wild one in the exploration zone
+-- (Breach.OwnerLeftPolicy = "Wild"). It keeps its Uid but can now be captured
+-- into an inventory again.
+function AnomalyService:ReleaseToWild(uid: string): boolean
+	local record = records[uid]
+	if record == nil or record.Escape == nil or #zone.SpawnPoints == 0 then
+		return false
+	end
+	local point = zone.SpawnPoints[rng:int(1, #zone.SpawnPoints)]
+	record.Escape = nil
+	record.Home = point.Position
+	record.PointId = point.Id
+	record.Model:SetAttribute(Keys.Attributes.Escaped, nil)
+	local p = groundTarget(record, point.Position, os.clock())
+	record.Model:PivotTo(CFrame.new(p))
+	record.Align.Position = p
+	record.Target = nil
+	return true
 end
 
 function AnomalyService:GetActiveCount(): number

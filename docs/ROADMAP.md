@@ -45,6 +45,19 @@ Out of scope for Phase 2 (by brief): anomaly AI, income, monetisation, breaches.
 
 Out of scope for Phase 3 (by brief): passive/research income, containment chamber interaction, breaches, monetisation, saving.
 
+## Phase 4 — Containment, stability and breaches ✅ (2026-12-07)
+
+- [x] ContainmentService: two chambers per facility; store, view, retrieve when safe; owner/distance/inventory/state checks; visitors refused
+- [x] Stability 0–100 with configurable bands (Secure, Stable, Warning, Critical, Breach) and decay
+- [x] Unique maintenance: Blob feeding, Watcher surveillance panel, Void power stabilizer
+- [x] Control-room dashboard (desktop and mobile)
+- [x] BreachService: alarm, lights, broken cell, escape with the same uid, alerts, recapture objective, bounded to the facility
+- [x] Cooperative emergency recapture back to the owner's chamber, no rewards; owner-left policy
+- [x] Configurable non-graphic damage with cooldowns, spawn protection and safe zones
+- [x] Automated tests (130) and single-player + multiplayer Studio playtests
+
+Out of scope for Phase 4 (by brief): passive income, purchases, monetisation, saving, premium equipment.
+
 ## Later phases (to be defined)
 
 Placeholders in core-loop order. Scope, order and details are decided by design and approval, not here.
@@ -54,8 +67,6 @@ Placeholders in core-loop order. Scope, order and details are decided by design 
 - Anomaly framework (behaviours, requirements, risks)
 - Capture
 - Transport
-- Containment
 - Research and income
-- Breaches
 - Facility expansions
 - Multiplayer interaction, polish, balancing, release preparation

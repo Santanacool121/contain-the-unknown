@@ -72,6 +72,52 @@ function CaptureInventory.HolderOf(self: Inventory, uid: string): any
 	return self._holder[uid]
 end
 
+-- Marks a Uid that left the inventory into a containment chamber. Still claimed
+-- (Add refuses it), but Restore may bring it back.
+local STORED = table.freeze({ Stored = true })
+
+function CaptureInventory.Has(self: Inventory, owner: any, uid: string): boolean
+	return self._holder[uid] == owner and owner ~= nil
+end
+
+-- Removes one item from the owner's inventory to put it in a chamber.
+-- Returns the item, or nil if the owner does not hold that Uid.
+function CaptureInventory.Take(self: Inventory, owner: any, uid: string): Item?
+	local items = self._items[owner]
+	if items == nil or self._holder[uid] ~= owner then
+		return nil
+	end
+	for i, item in items do
+		if item.Uid == uid then
+			table.remove(items, i)
+			self._holder[uid] = STORED
+			return table.clone(item)
+		end
+	end
+	return nil
+end
+
+-- Puts an item that was taken out with Take back into an inventory.
+-- Fails with "Full", or "NotStored" (that Uid was never taken out, or is already back).
+function CaptureInventory.Restore(self: Inventory, owner: any, item: Item): (boolean, string?)
+	if self._holder[item.Uid] ~= STORED then
+		return false, "NotStored"
+	end
+	if self:IsFull(owner) then
+		return false, "Full"
+	end
+	self._holder[item.Uid] = nil
+	return self:Add(owner, item)
+end
+
+-- A stored Uid whose chamber is gone and that is back in the wild (owner left with
+-- Breach.OwnerLeftPolicy = "Wild"): it may be captured into an inventory again.
+function CaptureInventory.Forget(self: Inventory, uid: string)
+	if self._holder[uid] == STORED then
+		self._holder[uid] = nil
+	end
+end
+
 -- Removes everything an owner holds (player left). Uids stay claimed: a captured
 -- anomaly instance is gone from the world and must never be rewarded again.
 function CaptureInventory.Clear(self: Inventory, owner: any)
