@@ -1,7 +1,7 @@
 --!strict
 -- Layout of the hub world, in world studs. Ground level is Y = 0.
 -- North is -Z: headquarters at the south end, the avenue runs north past the
--- eight facility plots to the sealed exploration-zone gate.
+-- eight facility plots to the gate into the exploration zone.
 --
 --   z = -640  ===[ GATE ]===     perimeter wall
 --             7 |avenue| 8
@@ -21,7 +21,8 @@ export type PlotDef = {
 }
 
 local WorldLayout = {
-	Ground = { MinX = -220, MaxX = 220, MinZ = -780, MaxZ = 160 },
+	-- Ends at the north wall's outer face; the exploration zone (ZoneLayout) has its own ground beyond it.
+	Ground = { MinX = -220, MaxX = 220, MinZ = -643, MaxZ = 160 },
 
 	Perimeter = { MinX = -200, MaxX = 200, MinZ = -640, MaxZ = 140, Height = 28, Thickness = 6 },
 
@@ -44,8 +45,9 @@ local WorldLayout = {
 		{ Id = 8, Position = Vector3.new(90, 0, -490) },
 	} :: { PlotDef },
 
-	-- Sealed entrance to the future exploration zone, in the north perimeter wall.
-	Gate = { Width = 44, Height = 26, Label = "EXPLORATION ZONE\nACCESS SEALED" },
+	-- Entrance to the Blackwood Exclusion Zone, in the north perimeter wall.
+	-- Open = false rebuilds it sealed (closed blast doors, red seal strip).
+	Gate = { Width = 44, Height = 26, Open = true, Label = "BLACKWOOD EXCLUSION ZONE\nAUTHORISED PERSONNEL ONLY" },
 
 	Lighting = {
 		ClockTime = 0.2,

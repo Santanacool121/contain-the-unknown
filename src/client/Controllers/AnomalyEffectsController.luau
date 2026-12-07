@@ -1,0 +1,255 @@
+--!strict
+-- Cosmetic, client-only effects. Nothing here affects the server or game state.
+--   * capture beams from a capturing player's scanner to the anomaly (everyone sees them)
+--   * the Void's disruption pulse ring and a flash when an anomaly is captured
+--   * flickering outpost lights (tag FlickerLight)
+--   * zone atmosphere: thicker, colder fog inside an exploration zone, and an
+--     entering/leaving message
+-- Effects are single short-lived parts or Beams, so they stay cheap on mobile.
+
+local CollectionService = game:GetService("CollectionService")
+local Lighting = game:GetService("Lighting")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Keys = require(Shared.Keys)
+local ZoneInfo = require(Shared.ZoneInfo)
+local Hud = require(script.Parent.Parent.Ui.Hud)
+
+local A = Keys.Attributes
+
+local AnomalyEffectsController = {}
+
+local beams: { [Model]: Beam } = {}
+local effects: Folder
+
+local function scannerOrigin(userId: number): Attachment?
+	local capturer = Players:GetPlayerByUserId(userId)
+	local character = capturer and capturer.Character
+	if character == nil then
+		return nil
+	end
+	for _, child in character:GetChildren() do
+		if child:IsA("Tool") and child:HasTag(Keys.Tags.ContainmentScanner) then
+			local emitter = child:FindFirstChild("Emitter")
+			local origin = emitter and emitter:FindFirstChild("BeamOrigin")
+			if origin and origin:IsA("Attachment") then
+				return origin
+			end
+		end
+	end
+	return nil
+end
+
+local function updateBeam(model: Model)
+	local old = beams[model]
+	if old then
+		local a1 = old.Attachment1
+		old:Destroy()
+		if a1 then
+			a1:Destroy()
+		end
+		beams[model] = nil
+	end
+	local userId = model:GetAttribute(A.CapturingUserId)
+	local root = model.PrimaryPart
+	if typeof(userId) ~= "number" or userId == 0 or root == nil then
+		return
+	end
+	local origin = scannerOrigin(userId)
+	if origin == nil then
+		return
+	end
+	local endpoint = Instance.new("Attachment")
+	endpoint.Name = "CaptureBeamEnd"
+	endpoint.Parent = root
+	local beam = Instance.new("Beam")
+	beam.Attachment0 = origin
+	beam.Attachment1 = endpoint
+	beam.Color = ColorSequence.new(Hud.Colors.Beam)
+	beam.LightEmission = 1
+	beam.Width0 = 0.25
+	beam.Width1 = 1.2
+	beam.FaceCamera = true
+	beam.Segments = 8
+	beam.CurveSize0 = 1.5
+	beam.CurveSize1 = -1.5
+	beam.Transparency = NumberSequence.new(0.15, 0.45)
+	beam.Parent = root
+	beams[model] = beam
+end
+
+local function burst(position: Vector3, color: Color3, fromSize: number, toSize: number, time: number)
+	local part = Instance.new("Part")
+	part.Shape = Enum.PartType.Ball
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanTouch = false
+	part.CanQuery = false
+	part.CastShadow = false
+	part.Material = Enum.Material.Neon
+	part.Color = color
+	part.Transparency = 0.45
+	part.Size = Vector3.new(fromSize, fromSize, fromSize)
+	part.CFrame = CFrame.new(position)
+	part.Parent = effects
+	local tween = TweenService:Create(part, TweenInfo.new(time, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Size = Vector3.new(toSize, toSize, toSize),
+		Transparency = 1,
+	})
+	tween.Completed:Once(function()
+		part:Destroy()
+	end)
+	tween:Play()
+end
+
+local function track(instance: Instance)
+	if not instance:IsA("Model") then
+		return
+	end
+	local model = instance
+	model:GetAttributeChangedSignal(A.CapturingUserId):Connect(function()
+		updateBeam(model)
+	end)
+	model:GetAttributeChangedSignal(A.PulseCount):Connect(function()
+		local root = model.PrimaryPart
+		if root then
+			burst(root.Position, Color3.fromRGB(150, 70, 255), 3, 52, 0.7)
+		end
+	end)
+	model:GetAttributeChangedSignal(A.AnomalyState):Connect(function()
+		local root = model.PrimaryPart
+		if model:GetAttribute(A.AnomalyState) == "Captured" and root then
+			burst(root.Position, Hud.Colors.Beam, 2, 12, 0.5)
+		end
+	end)
+	if model:GetAttribute(A.CapturingUserId) ~= 0 then
+		updateBeam(model)
+	end
+end
+
+local function untrack(instance: Instance)
+	if instance:IsA("Model") then
+		local beam = beams[instance]
+		if beam then
+			beam:Destroy()
+			beams[instance] = nil
+		end
+	end
+end
+
+-- Flickering lights: each toggles at random intervals between dim and its normal brightness.
+local flickers: { [Light]: { Base: number, NextAt: number } } = {}
+
+local function trackFlicker(instance: Instance)
+	local light = instance:FindFirstChildWhichIsA("Light")
+	if light then
+		flickers[light] = { Base = light.Brightness, NextAt = 0 }
+	else
+		local connection: RBXScriptConnection
+		connection = instance.ChildAdded:Connect(function(child)
+			if child:IsA("Light") then
+				connection:Disconnect()
+				trackFlicker(instance)
+			end
+		end)
+	end
+end
+
+local function stepFlicker(now: number)
+	for light, state in flickers do
+		if light.Parent == nil then
+			flickers[light] = nil
+		elseif now >= state.NextAt then
+			local on = math.random() > 0.3
+			light.Brightness = if on then state.Base * (0.7 + math.random() * 0.3) else state.Base * 0.08
+			state.NextAt = now + (if on then 0.1 + math.random() * 1.2 else 0.04 + math.random() * 0.15)
+		end
+	end
+end
+
+-- Zone atmosphere: blend the server's hub settings toward the zone's while inside.
+local hubAtmosphere: { [string]: any }? = nil
+local hubColor: { [string]: any }? = nil
+local currentZone: ZoneInfo.Zone? = nil
+
+local function capture(instance: Instance?, props: { [string]: any }): { [string]: any }?
+	if instance == nil then
+		return nil
+	end
+	local saved = {}
+	for key in props do
+		saved[key] = (instance :: any)[key]
+	end
+	return saved
+end
+
+local function applyZone(zone: ZoneInfo.Zone?)
+	local atmosphere = Lighting:FindFirstChild("CTU_Atmosphere")
+	local color = Lighting:FindFirstChild("CTU_ColorCorrection")
+	if zone and atmosphere and hubAtmosphere == nil then
+		hubAtmosphere = capture(atmosphere, zone.Atmosphere)
+		hubColor = capture(color, zone.ColorCorrection)
+	end
+	local info = TweenInfo.new(2.5, Enum.EasingStyle.Sine)
+	if zone then
+		if atmosphere then
+			TweenService:Create(atmosphere, info, zone.Atmosphere):Play()
+		end
+		if color then
+			TweenService:Create(color, info, zone.ColorCorrection):Play()
+		end
+		Hud.toast("ENTERING " .. zone.DisplayName, Hud.Colors.Hazard, 4)
+	else
+		if atmosphere and hubAtmosphere then
+			TweenService:Create(atmosphere, info, hubAtmosphere):Play()
+		end
+		if color and hubColor then
+			TweenService:Create(color, info, hubColor):Play()
+		end
+		Hud.toast("LEAVING EXCLUSION ZONE", Hud.Colors.Dim, 3)
+	end
+end
+
+function AnomalyEffectsController:Start()
+	effects = Instance.new("Folder")
+	effects.Name = "CTU_ClientEffects"
+	effects.Parent = workspace
+
+	local tag = Keys.Tags.Anomaly
+	for _, instance in CollectionService:GetTagged(tag) do
+		track(instance)
+	end
+	CollectionService:GetInstanceAddedSignal(tag):Connect(track)
+	CollectionService:GetInstanceRemovedSignal(tag):Connect(untrack)
+
+	for _, instance in CollectionService:GetTagged(Keys.Tags.FlickerLight) do
+		trackFlicker(instance)
+	end
+	CollectionService:GetInstanceAddedSignal(Keys.Tags.FlickerLight):Connect(trackFlicker)
+
+	RunService.Heartbeat:Connect(function()
+		stepFlicker(os.clock())
+	end)
+
+	task.spawn(function()
+		local player = Players.LocalPlayer
+		while true do
+			local character = player.Character
+			local root = character and character:FindFirstChild("HumanoidRootPart")
+			if root and root:IsA("BasePart") then
+				local zone = ZoneInfo.at(root.Position)
+				if zone ~= currentZone then
+					currentZone = zone
+					applyZone(zone)
+				end
+			end
+			task.wait(0.5)
+		end
+	end)
+end
+
+return AnomalyEffectsController

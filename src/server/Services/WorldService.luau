@@ -14,6 +14,8 @@ local FacilityLayout = require(WorldFolder.FacilityLayout)
 local LayoutValidator = require(WorldFolder.LayoutValidator)
 local WorldBuilder = require(WorldFolder.WorldBuilder)
 local WorldLayout = require(WorldFolder.WorldLayout)
+local ZoneBuilder = require(WorldFolder.ZoneBuilder)
+local ZoneLayout = require(WorldFolder.ZoneLayout)
 
 local log = Logger.new("WorldService")
 
@@ -22,6 +24,7 @@ local WorldService = {
 }
 
 local built: WorldBuilder.BuiltWorld
+local zone: ZoneBuilder.BuiltZone
 
 -- The Studio Baseplate template ships a baseplate and a spawn; they would sit
 -- inside our ground and spawn players in the wrong place.
@@ -73,6 +76,9 @@ local function validateLayout()
 	for _, message in LayoutValidator.check(WorldLayout, FacilityLayout, Config.MAX_PLAYERS) do
 		log:Error("Layout: " .. message)
 	end
+	for _, message in LayoutValidator.checkZone(ZoneLayout) do
+		log:Error("Zone layout: " .. message)
+	end
 end
 
 function WorldService:Init()
@@ -81,10 +87,22 @@ function WorldService:Init()
 	applyLighting()
 	validateLayout()
 	built = WorldBuilder.build(FacilityLayout.PlotSize.X)
+	local zones = Instance.new("Folder")
+	zones.Name = "Zones"
+	zones.Parent = built.Folder
+	zone = ZoneBuilder.build(zones)
 	if not workspace.StreamingEnabled then
 		log:Warn("Workspace.StreamingEnabled is off; turn it on for mobile performance")
 	end
-	log:Info(string.format("World built in %.0f ms (%d plots)", (os.clock() - startTime) * 1000, #built.Plots))
+	log:Info(
+		string.format(
+			"World built in %.0f ms (%d plots, zone %s with %d spawn points)",
+			(os.clock() - startTime) * 1000,
+			#built.Plots,
+			zone.Name,
+			#zone.SpawnPoints
+		)
+	)
 end
 
 -- Plot ids and CFrames (front facing the avenue), in layout order.
@@ -94,6 +112,11 @@ end
 
 function WorldService:GetFacilitiesFolder(): Folder
 	return built.Facilities
+end
+
+-- The Blackwood Exclusion Zone: bounds, safe zone and hidden spawn points.
+function WorldService:GetZone(): ZoneBuilder.BuiltZone
+	return zone
 end
 
 function WorldService:GetSpawnLocation(): SpawnLocation

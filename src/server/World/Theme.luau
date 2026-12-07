@@ -39,6 +39,19 @@ local Styles: { [string]: Style } = {
 	LightCold = { Color = rgb(195, 225, 255), Material = M.Neon },
 	Emergency = { Color = rgb(190, 22, 16), Material = M.Neon },
 	Screen = { Color = rgb(36, 110, 100), Material = M.Neon },
+
+	-- Blackwood Exclusion Zone
+	ForestFloor = { Color = rgb(36, 34, 27), Material = M.Ground },
+	Mud = { Color = rgb(50, 43, 33), Material = M.Mud },
+	Bark = { Color = rgb(34, 29, 25), Material = M.Wood },
+	DeadFoliage = { Color = rgb(38, 46, 36), Material = M.Grass },
+	Rock = { Color = rgb(70, 72, 70), Material = M.Rock },
+	RockDark = { Color = rgb(46, 48, 47), Material = M.Slate },
+	Cliff = { Color = rgb(40, 42, 41), Material = M.Rock },
+	Scorch = { Color = rgb(22, 18, 26), Material = M.Basalt },
+	Residue = { Color = rgb(90, 255, 60), Material = M.Neon, Transparency = 0.45 },
+	VoidResidue = { Color = rgb(70, 30, 120), Material = M.Neon, Transparency = 0.5 },
+	Canvas = { Color = rgb(64, 66, 52), Material = M.Fabric },
 }
 
 local LightColors = {

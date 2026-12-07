@@ -2,6 +2,41 @@
 
 Newest entries first. Add an entry after each development milestone: what changed, how it was tested, and anything left open.
 
+## 2026-12-07 — Phase 3: anomaly exploration and capturing
+
+**Done**
+
+- **Blackwood Exclusion Zone** (`ZoneLayout`, `ZoneBuilder`, `Shared/ZoneInfo`): cliff-walled forest south of the hub with four trails, checkpoint/extraction area, outposts Alder, Birch and Relay 9, scorched clearing, wrecked truck, leaking barrels, toppled floodlight, four notes, 135 trees and 48 rocks from seed 1337, 14 hidden spawn points. Validated at start-up (`LayoutValidator.checkZone`). 602 parts, 5 lights, no shadows. Zone fog/colour grading on entry.
+- **Gate opened:** `WorldLayout.Gate.Open = true`; the doors are retracted and the seal strip is no longer built.
+- **Anomaly framework:** definitions, state machine, spawner, behaviours, observation, capture manager and inventory as pure modules; `AnomalyService` (Priority 40) schedules them at 0.2 s with per-type think intervals and dormancy, moves them with AlignPosition; `CaptureService` (Priority 50) gives scanners and runs captures.
+- **Anomalies:** CTU-001 The Blob, CTU-002 The Watcher, CTU-003 The Void (values in ARCHITECTURE "Exploration and anomalies"). Original procedural part models; no Toolbox content.
+- **Containment Scanner** tool + HUD (`ScannerController`): signals list, target name/rarity/danger/distance, progress bar, highlight, reasons for refusals; E / mouse / touch CAPTURE button / tool activation; observation reports for the Watcher.
+- **Inventory** (`CaptureInventory`, `InventoryController`): 5 cells, server-held, `InventoryUpdate` remote, B / CELLS button.
+- **Effects** (`AnomalyEffectsController`): capture beam, Void pulse ring, capture flash, flickering outpost lights, zone toasts.
+- New remotes: CaptureStart, CaptureStop, ObserveReport, CaptureFeedback, InventoryUpdate; `Validate.UnitVector3`.
+- Scanner tool shows as "Containment Scanner" in the hotbar; refused captures logged at Debug level.
+
+**Tested**
+
+- `stylua --check src tests`: pass. `selene src`: 0 errors, 0 warnings. `rojo build`: pass.
+- `lune run tests/run`: **95 passed, 0 failed** (Phase 2 tests unchanged except the gate test, now expecting an open gate). New specs: `zone`, `anomaly` (definitions, state transitions, behaviours, observation, models, tool), `spawner` (limits, per-type limits, cooldowns, rarity weights, validation reasons, hidden spawns), `capture` (success with single reward, every refusal reason, range/sight grace, Watcher observation, cooldowns, disruption, contested capture, simultaneous captures, disconnect mid-capture, anomaly removed, inventory full, capacity, duplicates).
+- **Studio single-player playtest (2026-12-07, Test → Play), no script errors:**
+  ```
+  [CTU][Server][WorldService] World built in … (8 plots, zone Blackwood with 14 spawn points)
+  [CTU][Server][AnomalyService] Ready: 14 spawn points, max 6 active
+  [CTU][Server][AnomalyService] Spawned CTU-002 The Watcher (A1) at BW01   (+4 Blobs, 1 Void)
+  [CTU][Server][CaptureService] <player> started capturing The Blob (A2)
+  [CTU][Server][AnomalyService] Removed CTU-001 (A2): captured
+  [CTU][Server][CaptureService] <player> captured CTU-001 The Blob (A2)
+  ```
+  Checked by eye: open gate, zone entry toast, discovery toasts for all three types, capture beam and progress, "CAPTURE SUCCESSFUL", CELLS 1/5, inventory panel, scanner recharge. Watcher reported `Stunned` while looked at, and once unobserved reached the player and relocated. Void went `Hostile` and pulsed (PulseCount 2). Blob fled when approached (out-of-range refusal shown). Idle cleanup removed an unattended Watcher.
+
+**Not done / open**
+
+- Live multiplayer Studio session for Phase 3 (KNOWN_ISSUES #17); keyboard-hold confirmation (#18).
+
+**Decisions:** ARCHITECTURE.md decision log #17–#22.
+
 ## 2026-12-07 — Phase 2 fixes and verification
 
 Follow-up to ChatGPT's partial Studio verification.

@@ -20,6 +20,16 @@ local Keys = {
 		-- Security door slot: its id within the facility, and whether it is locked.
 		DoorId = "DoorId",
 		Locked = "Locked",
+		-- Anomaly model: definition id (e.g. "CTU-001"), unique instance id, current state,
+		-- UserId of the player capturing it (0 = nobody), and a counter bumped on each
+		-- disruption pulse (clients play the effect when it changes).
+		AnomalyId = "AnomalyId",
+		AnomalyUid = "AnomalyUid",
+		AnomalyState = "AnomalyState",
+		CapturingUserId = "CapturingUserId",
+		PulseCount = "PulseCount",
+		-- Exploration zone: name of the zone a marker or region belongs to.
+		Zone = "Zone",
 	}),
 
 	Tags = table.freeze({
@@ -28,6 +38,9 @@ local Keys = {
 		ExpansionSlot = "ExpansionSlot",
 		ExplorationEntrance = "ExplorationEntrance",
 		SecurityDoor = "SecurityDoor",
+		Anomaly = "Anomaly",
+		ContainmentScanner = "ContainmentScanner",
+		FlickerLight = "FlickerLight",
 	}),
 }
 

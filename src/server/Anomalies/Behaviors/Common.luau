@@ -1,0 +1,101 @@
+--!strict
+-- Types and helpers shared by anomaly behaviours.
+--
+-- A behaviour is a pure function `decide(agent, perception, now, rng) -> Decision`.
+-- It reads a snapshot of the anomaly and the players around it and returns what the
+-- anomaly should do next. AnomalyService applies the decision (state change through
+-- the state machine, movement, effects). Keeping behaviours pure makes them cheap to
+-- run only every ThinkInterval seconds and easy to unit-test.
+
+local AnomalyDefinitions =
+	require(game:GetService("ReplicatedStorage"):WaitForChild("Shared").Anomalies.AnomalyDefinitions)
+local Rng = require(script.Parent.Parent.Parent.Util.Rng)
+
+export type State = AnomalyDefinitions.State
+
+export type Agent = {
+	Def: AnomalyDefinitions.Definition,
+	State: State,
+	StateTime: number, -- seconds in the current state
+	Position: Vector3,
+	Home: Vector3, -- its spawn point
+	Target: Vector3?, -- where it is currently heading
+	BeingCaptured: boolean,
+	Data: { [string]: any }, -- behaviour memory, kept between decisions
+}
+
+export type PlayerView = {
+	Key: any,
+	Position: Vector3,
+	Distance: number,
+	Observing: boolean, -- validated by the server: looking at this anomaly, in range, clear line of sight
+}
+
+export type Perception = {
+	Players: { PlayerView }, -- nearest first
+	Nearest: PlayerView?,
+}
+
+export type Decision = {
+	State: State,
+	Target: Vector3?, -- move here
+	Hold: boolean?, -- stay where it is
+	SpeedMultiplier: number?, -- times Def.MoveSpeed
+	Teleport: Vector3?, -- jump here instantly (only while nobody is watching)
+	Pulse: boolean?, -- emit a disruption pulse
+	Disrupt: { any }?, -- player keys whose equipment is disrupted
+	DisruptDuration: number?,
+}
+
+export type Behavior = {
+	decide: (agent: Agent, perception: Perception, now: number, rng: Rng.Rng) -> Decision,
+}
+
+local Common = {}
+
+local REACHED = 3
+
+function Common.flat(v: Vector3): Vector3
+	return Vector3.new(v.X, 0, v.Z)
+end
+
+function Common.reached(agent: Agent): boolean
+	local target = agent.Target
+	return target == nil or Common.flat(agent.Position - target).Magnitude < REACHED
+end
+
+-- Horizontal unit vector from `from` to `to`; random if they coincide.
+function Common.direction(from: Vector3, to: Vector3, rng: Rng.Rng): Vector3
+	local d = Common.flat(to - from)
+	if d.Magnitude < 0.01 then
+		local a = rng:next() * math.pi * 2
+		return Vector3.new(math.cos(a), 0, math.sin(a))
+	end
+	return d.Unit
+end
+
+-- Default wandering: pause now and then, otherwise walk to random points near home.
+function Common.wander(agent: Agent, rng: Rng.Rng, radius: number, idleChance: number): Decision
+	if agent.State == "Idle" and agent.StateTime < (agent.Data.IdleFor or 0) then
+		return { State = "Idle", Hold = true }
+	end
+	if agent.State == "Roaming" and not Common.reached(agent) then
+		return { State = "Roaming", Target = agent.Target }
+	end
+	if agent.State == "Roaming" and rng:chance(idleChance) then
+		agent.Data.IdleFor = rng:range(2, 5)
+		return { State = "Idle", Hold = true }
+	end
+	return { State = "Roaming", Target = rng:inDisc(agent.Home, radius) }
+end
+
+function Common.anyObserving(perception: Perception): boolean
+	for _, p in perception.Players do
+		if p.Observing then
+			return true
+		end
+	end
+	return false
+end
+
+return Common

@@ -86,6 +86,22 @@ function Validate.Vector3(maxMagnitude: number): Checker
 	end
 end
 
+-- A direction: finite Vector3 with length close to 1.
+function Validate.UnitVector3(): Checker
+	return function(value)
+		if typeof(value) ~= "Vector3" then
+			return false, "expected a Vector3"
+		end
+		if not (isFinite(value.X) and isFinite(value.Y) and isFinite(value.Z)) then
+			return false, "Vector3 has non-finite components"
+		end
+		if math.abs(value.Magnitude - 1) > 0.05 then
+			return false, "expected a unit vector"
+		end
+		return true
+	end
+end
+
 -- One of a fixed set of allowed values (strings, numbers, booleans).
 function Validate.OneOf(allowed: { any }): Checker
 	local lookup = {}

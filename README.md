@@ -45,7 +45,7 @@ rojo plugin install         # installs the Rojo plugin into Roblox Studio
    Do not edit synced scripts inside Studio — Rojo overwrites them from disk.
 5. Press **Play** (F5). The world is generated when the game starts (it is not visible in edit mode). The Output window should show, among others:
    ```
-   [CTU][Server][WorldService] World built in … ms (8 plots)
+   [CTU][Server][WorldService] World built in … ms (8 plots, zone Blackwood with 14 spawn points)
    [CTU][Server][FacilityService] Built 8 facilities in … ms
    [CTU][Server][Boot] Server ready
    [CTU][Server][FacilityService] Assigned facility 1 to <you>
@@ -72,6 +72,31 @@ Characters are loaded by the server (`Players.CharacterAutoLoads` is off in `def
 6. Click the red **Cleanup/Stop** button to close all windows.
 
 Expected Studio-only noise, not from this project: `rbxassetid://203785492 … Asset type does not match` (Rojo plugin sound) — see `docs/KNOWN_ISSUES.md`.
+
+## Phase 3 playtest: exploring and capturing
+
+Controls: **1** equips the Containment Scanner. Hold **E**, hold the **left mouse button**, or hold the on-screen **CAPTURE** button (mobile) to capture. **B** (or the CELLS button) opens the containment cells.
+
+### Single player
+
+1. Press **Play**. Walk out of your facility, follow the avenue to the south gate (it is open) and enter the **Blackwood Exclusion Zone**. A toast reads `ENTERING: BLACKWOOD EXCLUSION ZONE` and the fog thickens.
+2. Within about 20 s the server Output shows `Spawned CTU-… at BW..` lines (up to 6 anomalies). Spawns are hidden, at least 40–60 studs from you.
+3. Equip the scanner. The panel lists signals; point the camera at one to target it (name, rarity, danger, distance). An `ANOMALY DISCOVERED` toast appears the first time you scan each type.
+4. **Blob (green):** it flees when you get close. Approach from behind or corner it, then hold capture within 20 studs for 3 s. Expect `CAPTURE SUCCESSFUL`, `CELLS 1/5`, and in the server Output `<you> captured CTU-001 The Blob (…)`.
+5. **Watcher (shrouded figure):** while you look at it, it is frozen; look away and it moves towards you. Approach with it in view and hold capture within 16 studs for 5 s **without looking away** — turning the camera interrupts it (`KEEP YOUR EYES ON IT`). If it reaches you, your scanner is jammed for a few seconds.
+6. **Void (dark purple orb, rare):** it moves erratically and pulses; a pulse near you shows `EQUIPMENT DISRUPTED` and cancels a capture. Hold capture within 18 studs for 6 s between pulses.
+7. Check interruptions: release early (`CAPTURE CANCELLED`), or walk away mid-capture (`TARGET OUT OF RANGE`).
+8. Fill all 5 cells: further attempts are refused with `CONTAINMENT CELLS FULL`. Cells are emptied when you leave (no saving yet).
+9. Walk back to the lit checkpoint (`LEAVING …` toast). Anomalies never enter it.
+
+### Multiplayer (Server & Clients, 2 players)
+
+1. Start **Server & Clients** with **2** players. Both players walk into the zone.
+2. **Contested capture:** both target the same Blob. The first player to start captures; the second sees `TARGET ALREADY BEING CAPTURED`. Only one player gets the cell.
+3. **Simultaneous captures:** each player captures a different anomaly at the same time; both succeed.
+4. **Disconnect during capture:** player 1 starts a capture, then **Esc → Leave** during the channel. The server Output shows `… left during a capture …; attempt cancelled`; player 2 can now capture that anomaly.
+5. **Watcher:** while one player looks at it, it stays frozen even if the other looks away.
+6. Server Output must show no `[CTU]` errors.
 
 ## Everyday commands
 

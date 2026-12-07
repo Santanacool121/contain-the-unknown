@@ -43,6 +43,29 @@ Placeholder geometry; functionality before art.
 - When the owner leaves, the facility is cleaned up and becomes available again.
 - Only the owner may modify their facility.
 
+## Exploration: Blackwood Exclusion Zone (approved for Phase 3 prototype)
+
+- Reached through the hub's exploration gate (now open). A dark, foggy forest inside cliff walls, with winding trails, three abandoned research outposts, a scorched clearing, wreckage and notes left by earlier teams.
+- A lit **checkpoint** just inside the gate is the safe entrance and extraction area; anomalies never spawn or roam there.
+- Anomalies spawn at hidden points away from players, only while someone is in the zone.
+
+## Anomalies (approved for Phase 3 prototype)
+
+| Id | Name | Rarity | Danger | Behaviour | Capturing it |
+| --- | --- | --- | --- | --- | --- |
+| CTU-001 | The Blob | Common | Low | Gelatinous; wanders, notices players and flees | Easy: within 20 studs, hold the scanner on it for 3 s |
+| CTU-002 | The Watcher | Uncommon | Moderate | Shrouded figure with a camera head; frozen while watched, moves when nobody looks; on reaching a player it jams their scanner and vanishes | Approach while keeping it in view; hold for 5 s within 16 studs without looking away |
+| CTU-003 | The Void | Rare | High | Floating dark orb with purple distortion; moves erratically, pulses and jams nearby scanners | Hardest: 6 s within 18 studs, between pulses |
+
+Danger is shown in the scanner but there is no damage yet. Each definition already records future containment needs and research value for later phases.
+
+## Capture (approved for Phase 3 prototype)
+
+- Every player carries a **Containment Scanner**. It lists nearby signals and shows the targeted anomaly's name, rarity, danger and distance.
+- Hold **E**, left mouse, or the on-screen **CAPTURE** button to channel. Moving out of range, losing sight (or, for the Watcher, looking away), releasing, a disruption or the anomaly disappearing interrupts it.
+- Only one player can capture a given anomaly at a time; the first to start wins.
+- Captured anomalies go into **containment cells** (5, temporary, lost on leaving). Press **B** or the CELLS button to view them.
+
 ## Open questions (TBD)
 
 - Setting, lore and tone of the universe.
@@ -57,7 +80,7 @@ Placeholder geometry; functionality before art.
 - Facility persistence between sessions; what expansions exist and how they are unlocked.
 - Whether players may enter other players' facilities (currently anyone can walk in; only modification is owner-only).
 - What happens when a server is full (currently: the extra player waits at HQ until a plot frees up).
-- What lies beyond the exploration gate, and how it opens.
+- More exploration zones beyond Blackwood; damage/health tied to danger levels.
 - Saving and progression between sessions.
 - Monetisation (if any).
 
@@ -67,3 +90,4 @@ Placeholder geometry; functionality before art.
 | --- | --- |
 | 2026-12-07 | Created from the project owner's overview. |
 | 2026-12-07 | Added hub world and starting facility (Phase 2 brief). |
+| 2026-12-07 | Added the Blackwood Exclusion Zone, first three anomalies and capture (Phase 3 brief). |

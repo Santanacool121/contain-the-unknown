@@ -1,6 +1,6 @@
 --!strict
 -- Builds the hub world from WorldLayout: ground, avenue and paths, plaza and
--- spawn, headquarters, perimeter wall and the sealed exploration gate.
+-- spawn, headquarters, perimeter wall and the exploration gate.
 -- Facilities are built separately (FacilityBuilder, via FacilityService) on the
 -- plot CFrames this returns.
 
@@ -240,8 +240,8 @@ local function buildGate(parent: Instance, layout: Layout)
 			Style = S.ConcreteDark,
 			Parent = model,
 		})
-		-- Blast door halves, closed.
-		local doorX = side * g.Width / 4
+		-- Blast door halves: closed, or slid into the wall leaving their edges showing.
+		local doorX = if g.Open then side * (g.Width / 4 + g.Width / 2 - 3) else side * g.Width / 4
 		Parts.block({
 			Name = "BlastDoor",
 			Size = Vector3.new(g.Width / 2, g.Height, 2),
@@ -259,19 +259,21 @@ local function buildGate(parent: Instance, layout: Layout)
 		Style = S.ConcreteDark,
 		Parent = model,
 	})
-	Parts.block({
-		Name = "SealStrip",
-		Size = Vector3.new(0.3, g.Height - 2, 0.2),
-		CFrame = CFrame.new(0, g.Height / 2, z + 1.1),
-		Style = S.Emergency,
-		Parent = model,
-		CanCollide = false,
-		CastShadow = false,
-	})
+	if not g.Open then
+		Parts.block({
+			Name = "SealStrip",
+			Size = Vector3.new(0.3, g.Height - 2, 0.2),
+			CFrame = CFrame.new(0, g.Height / 2, z + 1.1),
+			Style = S.Emergency,
+			Parent = model,
+			CanCollide = false,
+			CastShadow = false,
+		})
+	end
 	Sign.build(model, "GateSign", CFrame.new(0, g.Height + 3, z + depth / 2 + 0.25) * HALF_TURN, 30, 4, g.Label)
 	Hazard.floorStripes(model, CFrame.new(0, 0.1, z + 16), layout.Avenue.Width, 3, 2)
 
-	-- Marker for the future exploration zone; sealed for now.
+	-- Marker for the exploration zone entrance (Sealed = false while the gate is open).
 	local marker = Parts.block({
 		Name = "ExplorationZoneEntrance",
 		Size = Vector3.new(g.Width, g.Height, 4),
@@ -282,7 +284,8 @@ local function buildGate(parent: Instance, layout: Layout)
 		CastShadow = false,
 	})
 	marker.Transparency = 1
-	marker:SetAttribute(Keys.Attributes.Sealed, true)
+	marker:SetAttribute(Keys.Attributes.Sealed, not g.Open)
+	marker:SetAttribute(Keys.Attributes.Zone, "Blackwood")
 	marker:AddTag(Keys.Tags.ExplorationEntrance)
 end
 

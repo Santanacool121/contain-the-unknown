@@ -30,6 +30,38 @@ local Remotes = {
 		SessionWelcome = {
 			Direction = "ServerToClient",
 		} :: EventSpec,
+
+		-- Client asks to start capturing an anomaly: (anomalyUid: string).
+		-- The server checks equipment, cooldown, range, line of sight, locks and capacity.
+		CaptureStart = {
+			Direction = "ClientToServer",
+			RateLimit = { Max = 6, Window = 3 },
+		} :: EventSpec,
+
+		-- Client released the capture button. No arguments.
+		CaptureStop = {
+			Direction = "ClientToServer",
+			RateLimit = { Max = 10, Window = 3 },
+		} :: EventSpec,
+
+		-- Client reports its camera look direction (unit Vector3) while in an exploration
+		-- zone, so the server can tell which anomalies a player is looking at. The server
+		-- only accepts it together with its own range and line-of-sight checks.
+		ObserveReport = {
+			Direction = "ClientToServer",
+			RateLimit = { Max = 14, Window = 2 },
+		} :: EventSpec,
+
+		-- Server tells one player about their capture: (kind: string, data: table).
+		-- Kinds: Started, Interrupted, Success, Rejected, Disrupted.
+		CaptureFeedback = {
+			Direction = "ServerToClient",
+		} :: EventSpec,
+
+		-- Server sends a player their captured anomalies: ({ Capacity, Items = { { Uid, AnomalyId } } }).
+		InventoryUpdate = {
+			Direction = "ServerToClient",
+		} :: EventSpec,
 	},
 }
 

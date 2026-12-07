@@ -104,7 +104,27 @@ The server never trusts the player identity in arguments — it uses the `player
 | `Client/Controllers/FacilityController` | client | HUD tag showing the assigned facility |
 | `Client/Controllers/AmbienceController` | client | Pulses red emergency lights (cosmetic) |
 
-Service start order (by `Priority`): NetService (0) → WorldService (10) → FacilityService (20) → SpawnService (30) → PlayerSessionService (100).
+| `Shared/ZoneInfo` | both | Exploration zone names, bounds, safe zone, atmosphere values; `at(position)` |
+| `Shared/Equipment` | both | Containment Scanner and inventory tuning |
+| `Shared/Anomalies/AnomalyDefinitions` | both | Data for every anomaly type (CTU-001…003), rarities, danger labels |
+| `Server/World/ZoneLayout`, `ZoneBuilder` | server | Blackwood Exclusion Zone layout data and builder (trails, outposts, scatter, checkpoint, spawn points) |
+| `Server/Util/Rng` | server | Small seeded RNG (deterministic scatter and testable spawning) |
+| `Server/Anomalies/AnomalyStateMachine` | server | Pure state machine (Idle, Roaming, Alerted, Fleeing, Hostile, Stunned, Captured) |
+| `Server/Anomalies/AnomalySpawner` | server | Pure spawn rules: limits, rarity weights, cooldowns, spawn validation |
+| `Server/Anomalies/Behaviors/*` | server | Pure per-type decision functions (Blob, Watcher, Void) + shared helpers |
+| `Server/Anomalies/Observation` | server | Pure view-cone / report freshness checks for the Watcher |
+| `Server/Anomalies/CaptureManager` | server | Pure capture rules: sessions, claims, range/sight/observation, cooldowns, disruption |
+| `Server/Anomalies/CaptureInventory` | server | Pure per-player capture storage (capacity, no duplicates) |
+| `Server/Anomalies/AnomalyModels`, `ScannerTool` | server | Procedural anomaly models and the scanner tool |
+| `Server/Anomalies/AnomalyConfig` | server | Spawner and AI scheduling config |
+| `Server/Services/AnomalyService` | server | Spawns, schedules and moves anomalies; observation reports; line of sight |
+| `Server/Services/CaptureService` | server | Gives scanners, handles CaptureStart/Stop, runs captures, owns inventories |
+| `Client/Controllers/ScannerController` | client | Scanner HUD, targeting, capture input, observation reports |
+| `Client/Controllers/InventoryController` | client | Containment-cell panel |
+| `Client/Controllers/AnomalyEffectsController` | client | Beams, pulses, capture flash, flicker lights, zone atmosphere |
+| `Client/Ui/Hud` | client | Shared HUD widgets and toasts |
+
+Service start order (by `Priority`): NetService (0) → WorldService (10) → FacilityService (20) → SpawnService (30) → AnomalyService (40) → CaptureService (50) → PlayerSessionService (100).
 
 ## World and facilities
 
@@ -154,6 +174,52 @@ Planned use (later phase, needs design approval): a `ClientToServer` remote such
 
 Placeholder geometry is plain parts, so the budget is enforced by tests: about 300 parts and 21 lights (13 shadow-casting) per facility, about 250 parts in the hub. Rules: every part `CanTouch = false` (no touch events are used); decor that does not collide also has `CanQuery = false`; stripes are drawn as a base plus contrasting stripes rather than alternating parts; small outdoor lamps cast no shadows. Streaming should stay on (`WorldService` warns if it is off).
 
+## Exploration and anomalies (Phase 3)
+
+### Blackwood Exclusion Zone
+
+Built at runtime by `ZoneBuilder` from `ZoneLayout` (south of the hub gate, which is now open: `WorldLayout.Gate.Open = true` retracts the doors). Contents: cliff walls, four trails, a safe checkpoint (extraction pad, sandbags, lamps), three abandoned outposts (Alder, Birch, Relay 9), a scorched clearing, wreckage props, four readable notes, and a seeded scatter of 135 trees and 48 rocks (seed 1337, so every server is identical). `LayoutValidator.checkZone` checks bounds, safe-zone overlap, spawn points and trails at start-up. Budget (tests): ≤800 parts, ≤12 lights, 0 shadow-casting (actual ≈600 / 5 / 0). The client tweens fog and colour grading when the player enters the zone (`ZoneInfo`).
+
+### Anomaly framework
+
+- **Definitions** (`AnomalyDefinitions`): id, name, rarity, danger 1–5, speed, detection range, think interval, spawn conditions (zones, spawn-point tags, max active, respawn cooldown, min player distance), capture spec (channel time, range, line of sight, observation, hold target, speed while captured, difficulty), behaviour list, future containment requirements, model spec, future research value, per-type tuning. Adding a type = a definition + a behaviour module + a model builder.
+- **States** (`AnomalyStateMachine`): Idle, Roaming, Alerted, Fleeing, Hostile, Stunned, Captured. Each type lists the states it may use; Captured is terminal; invalid transitions are refused.
+- **Scheduling:** no per-frame AI. `AnomalyService` ticks every 0.2 s; each anomaly thinks only when its own `ThinkInterval` has passed (1 s when no player is within 150 studs). A think takes a snapshot of players and returns a `Decision` (state, target, speed, teleport, pulse, disrupt); the engine carries out movement with `AlignPosition`/`AlignOrientation` on an unanchored root owned by the server.
+- **Spawning** (`AnomalySpawner`, `AnomalyConfig`): only while a player is in the zone; one attempt every 3 s; zone cap 6; per-type caps; rarity weights Common 70 / Uncommon 22 / Rare 8; per-type respawn cooldown; spawn-point cooldown 30 s; points must match tags, be free and be at least `MinPlayerDistance` from every player (so spawns happen out of sight). Despawn: idle anomalies with no player nearby after 120 s; everything once the zone has been empty for 60 s.
+
+| Anomaly | Rarity / danger | Behaviour | Capture |
+| --- | --- | --- | --- |
+| CTU-001 The Blob | Common / Low | Wanders; alerted then flees when a player is within 26 studs | 3 s, 20 studs, line of sight; held in place while captured |
+| CTU-002 The Watcher | Uncommon / Moderate | Frozen while any player observes it; otherwise stalks the nearest player, disrupts their scanner on reach and relocates | 5 s, 16 studs, line of sight **and** the capturer must be observing it |
+| CTU-003 The Void | Rare / High | Erratic jitter movement; pulses every 9–14 s, disrupting scanners within 26 studs for 3 s | 6 s, 18 studs, line of sight; slowed to 45 % while captured |
+
+### Capture and inventory
+
+`CaptureManager` (pure) owns the rules; `CaptureService` connects it to the engine.
+
+- One capture session per player, one capturer per anomaly; a captured uid is claimed forever, so a reward can only be granted once.
+- Start checks: alive, scanner equipped (the exact tool the server created for that character), not disrupted, not on cooldown, target available and not busy, inventory not full, in range (+2 tolerance), line of sight (server raycast), observation where required.
+- During the channel (checked every 0.1 s) the same range/sight/observation conditions must hold, with 0.5 s grace for brief loss of sight/observation. Failure interrupts with a reason.
+- Cooldowns: 3 s after success, 1.5 s after interruption, 0.5 s after release.
+- Disconnect: the session is dropped and the anomaly freed. Anomaly removed mid-capture: the session is interrupted.
+- Inventory (`CaptureInventory`): capacity 5 (`Equipment.Inventory.Capacity`), server-only, not saved; sent to the owner with `InventoryUpdate`.
+
+### Observation trust model (Watcher)
+
+The client sends `ObserveReport(lookVector)` about 4×/s while a Watcher is within 95 studs. The server never trusts "I see it": it accepts a report only if it is fresh (≤0.75 s), a unit vector, and the Watcher is within 70 studs, inside a 38° cone from the player's **server-side head position**, with a clear server raycast. A client can only lie about *where it is looking* (it could claim to look at a Watcher it is facing away from); it cannot observe through walls or from far away. Not reporting only makes the Watcher more dangerous for the cheater.
+
+### Networking (new remotes)
+
+| Remote | Direction | Args | Rate limit |
+| --- | --- | --- | --- |
+| `CaptureStart` | C→S | anomaly uid (string) | 6 / 3 s |
+| `CaptureStop` | C→S | — | 10 / 3 s |
+| `ObserveReport` | C→S | unit `Vector3` | 14 / 2 s |
+| `CaptureFeedback` | S→C | kind (Started/Interrupted/Success/Rejected/Disrupted), data | — |
+| `InventoryUpdate` | S→C | `{Capacity, Items}` | — |
+
+All anomaly state is replicated as attributes (`AnomalyId`, `AnomalyUid`, `AnomalyState`, `CapturingUserId`, `PulseCount`); the client only presents it.
+
 ## Coding conventions
 
 - `--!strict` in every file; tabs; 120-column lines (StyLua enforces).
@@ -181,3 +247,9 @@ Placeholder geometry is plain parts, so the budget is enforced by tests: about 3
 | 14 | 2026-12-07 | Ownership logic and layout checks split into pure modules (`FacilityRegistry`, `LayoutValidator`) | Unit-testable without the engine; services stay thin. |
 | 15 | 2026-12-07 | Geometry budgets enforced by tests; `CanTouch` off on all world parts | Keeps mobile cost visible and stops silent growth. |
 | 16 | 2026-12-07 | Security doors prepared as tagged, inactive slots; facilities stay open to visitors | Later door feature only adds behaviour; layout and ownership checks are already in place. |
+| 17 | 2026-12-07 | Exploration zone generated from a seeded layout, attached to the hub through the existing gate | Same benefits as #7; seed keeps every server identical and tests deterministic. |
+| 18 | 2026-12-07 | Anomaly AI, spawning, capture and inventory as pure modules; services only adapt them to the engine | Unit-testable in Lune (state transitions, limits, multiplayer races) without Studio. |
+| 19 | 2026-12-07 | AI runs on a 0.2 s scheduler with per-type think intervals and dormancy; movement via AlignPosition on a server-owned root | No per-frame scripts; physics handles smooth motion; clients can't move anomalies. |
+| 20 | 2026-12-07 | Watcher observation verified on the server (fresh report + view cone from server head position + raycast) | Requirement: never trust the client's claim of observation. |
+| 21 | 2026-12-07 | Capture is a server-held channel; one capturer per anomaly; uids claimed once | Prevents duplicate rewards and multiple claimants. |
+| 22 | 2026-12-07 | Procedural models from parts only; no Toolbox assets or scripts | Original look, no copyrighted characters, no untrusted code. Only a built-in Roblox particle texture is used. |

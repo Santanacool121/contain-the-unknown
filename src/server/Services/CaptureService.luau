@@ -1,0 +1,243 @@
+--!strict
+-- Capture equipment and captured-anomaly inventory, server side.
+--
+--   * Gives every character a Containment Scanner (rebuilt on respawn).
+--   * Handles CaptureStart / CaptureStop from clients. All rules live in the pure
+--     CaptureManager; this service supplies it with live world data (positions,
+--     equipped tool, line of sight, observation) from the engine and AnomalyService.
+--   * Ticks running attempts every TICK seconds and sends feedback to the player.
+--   * Applies equipment disruption from anomalies (Void pulse, Watcher reach).
+--   * Keeps the temporary inventory (CaptureInventory) and sends it to its owner.
+--     Nothing is saved; it is cleared when the player leaves.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local AnomalyDefinitions = require(Shared.Anomalies.AnomalyDefinitions)
+local Equipment = require(Shared.Equipment)
+local Logger = require(Shared.Logger)
+local Validate = require(Shared.Net.Validate)
+
+local AnomaliesFolder = script.Parent.Parent.Anomalies
+local CaptureInventory = require(AnomaliesFolder.CaptureInventory)
+local CaptureManager = require(AnomaliesFolder.CaptureManager)
+local ScannerTool = require(AnomaliesFolder.ScannerTool)
+
+local log = Logger.new("CaptureService")
+
+local TICK = 0.1
+
+local CaptureService = {
+	Priority = 50, -- after AnomalyService
+}
+
+local NetService: any
+local AnomalyService: any
+local inventory: CaptureInventory.Inventory
+local manager: CaptureManager.Manager
+local scanners: { [Player]: Tool } = {}
+
+local function aliveCharacter(player: Player): (Model?, BasePart?)
+	local character = player.Character
+	if character == nil or character.Parent == nil then
+		return nil, nil
+	end
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	local root = character:FindFirstChild("HumanoidRootPart")
+	if humanoid == nil or humanoid.Health <= 0 or root == nil or not root:IsA("BasePart") then
+		return nil, nil
+	end
+	return character, root
+end
+
+-- Live data for CaptureManager. Keys are Player instances.
+local world: CaptureManager.World = {
+	getPlayer = function(player: any)
+		if typeof(player) ~= "Instance" or not player:IsA("Player") or player.Parent ~= Players then
+			return nil
+		end
+		local character, root = aliveCharacter(player)
+		if character == nil or root == nil then
+			return { Position = Vector3.zero, Alive = false, HasScanner = false }
+		end
+		local tool = scanners[player]
+		return {
+			Position = root.Position,
+			Alive = true,
+			HasScanner = tool ~= nil and tool.Parent == character,
+		}
+	end,
+	getAnomaly = function(uid: string)
+		return AnomalyService:GetCaptureInfo(uid)
+	end,
+	hasLineOfSight = function(player: any, uid: string)
+		return AnomalyService:HasLineOfSight(player, uid)
+	end,
+	isObserving = function(player: any, uid: string)
+		return AnomalyService:IsObserving(player, uid)
+	end,
+}
+
+local function feedback(player: Player, kind: string, data: { [string]: any })
+	if player.Parent == Players then
+		NetService:FireClient("CaptureFeedback", player, kind, data)
+	end
+end
+
+local function sendInventory(player: Player)
+	if player.Parent ~= Players then
+		return
+	end
+	local items = {}
+	for _, item in inventory:Get(player) do
+		table.insert(items, { Uid = item.Uid, AnomalyId = item.AnomalyId })
+	end
+	NetService:FireClient("InventoryUpdate", player, { Capacity = inventory.Capacity, Items = items })
+end
+
+local function nameOf(anomalyId: string): string
+	local def = AnomalyDefinitions.get(anomalyId)
+	return if def then def.DisplayName else anomalyId
+end
+
+local function handle(event: CaptureManager.Event)
+	local player = event.Key :: Player
+	if event.Kind == "Started" then
+		AnomalyService:SetCapturing(event.Uid, player)
+		feedback(player, "Started", { Uid = event.Uid, AnomalyId = event.AnomalyId, Duration = event.Duration })
+		log:Debug(`{player.Name} started capturing {nameOf(event.AnomalyId)} ({event.Uid})`)
+	elseif event.Kind == "Interrupted" then
+		AnomalyService:SetCapturing(event.Uid, nil)
+		feedback(player, "Interrupted", { Uid = event.Uid, AnomalyId = event.AnomalyId, Reason = event.Reason })
+		log:Debug(`{player.Name} capture of {event.Uid} interrupted: {event.Reason}`)
+	elseif event.Kind == "Success" then
+		AnomalyService:MarkCaptured(event.Uid)
+		feedback(player, "Success", { Uid = event.Uid, AnomalyId = event.AnomalyId })
+		sendInventory(player)
+		log:Info(`{player.Name} captured {event.AnomalyId} {nameOf(event.AnomalyId)} ({event.Uid})`)
+	end
+end
+
+local function disrupt(player: Player, duration: number)
+	local now = os.clock()
+	local event = manager:Disrupt(player, now, duration)
+	feedback(player, "Disrupted", { Duration = duration })
+	if event then
+		handle(event)
+	end
+end
+
+local function onCaptureStart(player: Player, uid: string)
+	local event, reason = manager:Start(player, uid, os.clock())
+	if event then
+		handle(event)
+	else
+		feedback(player, "Rejected", { Uid = uid, Reason = reason })
+		log:Debug(`{player.Name} capture of {uid} refused: {reason}`)
+	end
+end
+
+local function onCaptureStop(player: Player)
+	local event = manager:Stop(player, os.clock(), "Released")
+	if event then
+		handle(event)
+	end
+end
+
+local function giveScanner(player: Player, character: Model)
+	local backpack = player:WaitForChild("Backpack", 10)
+	if backpack == nil or player.Character ~= character then
+		return
+	end
+	local old = scanners[player]
+	if old then
+		old:Destroy()
+	end
+	local tool = ScannerTool.build()
+	tool.Parent = backpack
+	scanners[player] = tool
+end
+
+local function onPlayerAdded(player: Player)
+	player.CharacterAdded:Connect(function(character: Model)
+		giveScanner(player, character)
+	end)
+	if player.Character then
+		task.spawn(giveScanner, player, player.Character)
+	end
+	sendInventory(player)
+end
+
+function CaptureService:Init(services: { [string]: any })
+	NetService = services.NetService
+	AnomalyService = services.AnomalyService
+	assert(NetService and AnomalyService, "CaptureService needs NetService and AnomalyService")
+
+	inventory = CaptureInventory.new(Equipment.Inventory.Capacity)
+	manager = CaptureManager.new(world, inventory, Equipment.Scanner)
+
+	NetService:Connect("CaptureStart", Validate.Args(Validate.String(32)), onCaptureStart)
+	NetService:Connect("CaptureStop", Validate.NoArgs, onCaptureStop)
+end
+
+function CaptureService:Start()
+	Players.PlayerAdded:Connect(onPlayerAdded)
+	for _, player in Players:GetPlayers() do
+		task.spawn(onPlayerAdded, player)
+	end
+	Players.PlayerRemoving:Connect(function(player: Player)
+		local session = manager:GetSession(player)
+		if session then
+			AnomalyService:SetCapturing(session.Uid, nil)
+			log:Debug(`{player.Name} left during a capture of {session.Uid}; attempt cancelled`)
+		end
+		manager:RemovePlayer(player)
+		scanners[player] = nil
+	end)
+
+	AnomalyService:OnPulse(function(position: Vector3, radius: number, duration: number)
+		for _, player in Players:GetPlayers() do
+			local _, root = aliveCharacter(player)
+			if root and (root.Position - position).Magnitude <= radius then
+				disrupt(player, duration)
+			end
+		end
+	end)
+	AnomalyService:OnDisrupt(function(players: { Player }, duration: number)
+		for _, player in players do
+			disrupt(player, duration)
+		end
+	end)
+	AnomalyService:OnRemoved(function(uid: string)
+		local event = manager:AnomalyRemoved(uid, os.clock())
+		if event then
+			handle(event)
+		end
+	end)
+
+	local accumulated = 0
+	RunService.Heartbeat:Connect(function(dt: number)
+		accumulated += dt
+		if accumulated < TICK then
+			return
+		end
+		accumulated = 0
+		local ok, err = pcall(function()
+			for _, event in manager:Tick(os.clock()) do
+				handle(event)
+			end
+		end)
+		if not ok then
+			log:Error("Capture tick failed: " .. tostring(err))
+		end
+	end)
+end
+
+-- For future systems (e.g. delivering captures to containment): read-only copy.
+function CaptureService:GetInventory(player: Player): { CaptureInventory.Item }
+	return inventory:Get(player)
+end
+
+return CaptureService

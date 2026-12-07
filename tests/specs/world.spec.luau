@@ -63,14 +63,20 @@ return function(ctx)
 			end
 		end)
 
-		Test.it("has HQ spawn, headquarters and a sealed exploration gate", function()
+		Test.it("has HQ spawn, headquarters and an open exploration gate", function()
 			Test.truthy(world.SpawnLocation and world.SpawnLocation:IsA("SpawnLocation"), "spawn")
 			local env = world.Folder:FindFirstChild("Environment")
 			Test.truthy(env:FindFirstChild("Headquarters"), "headquarters")
 			local gate = env:FindFirstChild("ExplorationGate")
 			local marker = gate and gate:FindFirstChild("ExplorationZoneEntrance")
 			Test.truthy(marker, "gate marker")
-			Test.eq(marker:GetAttribute("Sealed"), true, "gate sealed")
+			Test.eq(marker:GetAttribute("Sealed"), false, "gate open")
+			Test.falsy(gate:FindFirstChild("SealStrip"), "no seal strip on an open gate")
+			for _, door in gate:GetChildren() do
+				if door.Name == "BlastDoor" then
+					Test.truthy(math.abs(door.CFrame.Position.X) - door.Size.X / 2 >= 18, "blast door retracted")
+				end
+			end
 			Test.truthy(marker:HasTag("ExplorationEntrance"), "gate tagged")
 		end)
 

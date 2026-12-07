@@ -1,0 +1,25 @@
+--!strict
+-- Server-side tuning for anomaly spawning and the AI scheduler.
+-- Per-anomaly numbers live in Shared/Anomalies/AnomalyDefinitions.
+
+local AnomalyConfig = {
+	-- AI scheduler: the loop runs every TickInterval; each anomaly decides only every
+	-- Definition.ThinkInterval (near players) or DormantThinkInterval (nobody near).
+	-- Movement between decisions is done by physics constraints, not per-frame code.
+	TickInterval = 0.2,
+	DormantThinkInterval = 1.0,
+	ActivationRange = 150, -- studs: anomalies farther than this from every player are dormant
+
+	-- Spawning (per zone).
+	SpawnInterval = 3, -- seconds between spawn checks (one spawn per check at most)
+	MaxActive = 6, -- hard cap on anomalies alive in the zone
+	RarityWeights = { Common = 70, Uncommon = 22, Rare = 8 },
+	PointCooldown = 30, -- seconds a spawn point rests after use
+
+	-- Cleanup.
+	IdleDespawnAfter = 120, -- dormant this long -> removed (frees the slot for a fresh spawn)
+	EmptyZoneDespawnAfter = 60, -- zone empty of players this long -> every anomaly removed
+	CapturedRemoveDelay = 0.8, -- seconds a captured anomaly stays for the client effect
+}
+
+return table.freeze(AnomalyConfig)

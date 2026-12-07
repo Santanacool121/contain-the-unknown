@@ -29,6 +29,21 @@ Milestones are planned by ChatGPT and approved by the project owner. Only curren
 
 Out of scope for Phase 2 (by brief): anomaly AI, income, monetisation, breaches.
 
+## Phase 3 — Anomaly exploration and capturing ✅ (2026-12-07)
+
+- [x] Blackwood Exclusion Zone: dark forest, cliffs, trails, three abandoned outposts, scorched clearing, wreckage, notes, safe checkpoint/extraction area
+- [x] Hub gate opened onto the zone; zone atmosphere on entry
+- [x] Server-authoritative anomaly framework: definitions, reusable states, scheduled (not per-frame) AI
+- [x] CTU-001 The Blob, CTU-002 The Watcher, CTU-003 The Void with original procedural models
+- [x] Containment Scanner: scan, name/danger readout, channelled capture, interruption; keyboard, mouse, touch
+- [x] Temporary server-side inventory (capacity 5, no duplicates, no saving) with prototype UI
+- [x] Spawning with limits, rarity weights, cooldowns, validation and cleanup
+- [x] Feedback: discovered, started, progress, interrupted, success, full, disrupted
+- [x] Automated tests (95) and Studio single-player playtest
+- [ ] Live multiplayer Studio playtest (rules covered by automated tests; see KNOWN_ISSUES #17)
+
+Out of scope for Phase 3 (by brief): passive/research income, containment chamber interaction, breaches, monetisation, saving.
+
 ## Later phases (to be defined)
 
 Placeholders in core-loop order. Scope, order and details are decided by design and approval, not here.
