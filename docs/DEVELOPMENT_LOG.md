@@ -2,6 +2,49 @@
 
 Newest entries first. Add an entry after each development milestone: what changed, how it was tested, and anything left open.
 
+## 2026-12-07 — Phase 3 finalization
+
+**Verified**
+
+- **Keyboard capture works.** A key-event logger showed a 3 s E hold arriving as one Began/Ended pair 3.0 s apart; holding E then captured a Blob (`started capturing … A1` 17:08:39.2 → `captured` 17:08:42.3). The earlier failure (KNOWN_ISSUES #18, closed) came from the test setup: the click used to focus the viewport also activated the equipped scanner (click-to-capture), so a start+release reached the server together and the E press hit the 0.5 s release cooldown.
+- **Live two-player Studio test (Server & Clients, 2 players), no project errors:**
+  ```
+  Player1 started capturing The Blob (A1)
+  Player2 capture of A1 refused: Busy          (0.64 s later, same Blob)
+  Player1 captured CTU-001 The Blob (A1)        (one reward; Player2 CELLS 0/5)
+  Player1 left during a capture of A2; attempt cancelled
+  Released facility 1 from Player1
+  Player2 started capturing The Blob (A2)
+  Player2 captured CTU-001 The Blob (A2)
+  ```
+  KNOWN_ISSUES #17 closed. Only Roblox's own core-script warning appeared in the clients (#20).
+
+**Changed**
+
+- **Obstacle avoidance** (`Anomalies/Steering`, pure): once per decision, a sphere cast (radius 1.4, `RespectCanCollide`) checks 10 studs ahead; when blocked it tries 30°/60°/90°/130° on the side that worked last, then the other, and moves to a detour waypoint (or holds when boxed in). At most 9 casts per decision, only for awake anomalies (≤6). Config: `AnomalyConfig.SteerRadius`, `SteerHeight`.
+- Drizzle drops made thinner (they looked like snow up close in the multiplayer client).
+
+**Tested:** `lune run tests/run` **103 passed, 0 failed** (95 from Phase 3 + 3 forest + 5 steering). Format, lint, build pass.
+
+## 2026-12-07 — Blackwood forest visual pass (owner request)
+
+Restyled the Blackwood Exclusion Zone after four reference images from the owner (misty blue conifer forest, a bunker portal in a rock face, a catwalk to a research building, a red beacon tower). Original builds, no copied assets.
+
+**Changed**
+
+- **Conifers:** 110 layered trees (2-3 pyramid tiers of four CornerWedges, turned so the bases never line up; reddish trunks) replace the dead-tree scatter; 14 dead snags kept; 44 silhouette trees on the cliff tops.
+- **Undergrowth** (no collision): 52 ferns, 26 bushes, broad-leaf ground cover and small blue flowers along the trail edges, puddles on the trails.
+- **Landmarks:** Birch station rebuilt as a teal corrugated building with lit glass doors, a raised catwalk with railings and a water tank; Relay 9 gets a 44-stud lattice tower with a pulsing red beacon and halo; new **Sealed Bunker** in the north cliff (round steel portal, half-open lit door, warning signs, drainage grate, vines) with its own trail; wooden power line along the main trail with sagging Beam cables (broken after pole 5, last pole leaning); an old fence near Alder.
+- **Atmosphere** (`Shared/ZoneInfo`, applied client-side on entry): blue-teal fog, brighter moonlit ambient and `ExposureCompensation = 1.1` so the forest reads as silhouettes rather than black; light drizzle (one client particle emitter above the camera, about half the rate on low graphics settings).
+- Measured in Studio that a CornerWedge's peak is above its (+X, −Z) corner and a Wedge rises towards +Z (`Parts.cornerWedge` / `Parts.wedge`).
+
+**Budget:** zone 602 → 2,137 parts (test budget raised 800 → 2,600, lights 12 → 14); 8 lights, 0 shadow-casting. Tier pieces are identical CornerWedges, which the engine instances efficiently. Not yet profiled on a phone (KNOWN_ISSUES #9).
+
+**Tested**
+
+- `stylua --check`, `selene src` (0/0), `rojo build`, `lune run tests/run`: **98 passed, 0 failed** (new: conifer tiers, power-line cables and break, bunker/catwalk/beacon present; layout validator also checks power poles and fences).
+- Studio Play: walked the checkpoint, power line, Birch station, Relay tower and bunker; no script errors. Lighting/rain values were tuned live and then copied into `ZoneInfo`.
+
 ## 2026-12-07 — Phase 3: anomaly exploration and capturing
 
 **Done**

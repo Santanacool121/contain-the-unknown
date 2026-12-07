@@ -10,6 +10,11 @@ local AnomalyConfig = {
 	DormantThinkInterval = 1.0,
 	ActivationRange = 150, -- studs: anomalies farther than this from every player are dormant
 
+	-- Obstacle avoidance (Anomalies/Steering): a sphere this size is cast ahead of
+	-- the anomaly at least this high above the ground, once per decision.
+	SteerRadius = 1.4,
+	SteerHeight = 2.2,
+
 	-- Spawning (per zone).
 	SpawnInterval = 3, -- seconds between spawn checks (one spawn per check at most)
 	MaxActive = 6, -- hard cap on anomalies alive in the zone

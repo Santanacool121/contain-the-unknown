@@ -9,6 +9,7 @@ export type SignOptions = {
 	TextColor: Color3?,
 	Post: number?, -- height of a supporting post under the panel (0 = wall-mounted)
 	Stripe: boolean?, -- yellow stripe along the top edge
+	Panel: Theme.Style?, -- panel style (default dark metal)
 }
 
 local Sign = {}
@@ -29,7 +30,7 @@ function Sign.build(
 		Name = name,
 		Size = Vector3.new(width, height, 0.4),
 		CFrame = cf,
-		Style = Theme.Styles.MetalDark,
+		Style = opts.Panel or Theme.Styles.MetalDark,
 		Parent = parent,
 	})
 

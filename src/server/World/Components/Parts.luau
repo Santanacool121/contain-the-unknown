@@ -18,12 +18,8 @@ export type BlockProps = {
 
 local Parts = {}
 
-function Parts.block(props: BlockProps): Part
-	local part = Instance.new("Part")
-	part.Name = props.Name or "Part"
-	if props.Shape then
-		part.Shape = props.Shape
-	end
+local function apply(part: BasePart, props: BlockProps)
+	part.Name = props.Name or part.ClassName
 	part.Anchored = true
 	part.Locked = true
 	part.Size = props.Size
@@ -44,6 +40,28 @@ function Parts.block(props: BlockProps): Part
 		part.CastShadow = false
 	end
 	part.Parent = props.Parent
+end
+
+function Parts.block(props: BlockProps): Part
+	local part = Instance.new("Part")
+	if props.Shape then
+		part.Shape = props.Shape
+	end
+	apply(part, props)
+	return part
+end
+
+-- WedgePart: rises from -Z (edge at the bottom) to +Z (full height).
+function Parts.wedge(props: BlockProps): WedgePart
+	local part = Instance.new("WedgePart")
+	apply(part, props)
+	return part
+end
+
+-- CornerWedgePart: a pyramid whose peak is above the (+X, -Z) corner.
+function Parts.cornerWedge(props: BlockProps): CornerWedgePart
+	local part = Instance.new("CornerWedgePart")
+	apply(part, props)
 	return part
 end
 

@@ -141,6 +141,20 @@ function LayoutValidator.checkZone(zone: any): { string }
 			problem(`site {site.Name} inside the safe zone`)
 		end
 	end
+
+	for i, pole in zone.PowerLine or {} do
+		if not inRect(pole, b) or inRect(pole, safe) then
+			problem(`power pole {i} must be inside the zone and outside the safe zone`)
+		end
+	end
+	for i, fence in zone.Fences or {} do
+		for _, p in fence do
+			if not inRect(p, b) then
+				problem(`fence {i} leaves the zone`)
+				break
+			end
+		end
+	end
 	return problems
 end
 

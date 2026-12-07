@@ -12,6 +12,8 @@ export type Zone = {
 	SafeZone: Rect,
 	Atmosphere: { [string]: any },
 	ColorCorrection: { [string]: any },
+	Lighting: { [string]: any },
+	Rain: { Rate: number }?,
 }
 
 local rgb = Color3.fromRGB
@@ -24,9 +26,21 @@ ZoneInfo.Zones = {
 		DisplayName = "BLACKWOOD EXCLUSION ZONE",
 		Bounds = { MinX = -200, MaxX = 200, MinZ = -1040, MaxZ = -643 },
 		SafeZone = { MinX = -40, MaxX = 40, MinZ = -702, MaxZ = -643 },
-		-- Inside the zone the fog closes in and colours go cold and green.
-		Atmosphere = { Density = 0.5, Offset = 0.05, Color = rgb(70, 82, 74), Decay = rgb(30, 38, 34), Haze = 2.4 },
-		ColorCorrection = { Saturation = -0.35, Contrast = 0.16, TintColor = rgb(205, 228, 215) },
+		-- Inside the zone: dense blue-teal fog that swallows the tree line, cold
+		-- moonlit ambient light (so the forest reads as silhouettes, not black),
+		-- muted colours and a light drizzle (client-only particles).
+		-- Tuned by eye in Studio against the owner's reference images.
+		Atmosphere = {
+			Density = 0.42,
+			Offset = 0.12,
+			Color = rgb(122, 152, 164),
+			Decay = rgb(66, 92, 106),
+			Haze = 2.6,
+			Glare = 0,
+		},
+		ColorCorrection = { Brightness = 0.05, Saturation = -0.22, Contrast = 0.1, TintColor = rgb(192, 220, 232) },
+		Lighting = { Ambient = rgb(70, 88, 100), OutdoorAmbient = rgb(128, 152, 168), ExposureCompensation = 1.1 },
+		Rain = { Rate = 220 },
 	} :: Zone,
 }
 

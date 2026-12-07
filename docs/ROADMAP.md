@@ -40,7 +40,8 @@ Out of scope for Phase 2 (by brief): anomaly AI, income, monetisation, breaches.
 - [x] Spawning with limits, rarity weights, cooldowns, validation and cleanup
 - [x] Feedback: discovered, started, progress, interrupted, success, full, disrupted
 - [x] Automated tests (95) and Studio single-player playtest
-- [ ] Live multiplayer Studio playtest (rules covered by automated tests; see KNOWN_ISSUES #17)
+- [x] Live two-player Studio playtest (contested capture refused as Busy, disconnect mid-capture)
+- [x] Keyboard capture verified; obstacle avoidance; forest visual pass
 
 Out of scope for Phase 3 (by brief): passive/research income, containment chamber interaction, breaches, monetisation, saving.
 

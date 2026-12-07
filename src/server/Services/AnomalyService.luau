@@ -9,6 +9,8 @@
 --   * between decisions, AlignPosition moves the model by physics, which clients
 --     interpolate smoothly
 --   * spawning is checked every SpawnInterval, only while players are in the zone
+--   * obstacle avoidance (Steering) runs once per decision: a few sphere casts
+--     against collidable parts, never per frame
 --
 -- Decisions come from pure behaviour modules (Anomalies/Behaviors), states are
 -- guarded by AnomalyStateMachine, spawn rules by AnomalySpawner.
@@ -32,6 +34,7 @@ local AnomalyStateMachine = require(AnomaliesFolder.AnomalyStateMachine)
 local Common = require(AnomaliesFolder.Behaviors.Common)
 local Observation = require(AnomaliesFolder.Observation)
 local Rng = require(Server.Util.Rng)
+local Steering = require(AnomaliesFolder.Steering)
 local ZoneBuilder = require(Server.World.ZoneBuilder)
 
 type Definition = AnomalyDefinitions.Definition
@@ -79,6 +82,8 @@ local nextUid = 0
 local looks: { [Player]: Observation.LookReport } = {}
 local snapshots: { PlayerSnapshot } = {}
 local sightParams = RaycastParams.new()
+local obstacleParams = RaycastParams.new()
+obstacleParams.RespectCanCollide = true
 local lastPlayerInZoneAt = -math.huge
 local nextSpawnCheck = 0
 
@@ -131,6 +136,13 @@ local function snapshotPlayers()
 	end
 	sightParams.FilterType = Enum.RaycastFilterType.Exclude
 	sightParams.FilterDescendantsInstances = exclude
+	obstacleParams.FilterType = Enum.RaycastFilterType.Exclude
+	obstacleParams.FilterDescendantsInstances = exclude
+end
+
+-- True when a sphere moving from origin along displacement hits a collidable part.
+local function blocked(origin: Vector3, displacement: Vector3): boolean
+	return workspace:Spherecast(origin, AnomalyConfig.SteerRadius, displacement, obstacleParams) ~= nil
 end
 
 local function snapshotOf(player: Player): PlayerSnapshot?
@@ -279,8 +291,12 @@ local function applyDecision(record: Record, decision: Common.Decision, now: num
 		record.Align.MaxVelocity = def.MoveSpeed
 		record.Target = nil
 	else
-		local target = groundTarget(record, decision.Target :: Vector3, now)
-		record.Target = target
+		local goal = groundTarget(record, decision.Target :: Vector3, now)
+		local origin =
+			Vector3.new(root.Position.X, math.max(root.Position.Y, AnomalyConfig.SteerHeight), root.Position.Z)
+		local waypoint = Steering.steer(origin, goal, blocked, record.Data)
+		local target = groundTarget(record, waypoint, now)
+		record.Target = goal
 		record.Align.Position = target
 		record.Align.MaxVelocity = def.MoveSpeed * (decision.SpeedMultiplier or 1)
 		local dir = Common.flat(target - root.Position)

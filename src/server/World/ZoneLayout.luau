@@ -2,16 +2,17 @@
 -- Layout of the first exploration zone, the Blackwood Exclusion Zone, in world
 -- studs. It lies north of the hub, behind the exploration gate (z = -640).
 --
---   z = -1040  ===== cliffs =====
---              Relay 9 (Void site)        Outpost Birch (east)
+--   z = -1040  ===== cliffs ===[ sealed bunker ]=====
+--              Relay 9 (Void site, beacon tower)   Birch station (east, catwalk)
 --     Scorched clearing     winding trail
 --              Outpost Alder (west)
 --   z = -702   [ checkpoint: safe zone + extraction ]
 --   z = -640   ===[ GATE ]===  (hub)
 --
 -- Server-only (ServerScriptService): clients never see the hidden spawn points.
--- Trees and rocks are scattered by a seeded generator (ZoneBuilder), avoiding the
--- trails, sites and spawn points, so the layout is identical on every server.
+-- Trees, rocks and undergrowth are scattered by a seeded generator (ZoneBuilder),
+-- avoiding the trails, sites, power line and spawn points, so the layout is
+-- identical on every server.
 
 local ZoneInfo = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared").ZoneInfo)
 
@@ -28,7 +29,7 @@ export type SpawnPointDef = {
 
 export type SiteDef = {
 	Name: string,
-	Kind: string, -- builder in ZoneBuilder: Alder, Birch, Relay, Clearing, Truck, Barrels, Floodlight
+	Kind: string, -- builder in ZoneBuilder: Alder, Birch, Relay, Bunker, Clearing, Truck, Barrels, Floodlight
 	Position: Vector3,
 	Facing: Vector3, -- direction the site's front faces
 	Clearance: number, -- radius kept free of trees and rocks
@@ -63,14 +64,17 @@ local ZoneLayout = {
 			v3(58, 0, -984),
 		},
 		{ v3(-46, 0, -790), v3(-80, 0, -797), v3(-104, 0, -800) },
-		{ v3(18, 0, -915), v3(58, 0, -903), v3(94, 0, -890) },
+		{ v3(18, 0, -915), v3(58, 0, -903), v3(90, 0, -886) },
 		{ v3(-52, 0, -840), v3(-96, 0, -880), v3(-122, 0, -936) },
+		-- Up to the sealed bunker in the north cliff.
+		{ v3(-24, 0, -885), v3(-36, 0, -935), v3(-56, 0, -975), v3(-50, 0, -1016) },
 	},
 
 	Sites = {
 		{ Name = "OutpostAlder", Kind = "Alder", Position = v3(-124, 0, -800), Facing = v3(1, 0, 0), Clearance = 20 },
 		{ Name = "OutpostBirch", Kind = "Birch", Position = v3(114, 0, -886), Facing = v3(-1, 0, 0), Clearance = 20 },
 		{ Name = "Relay9", Kind = "Relay", Position = v3(62, 0, -1006), Facing = v3(0, 0, 1), Clearance = 20 },
+		{ Name = "SealedBunker", Kind = "Bunker", Position = v3(-50, 0, -1032), Facing = v3(0, 0, 1), Clearance = 18 },
 		{
 			Name = "ScorchedClearing",
 			Kind = "Clearing",
@@ -107,11 +111,36 @@ local ZoneLayout = {
 		{ Id = "BW14", Position = v3(96, 0, -944), Tags = { "Clearing" } },
 	} :: { SpawnPointDef },
 
-	-- Seeded scatter of trees and rocks.
+	-- Wooden power poles beside the main trail, carrying sagging cables. The line
+	-- is broken after the fifth pole; the last pole leans.
+	PowerLine = {
+		v3(0.6, 0, -726),
+		v3(-23.5, 0, -772),
+		v3(-41, 0, -816),
+		v3(-31, 0, -858),
+		v3(1.6, 0, -893.5),
+		v3(58, 0, -966),
+	},
+	PowerLineBreak = 5, -- no cable from this pole to the next
+
+	-- Old wooden fences (polylines); a few rails are missing.
+	Fences = {
+		{ v3(-54, 0, -782), v3(-78, 0, -788), v3(-100, 0, -792) },
+	},
+
+	-- Seeded scatter. Trees are layered conifers (2-3 pyramid tiers); Snags are
+	-- dead trees; RidgeTrees stand on the cliff tops as silhouettes in the fog.
 	Scatter = {
 		Seed = 1337,
-		Trees = 135,
+		Trees = 110,
+		Snags = 14,
+		RidgeTrees = 44,
 		Rocks = 48,
+		Ferns = 52,
+		Bushes = 26,
+		GroundCover = 22, -- clusters of broad leaves
+		Flowers = 30,
+		Puddles = 12,
 		TreeSpacing = 7, -- minimum distance between trunks
 		TrailClearance = 8, -- from the trail centre line
 		SpawnClearance = 8, -- spawn points sit in small pockets
@@ -128,7 +157,7 @@ local ZoneLayout = {
 		},
 		{
 			Text = "IT ONLY MOVES\nWHEN YOU LOOK AWAY",
-			Position = v3(103, 3.5, -880),
+			Position = v3(100, 3.5, -876),
 			Facing = v3(-1, 0, 0),
 		},
 		{

@@ -3,8 +3,8 @@
 --   * capture beams from a capturing player's scanner to the anomaly (everyone sees them)
 --   * the Void's disruption pulse ring and a flash when an anomaly is captured
 --   * flickering outpost lights (tag FlickerLight)
---   * zone atmosphere: thicker, colder fog inside an exploration zone, and an
---     entering/leaving message
+--   * zone atmosphere: thicker, colder fog, moonlit ambient light and a light
+--     drizzle inside an exploration zone, and an entering/leaving message
 -- Effects are single short-lived parts or Beams, so they stay cheap on mobile.
 
 local CollectionService = game:GetService("CollectionService")
@@ -174,7 +174,73 @@ end
 -- Zone atmosphere: blend the server's hub settings toward the zone's while inside.
 local hubAtmosphere: { [string]: any }? = nil
 local hubColor: { [string]: any }? = nil
+local hubLighting: { [string]: any }? = nil
 local currentZone: ZoneInfo.Zone? = nil
+
+-- Drizzle: one invisible emitter part kept above the camera while in a zone.
+-- Streaks are stretched, velocity-aligned particles (built-in texture only).
+local rainPart: Part? = nil
+local rainEmitter: ParticleEmitter? = nil
+
+local function ensureRain(): ParticleEmitter
+	if rainEmitter then
+		return rainEmitter
+	end
+	local part = Instance.new("Part")
+	part.Name = "Rain"
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	part.CastShadow = false
+	part.Transparency = 1
+	part.Size = Vector3.new(110, 1, 110)
+	part.Parent = effects
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	emitter.EmissionDirection = Enum.NormalId.Bottom
+	emitter.Orientation = Enum.ParticleOrientation.VelocityParallel
+	emitter.Speed = NumberRange.new(55, 65)
+	emitter.Lifetime = NumberRange.new(0.9, 1.2)
+	emitter.SpreadAngle = Vector2.new(4, 4)
+	emitter.Size = NumberSequence.new(0.16)
+	-- With VelocityParallel the stretch axis is the particle's X, so squash is
+	-- negative to make vertical streaks.
+	emitter.Squash = NumberSequence.new(-3)
+	emitter.Color = ColorSequence.new(Color3.fromRGB(190, 215, 230))
+	emitter.Transparency = NumberSequence.new(0.4)
+	emitter.LightEmission = 0.5
+	emitter.LightInfluence = 0.2
+	emitter.Enabled = false
+	emitter.Parent = part
+	rainPart, rainEmitter = part, emitter
+	return emitter
+end
+
+local function setRain(zone: ZoneInfo.Zone?)
+	local rain = zone and zone.Rain
+	if rain then
+		local emitter = ensureRain()
+		-- Lighter rain on low graphics settings (mobile).
+		local quality = UserSettings():GetService("UserGameSettings").SavedQualityLevel.Value
+		local scale = if quality > 0 and quality <= 3 then 0.45 else 1
+		emitter.Rate = rain.Rate * scale
+		emitter.Enabled = true
+	elseif rainEmitter then
+		rainEmitter.Enabled = false
+	end
+end
+
+local function stepRain()
+	local part = rainPart
+	if part and rainEmitter and rainEmitter.Enabled then
+		local camera = workspace.CurrentCamera
+		if camera then
+			local p = camera.CFrame.Position
+			part.CFrame = CFrame.new(p.X, p.Y + 38, p.Z)
+		end
+	end
+end
 
 local function capture(instance: Instance?, props: { [string]: any }): { [string]: any }?
 	if instance == nil then
@@ -193,7 +259,9 @@ local function applyZone(zone: ZoneInfo.Zone?)
 	if zone and atmosphere and hubAtmosphere == nil then
 		hubAtmosphere = capture(atmosphere, zone.Atmosphere)
 		hubColor = capture(color, zone.ColorCorrection)
+		hubLighting = capture(Lighting, zone.Lighting)
 	end
+	setRain(zone)
 	local info = TweenInfo.new(2.5, Enum.EasingStyle.Sine)
 	if zone then
 		if atmosphere then
@@ -202,6 +270,7 @@ local function applyZone(zone: ZoneInfo.Zone?)
 		if color then
 			TweenService:Create(color, info, zone.ColorCorrection):Play()
 		end
+		TweenService:Create(Lighting, info, zone.Lighting):Play()
 		Hud.toast("ENTERING " .. zone.DisplayName, Hud.Colors.Hazard, 4)
 	else
 		if atmosphere and hubAtmosphere then
@@ -209,6 +278,9 @@ local function applyZone(zone: ZoneInfo.Zone?)
 		end
 		if color and hubColor then
 			TweenService:Create(color, info, hubColor):Play()
+		end
+		if hubLighting then
+			TweenService:Create(Lighting, info, hubLighting):Play()
 		end
 		Hud.toast("LEAVING EXCLUSION ZONE", Hud.Colors.Dim, 3)
 	end
@@ -233,6 +305,7 @@ function AnomalyEffectsController:Start()
 
 	RunService.Heartbeat:Connect(function()
 		stepFlicker(os.clock())
+		stepRain()
 	end)
 
 	task.spawn(function()

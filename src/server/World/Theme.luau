@@ -40,18 +40,37 @@ local Styles: { [string]: Style } = {
 	Emergency = { Color = rgb(190, 22, 16), Material = M.Neon },
 	Screen = { Color = rgb(36, 110, 100), Material = M.Neon },
 
-	-- Blackwood Exclusion Zone
-	ForestFloor = { Color = rgb(36, 34, 27), Material = M.Ground },
-	Mud = { Color = rgb(50, 43, 33), Material = M.Mud },
-	Bark = { Color = rgb(34, 29, 25), Material = M.Wood },
+	-- Blackwood Exclusion Zone: cold blue-green forest in fog. Colours are kept
+	-- muted because the zone's atmosphere tints everything teal.
+	ForestFloor = { Color = rgb(40, 47, 43), Material = M.Ground },
+	Moss = { Color = rgb(42, 56, 46), Material = M.Grass },
+	Mud = { Color = rgb(56, 52, 46), Material = M.Mud },
+	Puddle = { Color = rgb(34, 46, 54), Material = M.SmoothPlastic, Reflectance = 0.35 },
+	Bark = { Color = rgb(58, 40, 34), Material = M.Wood },
+	DeadBark = { Color = rgb(40, 34, 30), Material = M.Wood },
+	Needles = { Color = rgb(30, 48, 46), Material = M.Grass },
+	NeedlesDark = { Color = rgb(23, 37, 38), Material = M.Grass },
+	NeedlesFar = { Color = rgb(26, 40, 44), Material = M.SmoothPlastic },
 	DeadFoliage = { Color = rgb(38, 46, 36), Material = M.Grass },
-	Rock = { Color = rgb(70, 72, 70), Material = M.Rock },
-	RockDark = { Color = rgb(46, 48, 47), Material = M.Slate },
-	Cliff = { Color = rgb(40, 42, 41), Material = M.Rock },
+	Fern = { Color = rgb(52, 76, 62), Material = M.Grass },
+	LilyPad = { Color = rgb(50, 72, 58), Material = M.SmoothPlastic },
+	Bush = { Color = rgb(30, 44, 38), Material = M.Grass },
+	Flower = { Color = rgb(44, 54, 150), Material = M.Neon, Transparency = 0.25 },
+	Vine = { Color = rgb(44, 66, 40), Material = M.Grass },
+	Rock = { Color = rgb(84, 92, 100), Material = M.Slate },
+	RockDark = { Color = rgb(52, 58, 64), Material = M.Slate },
+	Cliff = { Color = rgb(50, 55, 57), Material = M.Rock },
 	Scorch = { Color = rgb(22, 18, 26), Material = M.Basalt },
 	Residue = { Color = rgb(90, 255, 60), Material = M.Neon, Transparency = 0.45 },
 	VoidResidue = { Color = rgb(70, 30, 120), Material = M.Neon, Transparency = 0.5 },
 	Canvas = { Color = rgb(64, 66, 52), Material = M.Fabric },
+	OldWood = { Color = rgb(72, 64, 56), Material = M.WoodPlanks },
+	Corrugated = { Color = rgb(46, 66, 72), Material = M.Metal },
+	RustDark = { Color = rgb(74, 54, 44), Material = M.Metal },
+	BunkerSteel = { Color = rgb(78, 96, 108), Material = M.Metal },
+	Grate = { Color = rgb(54, 58, 60), Material = M.DiamondPlate },
+	SignYellow = { Color = rgb(206, 166, 40), Material = M.SmoothPlastic },
+	SignWhite = { Color = rgb(196, 192, 180), Material = M.SmoothPlastic },
 }
 
 local LightColors = {
@@ -59,6 +78,8 @@ local LightColors = {
 	Cold = rgb(190, 220, 255),
 	Emergency = rgb(255, 40, 28),
 	Screen = rgb(60, 200, 180),
+	Fluorescent = rgb(200, 235, 255),
+	Beacon = rgb(255, 50, 36),
 }
 
 local Theme = {

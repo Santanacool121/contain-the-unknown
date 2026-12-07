@@ -113,6 +113,7 @@ The server never trusts the player identity in arguments — it uses the `player
 | `Server/Anomalies/AnomalySpawner` | server | Pure spawn rules: limits, rarity weights, cooldowns, spawn validation |
 | `Server/Anomalies/Behaviors/*` | server | Pure per-type decision functions (Blob, Watcher, Void) + shared helpers |
 | `Server/Anomalies/Observation` | server | Pure view-cone / report freshness checks for the Watcher |
+| `Server/Anomalies/Steering` | server | Pure obstacle avoidance: probe ahead, detour on the remembered side |
 | `Server/Anomalies/CaptureManager` | server | Pure capture rules: sessions, claims, range/sight/observation, cooldowns, disruption |
 | `Server/Anomalies/CaptureInventory` | server | Pure per-player capture storage (capacity, no duplicates) |
 | `Server/Anomalies/AnomalyModels`, `ScannerTool` | server | Procedural anomaly models and the scanner tool |
@@ -178,7 +179,7 @@ Placeholder geometry is plain parts, so the budget is enforced by tests: about 3
 
 ### Blackwood Exclusion Zone
 
-Built at runtime by `ZoneBuilder` from `ZoneLayout` (south of the hub gate, which is now open: `WorldLayout.Gate.Open = true` retracts the doors). Contents: cliff walls, four trails, a safe checkpoint (extraction pad, sandbags, lamps), three abandoned outposts (Alder, Birch, Relay 9), a scorched clearing, wreckage props, four readable notes, and a seeded scatter of 135 trees and 48 rocks (seed 1337, so every server is identical). `LayoutValidator.checkZone` checks bounds, safe-zone overlap, spawn points and trails at start-up. Budget (tests): ≤800 parts, ≤12 lights, 0 shadow-casting (actual ≈600 / 5 / 0). The client tweens fog and colour grading when the player enters the zone (`ZoneInfo`).
+Built at runtime by `ZoneBuilder` from `ZoneLayout` (south of the hub gate, which is now open: `WorldLayout.Gate.Open = true` retracts the doors). Contents: cliff walls, five trails, a safe checkpoint (extraction pad, sandbags, lamps), Outpost Alder, the Birch catwalk station, Relay 9 with its red beacon tower, a sealed bunker in the north cliff, a scorched clearing, wreckage props, a power line (Beam cables), an old fence, four readable notes, and a seeded scatter (seed 1337, so every server is identical): 110 layered conifers, 14 dead snags, 44 cliff-top silhouette trees, 48 rocks, ferns, bushes, ground cover, flowers and puddles. Conifer tiers are square pyramids of four identical `CornerWedgePart`s (peak above the part's +X/−Z corner); foliage, undergrowth and cables never collide. `LayoutValidator.checkZone` checks bounds, safe-zone overlap, spawn points, trails, power poles and fences at start-up. Budget (tests): ≤2,600 parts, ≤14 lights, 0 shadow-casting (actual ≈2,140 / 8 / 0). On entering the zone the client tweens fog, colour grading, ambient light and exposure (`ZoneInfo`) and starts a light drizzle (one particle emitter that follows the camera).
 
 ### Anomaly framework
 
@@ -253,3 +254,4 @@ All anomaly state is replicated as attributes (`AnomalyId`, `AnomalyUid`, `Anoma
 | 20 | 2026-12-07 | Watcher observation verified on the server (fresh report + view cone from server head position + raycast) | Requirement: never trust the client's claim of observation. |
 | 21 | 2026-12-07 | Capture is a server-held channel; one capturer per anomaly; uids claimed once | Prevents duplicate rewards and multiple claimants. |
 | 22 | 2026-12-07 | Procedural models from parts only; no Toolbox assets or scripts | Original look, no copyrighted characters, no untrusted code. Only a built-in Roblox particle texture is used. |
+| 23 | 2026-12-07 | Obstacle avoidance by steering (sphere casts per decision) instead of PathfindingService | Bounded cost (≤9 casts per decision), no path requests or waypoints to manage; open forest rarely needs full paths. |

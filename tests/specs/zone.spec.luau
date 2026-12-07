@@ -7,9 +7,12 @@ local Vector3 = require("@lune/roblox").Vector3
 local SERVER = "ServerScriptService.Server"
 
 -- Budgets: raise deliberately (and note why in DEVELOPMENT_LOG).
+-- 2026-12-07: raised from 800 parts / 12 lights for the layered-conifer forest
+-- (four identical CornerWedges per tier, instanced by the engine), undergrowth
+-- and the bunker/station/tower landmarks.
 local BUDGET = {
-	Parts = 800,
-	Lights = 12,
+	Parts = 2600,
+	Lights = 14,
 	ShadowLights = 0,
 }
 
@@ -85,6 +88,44 @@ return function(ctx)
 		Test.it("scatters the configured number of trees and rocks", function()
 			Test.eq(#zone.Model:FindFirstChild("Trees"):GetChildren(), ZoneLayout.Scatter.Trees, "trees")
 			Test.truthy(#zone.Model:FindFirstChild("Rocks"):GetChildren() >= ZoneLayout.Scatter.Rocks, "rocks")
+		end)
+
+		Test.it("builds conifers from pyramid tiers of four corner wedges", function()
+			local tree = zone.Model:FindFirstChild("Trees"):GetChildren()[1]
+			local tiers = 0
+			for _, child in tree:GetChildren() do
+				if child.Name == "Tier" then
+					Test.eq(child.ClassName, "CornerWedgePart", "tier piece class")
+					Test.eq(child.CanCollide, false, "foliage does not collide")
+					tiers += 1
+				end
+			end
+			Test.truthy(tiers == 8 or tiers == 12, "2 or 3 tiers of 4 pieces, got " .. tiers)
+			Test.truthy(tree:FindFirstChild("Trunk").CanCollide, "trunk collides")
+		end)
+
+		Test.it("strings power cables as Beams and leaves the break unwired", function()
+			local line = zone.Model:FindFirstChild("PowerLine")
+			local cables = 0
+			for _, d in line:GetDescendants() do
+				if d:IsA("Beam") then
+					cables += 1
+					Test.truthy(d.Attachment0 and d.Attachment1, "cable has both ends")
+				end
+			end
+			-- Two cables per span, minus the broken span.
+			Test.eq(cables, 2 * (#ZoneLayout.PowerLine - 2), "cable count")
+		end)
+
+		Test.it("builds the bunker, station catwalk and beacon tower", function()
+			local sites = zone.Model:FindFirstChild("Sites")
+			local bunker = sites:FindFirstChild("SealedBunker")
+			Test.truthy(bunker:FindFirstChild("PortalRing"), "bunker portal")
+			Test.truthy(bunker:FindFirstChild("WarningSign"), "warning sign")
+			Test.truthy(sites:FindFirstChild("OutpostBirch"):FindFirstChild("Catwalk"), "catwalk")
+			local beacon = sites:FindFirstChild("Relay9"):FindFirstChild("Beacon")
+			Test.truthy(beacon and beacon:FindFirstChildOfClass("PointLight"), "beacon light")
+			Test.eq(beacon.CFrame.Position.Y > 40, true, "beacon above the trees")
 		end)
 
 		Test.it("is the same on every build (seeded)", function()
