@@ -67,6 +67,7 @@ local ResearchService: any
 local CaptureService: any
 local ContainmentService: any
 local TutorialService: any
+local SpawnService: any
 
 local store: ProfileStore.ProfileStore
 local storeName = "?"
@@ -497,7 +498,11 @@ local function createDebugHook()
 			while profiles[player] and profiles[player].Status == "Loading" and os.clock() < deadline do
 				task.wait(0.2)
 			end
-			player:LoadCharacter()
+			if SpawnService then
+				SpawnService:Respawn(player)
+			else
+				player:LoadCharacter()
+			end
 			local now = profiles[player]
 			return `facility {before} -> {ownFacility(player)}; status={if now then now.Status else "none"}`
 		end
@@ -518,6 +523,7 @@ function DataService:Init(services: { [string]: any })
 	CaptureService = services.CaptureService
 	ContainmentService = services.ContainmentService
 	TutorialService = services.TutorialService
+	SpawnService = services.SpawnService
 	assert(
 		NetService and FacilityService and EconomyService and ResearchService and CaptureService and ContainmentService,
 		"DataService needs the Net, Facility, Economy, Research, Capture and Containment services"

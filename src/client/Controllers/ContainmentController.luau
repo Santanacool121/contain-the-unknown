@@ -7,9 +7,9 @@
 --     anomaly to store (ContainmentChoose -> ContainmentStore).
 --   * Alerts as toasts; a persistent banner while one of the player's anomalies
 --     is loose (emergency recapture objective).
---   * Control room dashboard: Chamber A/B cards from ContainmentDashboard. Opened
---     with the CONTROL button, the C key, or the prompt at the player's own control
---     room console. Works on touch screens (buttons, scale-based layout).
+--   * Control room dashboard: chamber cards from ContainmentDashboard, updated in
+--     place. Opened from the HUD menu, the C key, or the prompt at the player's own
+--     control room console. Works on touch screens (buttons, scale-based layout).
 --   * Lights flicker in chambers with a power fault.
 
 local CollectionService = game:GetService("CollectionService")
@@ -21,7 +21,9 @@ local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local AnomalyDefinitions = require(Shared.Anomalies.AnomalyDefinitions)
 local Keys = require(Shared.Keys)
+local Components = require(script.Parent.Parent.Ui.Components)
 local Hud = require(script.Parent.Parent.Ui.Hud)
+local Theme = require(script.Parent.Parent.Ui.Theme)
 
 local ContainmentController = {}
 
@@ -278,78 +280,134 @@ local function onAlert(kind: string, data: any)
 			refreshBanner()
 		end
 		Hud.toast(`RECAPTURED: {defName(data.AnomalyId)} RETURNED TO CHAMBER {slot}`, Hud.Colors.Good, 5)
+	elseif kind == "Recovered" then
+		Hud.toast(string.upper(tostring(data.Text or "Breach recovered while you were away")), Hud.Colors.Hazard, 7)
 	elseif kind == "Hurt" then
 		Hud.toast(`ANOMALY ATTACK: -{tostring(data.Amount)} HEALTH`, Hud.Colors.Bad, 1.5)
 	end
 end
 
 ---------------------------------------------------------------------------
--- Dashboard
+-- Dashboard (Phase 6: terminal window, updated in place, emergencies header,
+-- LOCATE DEVICE highlights the device a chamber needs)
 ---------------------------------------------------------------------------
 
-local dashboard: Frame
-local cardRow: ScrollingFrame
+local toggleDashboard: (open: boolean?) -> ()
+
+local window: Components.Window
+local emergency: TextLabel
 local totalLabel: TextLabel
+local cardGrid: ScrollingFrame
 local cards: { [string]: { [string]: any } } = {}
 local latest: any = nil
 
-local function cardLabel(parent: Instance, name: string, y: number, size: number): TextLabel
-	local label = Hud.label(parent, name, "", size, UDim2.fromOffset(12, y), UDim2.new(1, -20, 0, size + 4))
-	return label
+local DEVICE = { Feeding = "FeedingHatch", Surveillance = "SurveillancePanel", Power = "StabilizerTerminal" }
+
+-- Highlights the device that a chamber needs (local only, for a few seconds).
+local function locate(slot: string, need: string)
+	local id = player:GetAttribute(Keys.Attributes.FacilityId)
+	local deviceName = DEVICE[need]
+	if deviceName == nil then
+		return
+	end
+	for _, room in CollectionService:GetTagged(Keys.Tags.ContainmentChamber) do
+		if room:GetAttribute(Keys.Attributes.ChamberSlot) ~= slot then
+			continue
+		end
+		local facility = facilityOf(room)
+		if facility == nil or facility:GetAttribute(Keys.Attributes.PlotId) ~= id then
+			continue
+		end
+		local device = room:FindFirstChild(deviceName)
+		if device and device:IsA("BasePart") then
+			local old = device:FindFirstChild("LocateHighlight")
+			if old then
+				old:Destroy()
+			end
+			local highlight = Instance.new("Highlight")
+			highlight.Name = "LocateHighlight"
+			highlight.FillColor = Theme.Colors.Amber
+			highlight.OutlineColor = Theme.Colors.Amber
+			highlight.FillTransparency = 0.6
+			highlight.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+			highlight.Parent = device
+			task.delay(10, function()
+				highlight:Destroy()
+			end)
+			Hud.toast(`CHAMBER {slot}: {NEED_TEXT[need] or "DEVICE"} MARKED`, Theme.Colors.Amber, 3)
+			toggleDashboard(false)
+			return
+		end
+	end
+	Hud.toast("GO TO YOUR FACILITY TO LOCATE THE DEVICE", Theme.Colors.Warn, 3)
 end
 
-local function buildCard(parent: Instance, slot: string, order: number)
-	local card = Instance.new("Frame")
-	card.Name = "Chamber" .. slot
-	card.LayoutOrder = order
-	card.BackgroundColor3 = rgb(24, 25, 28)
-	card.BorderSizePixel = 0
-	card.Parent = parent
-	local c: { [string]: any } = { Frame = card }
-	c.Title = cardLabel(card, "Title", 8, 16)
-	c.Title.Text = "CHAMBER " .. slot
-	c.Title.TextColor3 = Hud.Colors.Dim
-	c.Name = cardLabel(card, "Anomaly", 30, 17)
-	c.Class = cardLabel(card, "Class", 52, 13)
-	local bar = Instance.new("Frame")
-	bar.Name = "Bar"
-	bar.Position = UDim2.fromOffset(12, 76)
-	bar.Size = UDim2.new(1, -24, 0, 16)
-	bar.BackgroundColor3 = rgb(40, 40, 42)
-	bar.BorderSizePixel = 0
-	bar.Parent = card
-	local fill = Instance.new("Frame")
-	fill.Name = "Fill"
-	fill.BorderSizePixel = 0
-	fill.Size = UDim2.fromScale(0, 1)
-	fill.Parent = bar
-	c.Fill = fill
-	c.Stability = cardLabel(card, "Stability", 96, 14)
-	c.Income = cardLabel(card, "Income", 96, 14)
-	c.Income.TextXAlignment = Enum.TextXAlignment.Right
-	c.Income.TextColor3 = Hud.Colors.Good
-	c.Maintenance = cardLabel(card, "Maintenance", 118, 13)
-	c.Security = cardLabel(card, "Security", 136, 13)
-	c.Power = cardLabel(card, "Power", 154, 13)
-	c.Alert = cardLabel(card, "Alert", 178, 14)
-	for _, key in { "Maintenance", "Security", "Power", "Alert" } do
-		local label: TextLabel = c[key]
-		label.TextWrapped = true
+local function buildCard(slot: string, order: number)
+	local C = Theme.Colors
+	local S = Theme.Space
+	local card: Frame = Components.make("Frame", {
+		Name = "Chamber" .. slot,
+		LayoutOrder = order,
+		BackgroundColor3 = C.Panel,
+		BorderSizePixel = 0,
+		Parent = cardGrid,
+	})
+	Components.corner(card)
+	local edge = Components.stroke(card, C.Edge)
+	Components.padding(card, S.S, S.M)
+	local c: { [string]: any } = { Frame = card, Edge = edge, Slot = slot }
+	local function line(name: string, y: number, size: number, font: Enum.Font?): TextLabel
+		return Components.label(card, {
+			Name = name,
+			TextSize = size,
+			Font = font,
+			Position = UDim2.fromOffset(0, y),
+			Size = UDim2.new(1, 0, 0, size + 4),
+		})
 	end
+	c.Title = line("Title", 0, Theme.TextSize.Small, Theme.Fonts.Strong)
+	c.Title.Text = "CHAMBER " .. slot
+	c.Title.TextColor3 = C.Dim
+	c.Name = line("Anomaly", 18, Theme.TextSize.Body + 2, Theme.Fonts.Strong)
+	c.Class = line("Class", 40, Theme.TextSize.Small)
+	c.Class.TextColor3 = C.Dim
+	c.Bar = Components.progressBar(card, UDim2.new(1, 0, 0, 10), UDim2.fromOffset(0, 62))
+	c.Stability = line("Stability", 76, Theme.TextSize.Label, Theme.Fonts.Mono)
+	c.Income = line("Income", 76, Theme.TextSize.Label, Theme.Fonts.Mono)
+	c.Income.TextXAlignment = Enum.TextXAlignment.Right
+	c.Maintenance = line("Maintenance", 98, Theme.TextSize.Small, Theme.Fonts.Mono)
+	c.Systems = line("Systems", 116, Theme.TextSize.Small, Theme.Fonts.Mono)
+	c.Alert = line("Alert", 136, Theme.TextSize.Small, Theme.Fonts.Strong)
+	c.Alert.TextWrapped = true
+	c.Alert.Size = UDim2.new(1, 0, 0, 30)
+	c.Locate = Components.button(card, {
+		Text = "LOCATE DEVICE",
+		Variant = "Primary",
+		Size = UDim2.new(1, 0, 0, 32),
+		Position = UDim2.new(0, 0, 1, -32),
+		TextSize = Theme.TextSize.Small,
+	})
+	c.Locate.Activated:Connect(function()
+		if c.Need then
+			locate(slot, c.Need)
+		end
+	end)
 	cards[slot] = c
 end
 
 local function renderDashboard()
-	if dashboard == nil or not dashboard.Visible then
+	if window == nil or not window:IsOpen() then
 		return
 	end
+	local C = Theme.Colors
+	local setIf = Components.setIf
 	local bySlot = {}
 	if latest and typeof(latest.Chambers) == "table" then
 		for i, chamber in latest.Chambers do
 			local slot = tostring(chamber.Slot)
 			bySlot[slot] = chamber
 			if cards[slot] == nil then
-				buildCard(cardRow, slot, i) -- expansion chamber bought (C / D)
+				buildCard(slot, i) -- expansion chamber (C / D)
 			end
 		end
 	end
@@ -359,136 +417,151 @@ local function renderDashboard()
 			cards[slot] = nil
 		end
 	end
-	totalLabel.Text = `RESEARCH INCOME  +{tonumber(latest and latest.IncomePerMinute) or 0} CR/MIN`
+	setIf(totalLabel, "Text", `RESEARCH INCOME  +{tonumber(latest and latest.IncomePerMinute) or 0} CR/MIN`)
+
+	local breaches, critical, needs = 0, 0, 0
 	for slot, c in cards do
 		local data = bySlot[slot] or { State = "Empty", Status = "Empty", Stability = 0 }
 		local def = AnomalyDefinitions.get(tostring(data.AnomalyId or ""))
 		local status = tostring(data.Status)
-		local color = STATUS_COLORS[status] or STATUS_COLORS.Empty
+		local color = Theme.Status[status] or Theme.Status.Empty
+		c.Need = nil
 		if data.State == "Empty" or def == nil then
-			c.Name.Text = "-- EMPTY --"
-			c.Name.TextColor3 = Hud.Colors.Dim
-			c.Class.Text = "Store a captured anomaly at the chamber terminal"
-			c.Fill.Size = UDim2.fromScale(0, 1)
-			c.Stability.Text = "STABILITY  --"
-			c.Income.Text = ""
-			c.Maintenance.Text = ""
-			c.Security.Text = ""
-			c.Power.Text = ""
-			c.Alert.Text = ""
+			setIf(c.Name, "Text", "EMPTY")
+			setIf(c.Name, "TextColor3", C.Faint)
+			setIf(c.Class, "Text", "Store a captured anomaly at the transfer terminal")
+			c.Bar:Set(0)
+			setIf(c.Stability, "Text", "STABILITY --")
+			setIf(c.Stability, "TextColor3", C.Faint)
+			setIf(c.Income, "Text", "")
+			setIf(c.Maintenance, "Text", "")
+			setIf(c.Systems, "Text", "")
+			setIf(c.Alert, "Text", "")
+			setIf(c.Edge, "Color", C.Edge)
+			setIf(c.Locate.Instance, "Visible", false)
 			continue
 		end
-		c.Name.Text = `{def.Id} {string.upper(def.DisplayName)}`
-		c.Name.TextColor3 = AnomalyDefinitions.Rarities[def.Rarity].Color
-		c.Class.Text = `{string.upper(def.Rarity)}  /  DANGER {AnomalyDefinitions.dangerLabel(def.DangerLevel)}`
+		setIf(c.Name, "Text", `{def.Id} {string.upper(def.DisplayName)}`)
+		setIf(c.Name, "TextColor3", AnomalyDefinitions.Rarities[def.Rarity].Color)
+		setIf(
+			c.Class,
+			"Text",
+			`{string.upper(def.Rarity)}  /  DANGER {AnomalyDefinitions.dangerLabel(def.DangerLevel)}`
+		)
 		local stability = math.clamp(tonumber(data.Stability) or 0, 0, 100)
-		c.Fill.Size = UDim2.fromScale(stability / 100, 1)
-		c.Fill.BackgroundColor3 = color
-		c.Stability.Text = `STABILITY  {stability}%  {string.upper(status)}`
-		c.Stability.TextColor3 = color
-		c.Income.Text = if data.State == "Contained" then `+{tonumber(data.Income) or 0} CR/MIN` else "NO INCOME"
-		c.Income.TextColor3 = if data.State == "Contained" then Hud.Colors.Good else STATUS_COLORS.Breach
+		c.Bar:Set(stability / 100, color)
+		setIf(c.Stability, "Text", `{stability}%  {string.upper(status)}`)
+		setIf(c.Stability, "TextColor3", color)
+		local contained = data.State == "Contained"
+		setIf(c.Income, "Text", if contained then `+{tonumber(data.Income) or 0} CR/MIN` else "NO INCOME")
+		setIf(c.Income, "TextColor3", if contained then C.Good else C.Danger)
 		local need = NEED_TEXT[data.Need] or "NONE"
-		c.Maintenance.Text = `MAINTENANCE: {need}{if data.NeedActive then "  - OVERDUE" else "  - OK"}`
-		c.Maintenance.TextColor3 = if data.NeedActive then STATUS_COLORS.Warning else Hud.Colors.Text
-		c.Security.Text = `SECURITY: {string.upper(tostring(data.Security))}`
-		c.Security.TextColor3 = if data.Security ~= "Nominal" then STATUS_COLORS.Warning else Hud.Colors.Text
-		c.Power.Text = `POWER: {string.upper(tostring(data.Power))}`
-		c.Power.TextColor3 = if data.Power ~= "Online" then STATUS_COLORS.Warning else Hud.Colors.Text
+		setIf(c.Maintenance, "Text", `MAINTENANCE  {need}{if data.NeedActive then "  REQUIRED" else "  OK"}`)
+		setIf(c.Maintenance, "TextColor3", if data.NeedActive then C.Warn else C.Dim)
+		local security = string.upper(tostring(data.Security))
+		local power = string.upper(tostring(data.Power))
+		setIf(c.Systems, "Text", `SURVEILLANCE {security}   POWER {power}`)
+		setIf(c.Systems, "TextColor3", if data.Security ~= "Nominal" or data.Power ~= "Online" then C.Warn else C.Dim)
+		local showLocate = false
 		if data.State == "Breached" then
-			c.Alert.Text = "!! BREACH - ANOMALY LOOSE IN FACILITY. RECAPTURE IT !!"
-			c.Alert.TextColor3 = STATUS_COLORS.Breach
+			breaches += 1
+			setIf(c.Alert, "Text", "BREACH - ANOMALY LOOSE. RECAPTURE IT WITH YOUR SCANNER.")
+			setIf(c.Alert, "TextColor3", C.Danger)
+			setIf(c.Edge, "Color", C.Danger)
 		elseif status == "Critical" then
-			c.Alert.Text = "CRITICAL - MAINTAIN NOW OR IT WILL BREACH"
-			c.Alert.TextColor3 = STATUS_COLORS.Critical
+			critical += 1
+			setIf(c.Alert, "Text", "CRITICAL - MAINTAIN NOW OR IT WILL BREACH")
+			setIf(c.Alert, "TextColor3", Theme.Status.Critical)
+			setIf(c.Edge, "Color", Theme.Status.Critical)
+			showLocate = data.NeedActive == true
 		elseif data.NeedActive then
-			c.Alert.Text = "Maintenance needed at the chamber"
-			c.Alert.TextColor3 = STATUS_COLORS.Warning
+			needs += 1
+			setIf(c.Alert, "Text", `Use the {string.lower(need)} device at chamber {slot}`)
+			setIf(c.Alert, "TextColor3", C.Warn)
+			setIf(c.Edge, "Color", C.Warn)
+			showLocate = true
 		else
-			c.Alert.Text = ""
+			setIf(c.Alert, "Text", "")
+			setIf(c.Edge, "Color", C.Edge)
 		end
+		if data.NeedActive then
+			c.Need = data.Need
+		end
+		setIf(c.Locate.Instance, "Visible", showLocate)
+	end
+	if breaches > 0 then
+		setIf(emergency, "Text", `ACTIVE EMERGENCY: {breaches} BREACH{if breaches > 1 then "ES" else ""} IN PROGRESS`)
+		setIf(emergency, "TextColor3", C.Danger)
+	elseif critical > 0 then
+		setIf(emergency, "Text", `WARNING: {critical} CHAMBER{if critical > 1 then "S" else ""} CRITICAL`)
+		setIf(emergency, "TextColor3", Theme.Status.Critical)
+	elseif needs > 0 then
+		setIf(emergency, "Text", `{needs} CHAMBER{if needs > 1 then "S" else ""} NEED MAINTENANCE`)
+		setIf(emergency, "TextColor3", C.Warn)
+	else
+		setIf(emergency, "Text", "ALL SYSTEMS NOMINAL")
+		setIf(emergency, "TextColor3", C.Good)
 	end
 end
 
-local function toggleDashboard(open: boolean?)
-	dashboard.Visible = if open == nil then not dashboard.Visible else open
+toggleDashboard = function(open: boolean?)
+	local shouldOpen = if open == nil then not window:IsOpen() else open
+	if shouldOpen then
+		window:Open()
+	else
+		window:Close()
+	end
 	renderDashboard()
 end
 
 local function buildDashboard()
-	local screen = Hud.screen()
-	dashboard =
-		Hud.panel(screen, "Dashboard", UDim2.fromScale(0.94, 0.8), UDim2.fromScale(0.5, 0.5), Vector2.new(0.5, 0.5))
-	dashboard.BackgroundColor3 = rgb(12, 13, 15)
-	dashboard.BackgroundTransparency = 0.05
-	dashboard.Visible = false
-	dashboard.ZIndex = 5 -- above the HUD widgets, like the research panel
-	local limit = Instance.new("UISizeConstraint")
-	limit.MaxSize = Vector2.new(680, 500)
-	limit.Parent = dashboard
-	Hud.label(dashboard, "Title", "CONTAINMENT CONTROL", 18, UDim2.fromOffset(16, 10), UDim2.new(0.5, -20, 0, 24))
-	totalLabel = Hud.label(
-		dashboard,
-		"Income",
-		"RESEARCH INCOME  +0 CR/MIN",
-		14,
-		UDim2.new(0.5, 0, 0, 13),
-		UDim2.new(0.5, -64, 0, 20)
-	)
-	totalLabel.TextXAlignment = Enum.TextXAlignment.Right
-	totalLabel.TextColor3 = Hud.Colors.Good
-	local close = Instance.new("TextButton")
-	close.Name = "Close"
-	close.AnchorPoint = Vector2.new(1, 0)
-	close.Position = UDim2.new(1, -8, 0, 6)
-	close.Size = UDim2.fromOffset(44, 32)
-	close.BackgroundColor3 = rgb(40, 40, 44)
-	close.BorderSizePixel = 0
-	close.Font = Hud.Font
-	close.TextSize = 18
-	close.TextColor3 = Hud.Colors.Text
-	close.Text = "X"
-	close.Parent = dashboard
-	close.Activated:Connect(function()
-		toggleDashboard(false)
-	end)
-	-- Chamber cards in a scrolling two-column grid (A, B, and bought C, D).
-	local row = Instance.new("ScrollingFrame")
-	row.Name = "Cards"
-	row.BackgroundTransparency = 1
-	row.BorderSizePixel = 0
-	row.Position = UDim2.fromOffset(12, 44)
-	row.Size = UDim2.new(1, -20, 1, -54)
-	row.ScrollBarThickness = 6
-	row.AutomaticCanvasSize = Enum.AutomaticSize.Y
-	row.CanvasSize = UDim2.new()
-	row.Parent = dashboard
-	cardRow = row
-	local layout = Instance.new("UIGridLayout")
-	layout.CellSize = UDim2.new(0.5, -10, 0, 212)
-	layout.CellPadding = UDim2.fromOffset(8, 8)
-	layout.SortOrder = Enum.SortOrder.LayoutOrder
-	layout.Parent = row
-	buildCard(row, "A", 1)
-	buildCard(row, "B", 2)
-
-	local open = Instance.new("TextButton")
-	open.Name = "ControlButton"
-	open.AnchorPoint = Vector2.new(1, 1)
-	open.Position = UDim2.new(1, -176, 1, -16)
-	open.Size = UDim2.fromOffset(130, 34)
-	open.BackgroundColor3 = Hud.Colors.Panel
-	open.BackgroundTransparency = 0.2
-	open.BorderSizePixel = 0
-	open.Font = Hud.Font
-	open.TextSize = 16
-	open.TextColor3 = Hud.Colors.Text
-	open.Text = "CONTROL"
-	open.Parent = screen
-	open.Activated:Connect(function()
-		toggleDashboard()
-	end)
-	return open
+	local C = Theme.Colors
+	local S = Theme.Space
+	window = Components.window(Hud.screen(), "Dashboard", "CONTAINMENT CONTROL", Vector2.new(760, 560))
+	local body = window.Body
+	local strip: Frame = Components.make("Frame", {
+		Name = "Emergency",
+		Size = UDim2.new(1, 0, 0, 34),
+		BackgroundColor3 = C.Panel,
+		BorderSizePixel = 0,
+		Parent = body,
+	})
+	Components.corner(strip)
+	emergency = Components.label(strip, {
+		Font = Theme.Fonts.Strong,
+		Position = UDim2.fromOffset(S.M, 0),
+		Size = UDim2.fromScale(0.55, 1),
+	})
+	totalLabel = Components.label(strip, {
+		Font = Theme.Fonts.Mono,
+		TextSize = Theme.TextSize.Label,
+		Color = C.Good,
+		AlignX = Enum.TextXAlignment.Right,
+		Position = UDim2.fromScale(0.55, 0),
+		Size = UDim2.new(0.45, -S.M, 1, 0),
+	})
+	cardGrid = Components.make("ScrollingFrame", {
+		Name = "Cards",
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(0, 34 + S.S),
+		Size = UDim2.new(1, 0, 1, -34 - S.S),
+		ScrollBarThickness = 4,
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		CanvasSize = UDim2.new(),
+		Parent = body,
+	})
+	Components.make("UIGridLayout", {
+		CellSize = UDim2.new(0.5, -S.S / 2 - 3, 0, 214),
+		CellPadding = UDim2.fromOffset(S.S, S.S),
+		SortOrder = Enum.SortOrder.LayoutOrder,
+		Parent = cardGrid,
+	})
+	buildCard("A", 1)
+	buildCard("B", 2)
+	window.OnOpened = function()
+		renderDashboard()
+	end
 end
 
 -- Local-only prompt on the player's own control room console.
@@ -527,20 +600,42 @@ end
 ---------------------------------------------------------------------------
 
 local flickering: { [Light]: number } = {}
+local roomLights: { [Instance]: { Light } } = {} -- cached per room (no GetDescendants per step)
+
+local function lightsOf(room: Instance): { Light }
+	local cached = roomLights[room]
+	if cached then
+		return cached
+	end
+	local lights = {}
+	for _, d in room:GetDescendants() do
+		if d:IsA("SurfaceLight") then
+			table.insert(lights, d)
+		end
+	end
+	roomLights[room] = lights
+	room.AncestryChanged:Connect(function()
+		if room.Parent == nil then
+			roomLights[room] = nil
+		end
+	end)
+	return lights
+end
 
 local function flickerStep()
 	local active: { [Light]: boolean } = {}
 	for _, room in CollectionService:GetTagged(Keys.Tags.ContainmentChamber) do
 		local power = room:GetAttribute(Keys.Attributes.PowerStatus)
 		if power ~= nil and power ~= "Online" then
-			for _, d in room:GetDescendants() do
-				if d:IsA("SurfaceLight") then
-					if flickering[d] == nil then
-						flickering[d] = d.Brightness
-					end
-					active[d] = true
-					d.Brightness = flickering[d] * (if math.random() < 0.3 then 0.05 else 0.6 + math.random() * 0.4)
+			for _, d in lightsOf(room) do
+				if d.Parent == nil then
+					continue
 				end
+				if flickering[d] == nil then
+					flickering[d] = d.Brightness
+				end
+				active[d] = true
+				d.Brightness = flickering[d] * (if math.random() < 0.3 then 0.05 else 0.6 + math.random() * 0.4)
 			end
 		end
 	end
@@ -597,6 +692,10 @@ function ContainmentController:Start()
 			flickerStep()
 		end
 	end)
+end
+
+function ContainmentController:Toggle()
+	toggleDashboard()
 end
 
 return ContainmentController

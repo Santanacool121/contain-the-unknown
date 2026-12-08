@@ -72,9 +72,12 @@ local function buildAvenue(parent: Instance, layout: Layout, plotWidth: number)
 		})
 		-- Lamps on the sidewalk's outer edge, arms reaching over the road.
 		local lampX = side * (a.Width / 2 + a.SidewalkWidth - 1)
+		local n = 0
 		for z = a.FromZ - 10, a.ToZ + 10, -a.LampSpacing do
 			local pos = Vector3.new(lampX, 0.3, z)
-			Lights.streetLamp(roads, CFrame.lookAt(pos, pos + Vector3.new(-side, 0, 0)))
+			n += 1
+			-- Every third lamp casts shadows (Phase 6): same look at night, a third of the cost.
+			Lights.streetLamp(roads, CFrame.lookAt(pos, pos + Vector3.new(-side, 0, 0)), nil, n % 3 == 1)
 		end
 	end
 

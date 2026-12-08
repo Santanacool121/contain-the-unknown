@@ -124,6 +124,7 @@ local function send(player: Player, state: { [string]: any })
 		Title = if active then def.Title else "",
 		Text = if active then def.Text else "",
 		Done = state.Done,
+		Skipped = state.Skipped,
 	}
 	local session = sessions[player]
 	local key = `{payload.Active}{payload.Step}{payload.Done}`

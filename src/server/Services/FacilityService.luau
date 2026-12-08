@@ -173,13 +173,20 @@ end
 
 -- Studio testing aid (DataService "Reload"): releases the player's facility as if
 -- they had left (it is rebuilt) and assigns them the lowest free one again, which is
--- how a returning player is reconstructed on a different plot.
+-- how a returning player is reconstructed on a different plot. The plot they just
+-- left is held back for the moment, so they always land on a different one.
 function FacilityService:DebugReassign(player: Player): number?
 	if not DebugAccess.enabled() then
 		return nil
 	end
+	local placeholder = {}
+	local old = registry:GetId(player)
 	onPlayerRemoving(player)
+	if old and registry:GetOwner(old) == nil then
+		registry:Assign(placeholder) -- the lowest free plot is the one just freed
+	end
 	local id = assign(player)
+	registry:Release(placeholder)
 	if id then
 		for _, listener in assignedListeners do
 			task.spawn(listener, player, id)

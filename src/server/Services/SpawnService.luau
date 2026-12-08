@@ -97,6 +97,12 @@ local function onPlayerAdded(player: Player)
 	end
 end
 
+-- Spawns a fresh character at the player's current target (used after a
+-- debug profile reload moves them to another facility).
+function SpawnService:Respawn(player: Player)
+	spawnCharacter(player)
+end
+
 function SpawnService:Init(services: { [string]: any })
 	FacilityService = services.FacilityService
 	assert(FacilityService, "SpawnService needs FacilityService")

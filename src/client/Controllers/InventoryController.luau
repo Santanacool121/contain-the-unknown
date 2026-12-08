@@ -1,96 +1,181 @@
 --!strict
--- Prototype captured-anomaly inventory panel. Shows what the server says the
--- player holds (InventoryUpdate); the client never changes it.
--- Toggle: the CELLS button (mouse/touch) or the B key.
+-- Captured-anomaly cells (Phase 6 restyle). Shows what the server says the player
+-- holds (InventoryUpdate); the client never changes it. The inventory is saved with
+-- the player's profile.
+--
+-- A window with the cell list on the left and the selected anomaly on the right:
+-- name, rarity, danger, containment need, research value and income, and where to
+-- store it. Toggle: the HUD menu or the B key. Rows are reused, never rebuilt.
 
 local ContextActionService = game:GetService("ContextActionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local AnomalyDefinitions = require(Shared.Anomalies.AnomalyDefinitions)
+local EconomyConfig = require(Shared.Economy.EconomyConfig)
 local Equipment = require(Shared.Equipment)
+local Components = require(script.Parent.Parent.Ui.Components)
 local Hud = require(script.Parent.Parent.Ui.Hud)
+local Theme = require(script.Parent.Parent.Ui.Theme)
 
 local InventoryController = {}
 
 local NetController: any
-local button: TextButton
-local panel: Frame
-local list: Frame
+
+local C = Theme.Colors
+local S = Theme.Space
+local make = Components.make
+local setIf = Components.setIf
+
+local NEED = { Blob = "FEEDING", Watcher = "SURVEILLANCE", Void = "POWER" }
+
+local window: Components.Window
+local list: ScrollingFrame
 local capacity = Equipment.Inventory.Capacity
 local items: { { Uid: string, AnomalyId: string } } = {}
+local selected = 1
 
-local function refresh()
-	button.Text = string.format("CELLS %d/%d", #items, capacity)
-	button.TextColor3 = if #items >= capacity then Hud.Colors.Bad else Hud.Colors.Text
-	for _, child in list:GetChildren() do
-		if child:IsA("TextLabel") then
-			child:Destroy()
-		end
+type Row = { Button: TextButton, Index: TextLabel, Name: TextLabel, Sub: TextLabel, Edge: UIStroke }
+local rows: { Row } = {}
+local detail: { [string]: any } = {}
+
+local function rowAt(i: number): Row
+	local row = rows[i]
+	if row then
+		return row
 	end
-	for i = 1, capacity do
+	local b: TextButton = make("TextButton", {
+		Name = "Cell" .. i,
+		Size = UDim2.new(1, 0, 0, 46),
+		BackgroundColor3 = C.Panel,
+		AutoButtonColor = false,
+		BorderSizePixel = 0,
+		Text = "",
+		LayoutOrder = i,
+		Parent = list,
+	})
+	Components.corner(b)
+	local edge = Components.stroke(b, C.Edge)
+	local index = Components.label(b, {
+		Text = string.format("%02d", i),
+		Font = Theme.Fonts.Mono,
+		Color = C.Faint,
+		Position = UDim2.fromOffset(S.M, 0),
+		Size = UDim2.new(0, 26, 1, 0),
+	})
+	local name = Components.label(b, {
+		Font = Theme.Fonts.Strong,
+		Position = UDim2.fromOffset(S.M + 32, 6),
+		Size = UDim2.new(1, -S.M * 2 - 32, 0, 18),
+	})
+	local sub = Components.label(b, {
+		TextSize = Theme.TextSize.Small,
+		Color = C.Dim,
+		Position = UDim2.fromOffset(S.M + 32, 24),
+		Size = UDim2.new(1, -S.M * 2 - 32, 0, 16),
+	})
+	b.Activated:Connect(function()
+		selected = i
+		InventoryController:Refresh()
+	end)
+	row = { Button = b, Index = index, Name = name, Sub = sub, Edge = edge }
+	rows[i] = row
+	return row
+end
+
+local function buildWindow()
+	window = Components.window(Hud.screen(), "Cells", "CONTAINMENT CELLS", Vector2.new(720, 480))
+	list = Components.list(window.Body, UDim2.new(0.5, -S.S / 2, 1, 0))
+	local panel: Frame = make("Frame", {
+		Name = "Detail",
+		BackgroundColor3 = C.Panel,
+		BorderSizePixel = 0,
+		Position = UDim2.new(0.5, S.S / 2, 0, 0),
+		Size = UDim2.new(0.5, -S.S / 2, 1, 0),
+		Parent = window.Body,
+	})
+	Components.corner(panel)
+	local stack = Components.list(panel, UDim2.new(1, -S.M * 2, 1, -S.M * 2), UDim2.fromOffset(S.M, S.M), S.S)
+	detail.Name = Components.label(stack, { Font = Theme.Fonts.Strong, TextSize = Theme.TextSize.Title, Order = 1 })
+	detail.Chips = Components.row(stack, 24, S.XS, 2)
+	detail.Rarity = Components.chip(detail.Chips, "", C.Dim, 1)
+	detail.Danger = Components.chip(detail.Chips, "", C.Warn, 2)
+	detail.Need = Components.chip(detail.Chips, "", C.Info, 3)
+	detail.Text = Components.label(stack, { Wrap = true, AutoY = true, Order = 3, Size = UDim2.fromScale(1, 0) })
+	detail.Value = Components.label(stack, {
+		Wrap = true,
+		AutoY = true,
+		Font = Theme.Fonts.Mono,
+		TextSize = Theme.TextSize.Label,
+		Color = C.Good,
+		Order = 4,
+		Size = UDim2.fromScale(1, 0),
+	})
+	detail.Hint = Components.label(stack, {
+		Wrap = true,
+		AutoY = true,
+		TextSize = Theme.TextSize.Small,
+		Color = C.Dim,
+		Order = 5,
+		Size = UDim2.fromScale(1, 0),
+	})
+	window.OnOpened = function()
+		InventoryController:Refresh()
+	end
+end
+
+function InventoryController:Refresh()
+	window.Subtitle.Text = `{#items} / {capacity} CELLS IN USE  -  SAVED TO YOUR PROFILE`
+	for i = 1, math.max(capacity, #rows) do
+		local row = rowAt(i)
+		setIf(row.Button, "Visible", i <= capacity)
 		local item = items[i]
 		local def = if item then AnomalyDefinitions.get(item.AnomalyId) else nil
-		local row = Hud.label(list, "Cell" .. i, "", 14, UDim2.new(), UDim2.new(1, 0, 0, 22))
-		row.LayoutOrder = i
 		if def then
-			row.Text = string.format(
-				"%02d  %s %s  [%s / %s]",
-				i,
-				def.Id,
-				string.upper(def.DisplayName),
-				string.upper(def.Rarity),
-				AnomalyDefinitions.dangerLabel(def.DangerLevel)
+			setIf(row.Name, "Text", `{def.Id}  {string.upper(def.DisplayName)}`)
+			setIf(row.Name, "TextColor3", AnomalyDefinitions.Rarities[def.Rarity].Color)
+			setIf(
+				row.Sub,
+				"Text",
+				`{string.upper(def.Rarity)}  /  DANGER {AnomalyDefinitions.dangerLabel(def.DangerLevel)}`
 			)
-			row.TextColor3 = AnomalyDefinitions.Rarities[def.Rarity].Color
 		else
-			row.Text = string.format("%02d  -- EMPTY --", i)
-			row.TextColor3 = Hud.Colors.Dim
+			setIf(row.Name, "Text", "EMPTY CELL")
+			setIf(row.Name, "TextColor3", C.Faint)
+			setIf(row.Sub, "Text", "Capture an anomaly with the scanner")
 		end
+		setIf(row.Edge, "Color", if i == selected then C.Amber else C.Edge)
+		setIf(row.Button, "BackgroundColor3", if i == selected then C.Raised else C.Panel)
 	end
-end
-
-local function toggle()
-	panel.Visible = not panel.Visible
-end
-
-local function buildUi()
-	local screen = Hud.screen()
-	button = Instance.new("TextButton")
-	button.Name = "CellsButton"
-	button.AnchorPoint = Vector2.new(1, 1)
-	button.Position = UDim2.new(1, -16, 1, -16)
-	button.Size = UDim2.fromOffset(150, 34)
-	button.BackgroundColor3 = Hud.Colors.Panel
-	button.BackgroundTransparency = 0.2
-	button.BorderSizePixel = 0
-	button.Font = Hud.Font
-	button.TextSize = 16
-	button.TextColor3 = Hud.Colors.Text
-	button.AutoButtonColor = true
-	button.Parent = screen
-	button.Activated:Connect(toggle)
-
-	panel = Hud.panel(
-		screen,
-		"Inventory",
-		UDim2.fromOffset(420, 64 + capacity * 24),
-		UDim2.new(1, -16, 1, -58),
-		Vector2.new(1, 1)
+	local item = items[selected]
+	local def = if item then AnomalyDefinitions.get(item.AnomalyId) else nil
+	setIf(detail.Chips, "Visible", def ~= nil)
+	if def == nil then
+		setIf(detail.Name, "Text", "NO SPECIMEN")
+		setIf(detail.Name, "TextColor3", C.Faint)
+		setIf(detail.Text, "Text", "This cell is empty.")
+		setIf(detail.Value, "Text", "")
+		setIf(detail.Hint, "Text", "Captured anomalies wait here until you store them in a chamber at your facility.")
+		return
+	end
+	setIf(detail.Name, "Text", `{def.Id}  {string.upper(def.DisplayName)}`)
+	setIf(detail.Name, "TextColor3", AnomalyDefinitions.Rarities[def.Rarity].Color)
+	setIf(detail.Rarity, "Text", string.upper(def.Rarity))
+	setIf(detail.Rarity, "TextColor3", AnomalyDefinitions.Rarities[def.Rarity].Color)
+	setIf(detail.Danger, "Text", "DANGER " .. AnomalyDefinitions.dangerLabel(def.DangerLevel))
+	setIf(detail.Danger, "TextColor3", if def.DangerLevel >= 3 then C.Danger else C.Warn)
+	setIf(detail.Need, "Text", NEED[def.Key] or "UNKNOWN")
+	setIf(detail.Text, "Text", def.Description)
+	setIf(
+		detail.Value,
+		"Text",
+		`RESEARCH VALUE {def.ResearchValue}\nINCOME +{EconomyConfig.Income[def.Key] or 0} CR/MIN WHEN CONTAINED`
 	)
-	panel.Visible = false
-	Hud.label(panel, "Title", "CAPTURED ANOMALIES (NOT SAVED)", 14, UDim2.fromOffset(14, 8), UDim2.new(1, -24, 0, 18)).TextColor3 =
-		Hud.Colors.Dim
-	list = Instance.new("Frame")
-	list.Name = "List"
-	list.BackgroundTransparency = 1
-	list.Position = UDim2.fromOffset(14, 34)
-	list.Size = UDim2.new(1, -24, 1, -40)
-	list.Parent = panel
-	local layout = Instance.new("UIListLayout")
-	layout.SortOrder = Enum.SortOrder.LayoutOrder
-	layout.Padding = UDim.new(0, 2)
-	layout.Parent = list
+	setIf(detail.Hint, "Text", "Store it at a chamber's transfer terminal in your facility. " .. def.Containment.Notes)
+end
+
+function InventoryController:Toggle()
+	window:Toggle()
 end
 
 function InventoryController:Init(registry: { [string]: any })
@@ -98,11 +183,10 @@ function InventoryController:Init(registry: { [string]: any })
 end
 
 function InventoryController:Start()
-	buildUi()
-	refresh()
+	buildWindow()
 	ContextActionService:BindAction("CTU_Inventory", function(_, state)
 		if state == Enum.UserInputState.Begin then
-			toggle()
+			InventoryController:Toggle()
 		end
 		return Enum.ContextActionResult.Pass
 	end, false, Enum.KeyCode.B)
@@ -111,6 +195,7 @@ function InventoryController:Start()
 		if typeof(data) ~= "table" or typeof(data.Items) ~= "table" then
 			return
 		end
+		local before = #items
 		capacity = if typeof(data.Capacity) == "number" then data.Capacity else capacity
 		items = {}
 		for _, item in data.Items do
@@ -118,10 +203,13 @@ function InventoryController:Start()
 				table.insert(items, { Uid = tostring(item.Uid), AnomalyId = item.AnomalyId })
 			end
 		end
-		if #items >= capacity then
-			Hud.toast("CONTAINMENT CELLS FULL", Hud.Colors.Bad, 3)
+		if #items >= capacity and #items > before then
+			Hud.toast("CONTAINMENT CELLS FULL", C.Warn, 3)
 		end
-		refresh()
+		selected = math.clamp(selected, 1, math.max(1, capacity))
+		if window:IsOpen() then
+			InventoryController:Refresh()
+		end
 	end)
 end
 

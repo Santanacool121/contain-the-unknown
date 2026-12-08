@@ -1,17 +1,25 @@
 --!strict
--- Economy, research and progression UI (Phase 5). Presentation only: every number
--- comes from the server (EconomyUpdate), and the only request is PurchaseUpgrade(id).
+-- Facility terminal (Phase 5, rebuilt in Phase 6). Presentation only: every number
+-- comes from the server (EconomyUpdate); the only request is PurchaseUpgrade(id),
+-- which the server validates (price, ownership, prerequisites, being at home).
 --
---   * HUD (top right): Research Credits, income per minute, rank and XP bar, and the
---     SHOP / RESEARCH buttons.
---   * One panel with tabs: Equipment, Facility (shop), Contracts, Encyclopedia,
---     Research (contained anomalies, income, session earnings).
---   * Local prompts on the player's own equipment-area shop terminal and research
---     terminal open the panel on the matching tab.
---   * Toasts for purchases, refusals, contracts, promotions and discoveries.
--- Layout uses scale + size constraints and scrolling lists so it works on phones.
+-- One window with tabs:
+--   SHOP       list of upgrades + detail (description, benefits, price, ownership,
+--              prerequisites, funds). Expensive purchases (Theme.ConfirmAbove) ask
+--              for confirmation first.
+--   CONTRACTS  research contracts with progress and rewards
+--   ARCHIVE    anomaly archive: list + detail with a 3D preview, rarity, danger,
+--              behaviour, containment requirements, research value, income.
+--              Undiscovered anomalies are CLASSIFIED entries: no name, picture or
+--              data until the player has discovered them.
+--   RESEARCH   rank, XP, income and lifetime earnings
+--
+-- Rows are built once and updated in place (setIf); nothing is rebuilt on updates.
+-- Opened from the HUD menu, the T key, or the local prompts on the player's own
+-- shop and research terminals. The HUD itself lives in HudController.
 
 local CollectionService = game:GetService("CollectionService")
+local ContextActionService = game:GetService("ContextActionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -19,23 +27,38 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local AnomalyDefinitions = require(Shared.Anomalies.AnomalyDefinitions)
 local EconomyConfig = require(Shared.Economy.EconomyConfig)
 local Keys = require(Shared.Keys)
+local Components = require(script.Parent.Parent.Ui.Components)
 local Hud = require(script.Parent.Parent.Ui.Hud)
+local Theme = require(script.Parent.Parent.Ui.Theme)
 
 local EconomyController = {}
 
 local player = Players.LocalPlayer
-local rgb = Color3.fromRGB
 local NetController: any
 
-local C = Hud.Colors
-local CARD = rgb(24, 25, 28)
-local BUTTON = rgb(40, 42, 46)
+local C = Theme.Colors
+local S = Theme.Space
+local make = Components.make
+local setIf = Components.setIf
+local number = Theme.number
 
 -- How each species is kept (mirrors the server's containment requirements; text only).
 local CARE = {
-	Blob = "Feeding at the feeding hatch. Timid: flees from people, harmless if it escapes.",
-	Watcher = "Camera surveillance at the surveillance panel. Freezes while watched; hurts people who look away.",
-	Void = "Power stabilisation at the stabilizer terminal. Pulses disrupt equipment and hurt people nearby.",
+	Blob = {
+		Need = "FEEDING",
+		Device = "Feeding hatch",
+		Behaviour = "Timid. Flees from people and is harmless if it escapes.",
+	},
+	Watcher = {
+		Need = "SURVEILLANCE",
+		Device = "Surveillance panel",
+		Behaviour = "Freezes while watched; hurts people who look away from it.",
+	},
+	Void = {
+		Need = "POWER",
+		Device = "Stabilizer terminal",
+		Behaviour = "Pulses that disrupt equipment and hurt people nearby.",
+	},
 }
 
 type State = {
@@ -47,483 +70,654 @@ type State = {
 }
 
 local state: State = { Balance = 0, Earned = 0, IncomePerMinute = 0, Owned = {}, Research = nil }
-local dashboard: any = nil -- latest ContainmentDashboard snapshot (chambers + income)
-
-local panel: Frame
-local list: ScrollingFrame
-local tabButtons: { [string]: TextButton } = {}
-local currentTab = "Equipment"
-local hud: { [string]: any } = {}
-
-local function credits(n: number): string
-	local s = tostring(math.floor(n))
-	local out = s:reverse():gsub("(%d%d%d)", "%1,"):reverse()
-	if out:sub(1, 1) == "," then
-		out = out:sub(2)
-	end
-	return out
-end
+local window: Components.Window
+local tabs: Components.Tabs
+local pages: { [string]: Frame } = {}
+local updaters: { [string]: () -> () } = {}
+local openedListeners: { (string) -> () } = {}
 
 local function owns(id: string): boolean
 	return table.find(state.Owned, id) ~= nil
 end
 
-local function textButton(parent: Instance, name: string, text: string, size: UDim2, position: UDim2): TextButton
-	local b = Instance.new("TextButton")
-	b.Name = name
-	b.Size = size
-	b.Position = position
-	b.BackgroundColor3 = BUTTON
-	b.BorderSizePixel = 0
-	b.AutoButtonColor = true
-	b.Font = Hud.Font
-	b.TextSize = 15
-	b.TextColor3 = C.Text
-	b.Text = text
-	b.Parent = parent
-	return b
+local function discovered(id: string): boolean
+	local research = state.Research
+	return research ~= nil and typeof(research.Discovered) == "table" and table.find(research.Discovered, id) ~= nil
 end
 
-local function wrapLabel(
-	parent: Instance,
-	name: string,
-	text: string,
-	size: number,
-	y: number,
-	height: number
-): TextLabel
-	local label = Hud.label(parent, name, text, size, UDim2.fromOffset(12, y), UDim2.new(1, -24, 0, height))
-	label.TextWrapped = true
-	label.TextTruncate = Enum.TextTruncate.None
-	label.TextYAlignment = Enum.TextYAlignment.Top
-	return label
+-- A two-column page: scrolling list on the left, detail panel on the right.
+local function splitPage(parent: Frame): (ScrollingFrame, Frame)
+	local list = Components.list(parent, UDim2.new(0.42, -S.S / 2, 1, 0))
+	local detail: Frame = make("Frame", {
+		Name = "Detail",
+		BackgroundColor3 = C.Panel,
+		BorderSizePixel = 0,
+		Position = UDim2.new(0.42, S.S / 2, 0, 0),
+		Size = UDim2.new(0.58, -S.S / 2, 1, 0),
+		Parent = parent,
+	})
+	Components.corner(detail)
+	Components.stroke(detail, C.Edge).Transparency = 0.4
+	return list, detail
 end
 
-local function card(height: number, order: number): Frame
-	local frame = Instance.new("Frame")
-	frame.Name = "Row"
-	frame.LayoutOrder = order
-	frame.Size = UDim2.new(1, -8, 0, height)
-	frame.BackgroundColor3 = CARD
-	frame.BorderSizePixel = 0
-	frame.Parent = list
-	return frame
+-- A selectable list row with a title, a right-aligned value and a subtitle.
+type Row = { Button: TextButton, Title: TextLabel, Value: TextLabel, Sub: TextLabel, Edge: UIStroke }
+
+local function listRow(list: ScrollingFrame, order: number): Row
+	local b: TextButton = make("TextButton", {
+		Name = "Row",
+		Size = UDim2.new(1, 0, 0, 52),
+		BackgroundColor3 = C.Panel,
+		AutoButtonColor = false,
+		BorderSizePixel = 0,
+		Text = "",
+		LayoutOrder = order,
+		Parent = list,
+	})
+	Components.corner(b)
+	local edge = Components.stroke(b, C.Edge)
+	edge.Transparency = 0.5
+	local title = Components.label(b, {
+		Name = "Title",
+		Font = Theme.Fonts.Strong,
+		Position = UDim2.fromOffset(S.M, 8),
+		Size = UDim2.new(0.65, -S.M, 0, 18),
+	})
+	local value = Components.label(b, {
+		Name = "Value",
+		Font = Theme.Fonts.Mono,
+		TextSize = Theme.TextSize.Label,
+		AlignX = Enum.TextXAlignment.Right,
+		Position = UDim2.new(0.65, 0, 0, 8),
+		Size = UDim2.new(0.35, -S.M, 0, 18),
+	})
+	local sub = Components.label(b, {
+		Name = "Sub",
+		TextSize = Theme.TextSize.Small,
+		Color = C.Dim,
+		Position = UDim2.fromOffset(S.M, 28),
+		Size = UDim2.new(1, -S.M * 2, 0, 16),
+	})
+	return { Button = b, Title = title, Value = value, Sub = sub, Edge = edge }
 end
 
-local function bar(parent: Instance, y: number, fraction: number, color: Color3)
-	local back = Instance.new("Frame")
-	back.Name = "Bar"
-	back.Position = UDim2.fromOffset(12, y)
-	back.Size = UDim2.new(1, -24, 0, 10)
-	back.BackgroundColor3 = rgb(40, 40, 42)
-	back.BorderSizePixel = 0
-	back.Parent = parent
-	local fill = Instance.new("Frame")
-	fill.Name = "Fill"
-	fill.Size = UDim2.fromScale(math.clamp(fraction, 0, 1), 1)
-	fill.BackgroundColor3 = color
-	fill.BorderSizePixel = 0
-	fill.Parent = back
+local function selectRow(rows: { [string]: Row }, id: string)
+	for key, row in rows do
+		setIf(row.Button, "BackgroundColor3", if key == id then C.Raised else C.Panel)
+		setIf(row.Edge, "Color", if key == id then C.Amber else C.Edge)
+		setIf(row.Edge, "Transparency", if key == id then 0 else 0.5)
+	end
+end
+
+-- Detail panel contents: a vertical stack.
+local function detailStack(detail: Frame): ScrollingFrame
+	local stack = Components.list(detail, UDim2.new(1, -S.M * 2, 1, -S.M * 2), UDim2.fromOffset(S.M, S.M), S.S)
+	return stack
+end
+
+local function section(parent: Instance, text: string, order: number): TextLabel
+	return Components.label(parent, {
+		Text = text,
+		Font = Theme.Fonts.Strong,
+		TextSize = Theme.TextSize.Small,
+		Color = C.Amber,
+		Order = order,
+		Size = UDim2.new(1, 0, 0, 16),
+	})
 end
 
 ---------------------------------------------------------------------------
--- Tabs
+-- SHOP
 ---------------------------------------------------------------------------
 
-local function renderShop(category: string)
-	local order = 0
-	for _, upgrade in EconomyConfig.Upgrades do
-		if upgrade.Category ~= category then
-			continue
+local function benefitsOf(upgrade: any): { string }
+	local out = {}
+	if upgrade.ChannelMultiplier then
+		table.insert(out, `Capture time -{math.floor((1 - upgrade.ChannelMultiplier) * 100 + 0.5)}%`)
+	end
+	if upgrade.Capacity then
+		table.insert(out, `Carry {upgrade.Capacity} captured anomalies`)
+	end
+	if upgrade.DecayMultiplier then
+		table.insert(out, `Stability drains {math.floor((1 - upgrade.DecayMultiplier) * 100 + 0.5)}% slower`)
+	end
+	if upgrade.NeedIntervalMultiplier then
+		for key, m in upgrade.NeedIntervalMultiplier do
+			table.insert(out, `{key} maintenance needed {math.floor((1 - 1 / m) * 100 + 0.5)}% less often`)
 		end
+	end
+	if upgrade.DisruptionMultiplier then
+		table.insert(out, `Equipment disruption {math.floor((1 - upgrade.DisruptionMultiplier) * 100 + 0.5)}% shorter`)
+	end
+	if upgrade.NeedDecayMultiplier then
+		for key, m in upgrade.NeedDecayMultiplier do
+			table.insert(out, `{key} need drain {math.floor((1 - m) * 100 + 0.5)}% slower`)
+		end
+	end
+	if upgrade.Slot then
+		table.insert(out, `Builds containment chamber {upgrade.Slot}`)
+	end
+	return out
+end
+
+local function buildShop(page: Frame)
+	local list, detail = splitPage(page)
+	local rows: { [string]: Row } = {}
+	local selected = EconomyConfig.Upgrades[1].Id
+
+	local stack = detailStack(detail)
+	local name = Components.label(stack, { Font = Theme.Fonts.Strong, TextSize = Theme.TextSize.Title, Order = 1 })
+	local chips = Components.row(stack, 24, S.XS, 2)
+	local categoryChip = Components.chip(chips, "", C.Dim, 1)
+	local ownedChip = Components.chip(chips, "INSTALLED", C.Good, 2)
+	local desc = Components.label(stack, { Wrap = true, AutoY = true, Order = 3, Size = UDim2.fromScale(1, 0) })
+	section(stack, "BENEFITS", 4)
+	local benefits =
+		Components.label(stack, { Wrap = true, AutoY = true, Order = 5, Color = C.Text, Size = UDim2.fromScale(1, 0) })
+	section(stack, "REQUIREMENTS", 6)
+	local requires = Components.label(stack, { Wrap = true, AutoY = true, Order = 7, Size = UDim2.fromScale(1, 0) })
+	local priceRow = Components.row(stack, 32, S.S, 8)
+	Components.label(priceRow, {
+		Text = "PRICE",
+		Font = Theme.Fonts.Strong,
+		TextSize = Theme.TextSize.Small,
+		Color = C.Dim,
+		Size = UDim2.fromOffset(50, 20),
+		Order = 1,
+	})
+	local price = Components.label(priceRow, {
+		Font = Theme.Fonts.Mono,
+		TextSize = Theme.TextSize.Value,
+		Color = C.Amber,
+		Size = UDim2.new(1, -60, 0, 28),
+		Order = 2,
+	})
+	local funds = Components.label(stack, { TextSize = Theme.TextSize.Small, Order = 9, Color = C.Dim })
+	local buy = Components.button(stack, {
+		Text = "BUY",
+		Variant = "Primary",
+		Size = UDim2.new(1, 0, 0, Theme.TouchTarget + 4),
+		Order = 10,
+	})
+	local note = Components.label(stack, {
+		Text = "Purchases are made inside your own facility and are saved to your profile.",
+		Wrap = true,
+		AutoY = true,
+		TextSize = Theme.TextSize.Small,
+		Color = C.Faint,
+		Order = 11,
+		Size = UDim2.fromScale(1, 0),
+	})
+	note.Name = "Note"
+
+	local order = 0
+	for _, category in { "Equipment", "Facility" } do
 		order += 1
-		local row = card(84, order)
-		local title = Hud.label(row, "Name", upgrade.Name, 16, UDim2.fromOffset(12, 8), UDim2.new(1, -150, 0, 20))
-		local price = Hud.label(
-			row,
-			"Price",
-			`{credits(upgrade.Price)} {EconomyConfig.CurrencyShort}`,
-			15,
-			UDim2.new(1, -140, 0, 8),
-			UDim2.fromOffset(128, 20)
-		)
-		price.TextXAlignment = Enum.TextXAlignment.Right
-		local desc = wrapLabel(row, "Description", upgrade.Description, 13, 32, 44)
-		desc.Size = UDim2.new(1, -150, 0, 44)
-		desc.TextColor3 = C.Dim
-		local action = textButton(row, "Buy", "", UDim2.fromOffset(128, 34), UDim2.new(1, -140, 0, 40))
-		local locked = upgrade.Requires and not owns(upgrade.Requires)
-		if owns(upgrade.Id) then
-			action.Text = "INSTALLED"
-			action.TextColor3 = C.Good
-			action.AutoButtonColor = false
-			title.TextColor3 = C.Good
-		elseif locked then
-			action.Text = "LOCKED"
-			action.TextColor3 = C.Dim
-			action.AutoButtonColor = false
-			desc.Text = upgrade.Description .. " Requires " .. (EconomyConfig.upgrade(upgrade.Requires).Name or "")
-		else
-			local affordable = state.Balance >= upgrade.Price
-			action.Text = if affordable then "BUY" else "NEED " .. credits(upgrade.Price - state.Balance)
-			action.TextColor3 = if affordable then C.Hazard else C.Bad
-			action.Activated:Connect(function()
-				NetController:Fire("PurchaseUpgrade", upgrade.Id)
+		local header = section(list, string.upper(category), order)
+		header.Size = UDim2.new(1, 0, 0, 22)
+		for _, upgrade in EconomyConfig.Upgrades do
+			if upgrade.Category ~= category then
+				continue
+			end
+			order += 1
+			local row = listRow(list, order)
+			row.Title.Text = upgrade.Name
+			rows[upgrade.Id] = row
+			row.Button.Activated:Connect(function()
+				selected = upgrade.Id
+				updaters.Shop()
 			end)
 		end
 	end
-	order += 1
-	local note = card(30, order)
-	note.BackgroundTransparency = 1
-	wrapLabel(note, "Note", "Purchases are made inside your own facility. Upgrades last for this session.", 12, 6, 20).TextColor3 =
-		C.Dim
-end
 
-local function renderContracts()
-	local research = state.Research
-	local progress = {}
-	if research then
-		for _, c in research.Contracts do
-			progress[c.Id] = c
+	local function purchase(upgrade: any)
+		NetController:Fire("PurchaseUpgrade", upgrade.Id)
+	end
+	buy.Activated:Connect(function()
+		local upgrade = EconomyConfig.upgrade(selected)
+		if upgrade == nil or owns(upgrade.Id) then
+			return
+		end
+		local locked = upgrade.Requires and not owns(upgrade.Requires)
+		if locked then
+			Hud.toast("INSTALL " .. string.upper(EconomyConfig.upgrade(upgrade.Requires).Name) .. " FIRST", C.Warn, 3)
+			return
+		end
+		if state.Balance < upgrade.Price then
+			Hud.toast(`NOT ENOUGH CREDITS: {number(upgrade.Price - state.Balance)} CR MORE NEEDED`, C.Warn, 3)
+			return
+		end
+		if upgrade.Price >= Theme.ConfirmAbove then
+			Components.confirm(Hud.screen(), {
+				Title = "CONFIRM PURCHASE",
+				Text = `Install {upgrade.Name} for {number(upgrade.Price)} CR?\nBalance after purchase: {number(
+					state.Balance - upgrade.Price
+				)} CR`,
+				ConfirmText = `BUY {number(upgrade.Price)} CR`,
+			}, function()
+				purchase(upgrade)
+			end)
+		else
+			purchase(upgrade)
+		end
+	end)
+
+	updaters.Shop = function()
+		for id, row in rows do
+			local upgrade = EconomyConfig.upgrade(id)
+			local locked = upgrade.Requires and not owns(upgrade.Requires)
+			if owns(id) then
+				setIf(row.Value, "Text", "INSTALLED")
+				setIf(row.Value, "TextColor3", C.Good)
+				setIf(row.Sub, "Text", "Active on your profile")
+			elseif locked then
+				setIf(row.Value, "Text", "LOCKED")
+				setIf(row.Value, "TextColor3", C.Faint)
+				setIf(row.Sub, "Text", "Requires " .. EconomyConfig.upgrade(upgrade.Requires).Name)
+			else
+				setIf(row.Value, "Text", `{number(upgrade.Price)} CR`)
+				setIf(row.Value, "TextColor3", if state.Balance >= upgrade.Price then C.Amber else C.Dim)
+				setIf(row.Sub, "Text", if state.Balance >= upgrade.Price then "Available" else "Insufficient credits")
+			end
+		end
+		selectRow(rows, selected)
+
+		local upgrade = EconomyConfig.upgrade(selected)
+		local isOwned = owns(upgrade.Id)
+		local locked = upgrade.Requires ~= nil and not owns(upgrade.Requires)
+		setIf(name, "Text", upgrade.Name)
+		setIf(categoryChip, "Text", string.upper(upgrade.Category))
+		setIf(ownedChip, "Visible", isOwned)
+		setIf(desc, "Text", upgrade.Description)
+		local lines = {}
+		for _, line in benefitsOf(upgrade) do
+			table.insert(lines, "•  " .. line)
+		end
+		setIf(benefits, "Text", table.concat(lines, "\n"))
+		if upgrade.Requires then
+			local req = EconomyConfig.upgrade(upgrade.Requires)
+			setIf(requires, "Text", `{req.Name} {if owns(req.Id) then "(installed)" else "(not installed)"}`)
+			setIf(requires, "TextColor3", if owns(req.Id) then C.Good else C.Warn)
+		else
+			setIf(requires, "Text", "None")
+			setIf(requires, "TextColor3", C.Dim)
+		end
+		setIf(price, "Text", `{number(upgrade.Price)} CR`)
+		local short = upgrade.Price - state.Balance
+		if isOwned then
+			setIf(funds, "Text", "Already installed.")
+			setIf(funds, "TextColor3", C.Good)
+			buy:SetText("INSTALLED")
+			buy:SetEnabled(false)
+		elseif locked then
+			setIf(funds, "Text", "Install the required upgrade first.")
+			setIf(funds, "TextColor3", C.Warn)
+			buy:SetText("LOCKED")
+			buy:SetEnabled(false)
+		elseif short > 0 then
+			setIf(funds, "Text", `Balance {number(state.Balance)} CR  -  {number(short)} CR short`)
+			setIf(funds, "TextColor3", C.Warn)
+			buy:SetText("INSUFFICIENT CREDITS")
+			buy:SetEnabled(false)
+		else
+			setIf(funds, "Text", `Balance {number(state.Balance)} CR  -  after purchase {number(-short)} CR`)
+			setIf(funds, "TextColor3", C.Dim)
+			buy:SetText(if upgrade.Price >= Theme.ConfirmAbove then "BUY..." else "BUY")
+			buy:SetEnabled(true)
 		end
 	end
+end
+
+---------------------------------------------------------------------------
+-- CONTRACTS
+---------------------------------------------------------------------------
+
+local function buildContracts(page: Frame)
+	local list = Components.list(page, UDim2.fromScale(1, 1), nil, S.S)
+	type ContractRow = { Title: TextLabel, Reward: TextLabel, Bar: Components.ProgressBar, Status: TextLabel }
+	local rows: { [string]: ContractRow } = {}
 	for i, contract in EconomyConfig.Contracts do
-		local p = progress[contract.Id] or { Progress = 0, Target = contract.Target, Done = false }
-		local row = card(80, i)
-		local title = Hud.label(
-			row,
-			"Title",
-			string.upper(contract.Title),
-			15,
-			UDim2.fromOffset(12, 8),
-			UDim2.new(1, -150, 0, 20)
-		)
-		local reward = Hud.label(
-			row,
-			"Reward",
-			`+{credits(contract.Reward)} {EconomyConfig.CurrencyShort}`,
-			15,
-			UDim2.new(1, -140, 0, 8),
-			UDim2.fromOffset(128, 20)
-		)
-		reward.TextXAlignment = Enum.TextXAlignment.Right
-		wrapLabel(row, "Description", contract.Description, 13, 30, 18).TextColor3 = C.Dim
-		local target = math.max(1, tonumber(p.Target) or contract.Target)
-		local value = math.min(target, tonumber(p.Progress) or 0)
-		bar(row, 54, value / target, if p.Done then C.Good else C.Hazard)
-		local shown = if contract.Event == "SecureSeconds"
-			then `{math.floor(value / 60)}:{string.format("%02d", value % 60)} / {math.floor(target / 60)}:00`
-			else `{value} / {target}`
-		local status = Hud.label(
-			row,
-			"Status",
-			if p.Done then "COMPLETE" else shown,
-			12,
-			UDim2.fromOffset(12, 64),
-			UDim2.new(1, -24, 0, 14)
-		)
-		if p.Done then
-			title.TextColor3 = C.Good
-			status.TextColor3 = C.Good
+		local card: Frame = make("Frame", {
+			Name = contract.Id,
+			Size = UDim2.new(1, 0, 0, 86),
+			BackgroundColor3 = C.Panel,
+			BorderSizePixel = 0,
+			LayoutOrder = i,
+			Parent = list,
+		})
+		Components.corner(card)
+		local title = Components.label(card, {
+			Text = string.upper(contract.Title),
+			Font = Theme.Fonts.Strong,
+			Position = UDim2.fromOffset(S.M, 8),
+			Size = UDim2.new(1, -170, 0, 18),
+		})
+		local reward = Components.label(card, {
+			Text = `+{number(contract.Reward)} CR  +{contract.Xp} XP`,
+			Font = Theme.Fonts.Mono,
+			TextSize = Theme.TextSize.Label,
+			Color = C.Amber,
+			AlignX = Enum.TextXAlignment.Right,
+			Position = UDim2.new(1, -160, 0, 8),
+			Size = UDim2.fromOffset(148, 18),
+		})
+		Components.label(card, {
+			Text = contract.Description,
+			TextSize = Theme.TextSize.Small,
+			Color = C.Dim,
+			Position = UDim2.fromOffset(S.M, 28),
+			Size = UDim2.new(1, -S.M * 2, 0, 16),
+		})
+		local bar = Components.progressBar(card, UDim2.new(1, -S.M * 2, 0, 8), UDim2.fromOffset(S.M, 52))
+		local status = Components.label(card, {
+			TextSize = Theme.TextSize.Small,
+			Font = Theme.Fonts.Mono,
+			Position = UDim2.fromOffset(S.M, 64),
+			Size = UDim2.new(1, -S.M * 2, 0, 16),
+		})
+		rows[contract.Id] = { Title = title, Reward = reward, Bar = bar, Status = status }
+	end
+	updaters.Contracts = function()
+		local progress = {}
+		if state.Research and typeof(state.Research.Contracts) == "table" then
+			for _, c in state.Research.Contracts do
+				progress[c.Id] = c
+			end
+		end
+		for _, contract in EconomyConfig.Contracts do
+			local row = rows[contract.Id]
+			local p = progress[contract.Id] or { Progress = 0, Done = false }
+			local target = math.max(1, contract.Target)
+			local value = math.min(target, tonumber(p.Progress) or 0)
+			row.Bar:Set(value / target, if p.Done then C.Good else C.Amber)
+			local shown = if contract.Event == "SecureSeconds"
+				then `{math.floor(value / 60)}:{string.format("%02d", value % 60)} / {math.floor(target / 60)}:00`
+				else `{value} / {target}`
+			setIf(row.Status, "Text", if p.Done then "COMPLETE - REWARD PAID" else shown)
+			setIf(row.Status, "TextColor3", if p.Done then C.Good else C.Dim)
+			setIf(row.Title, "TextColor3", if p.Done then C.Good else C.Text)
 		end
 	end
 end
 
-local function renderEncyclopedia()
-	local found = {}
-	if state.Research then
-		for _, id in state.Research.Discovered do
-			found[id] = true
-		end
-	end
-	for i, def in AnomalyDefinitions.List do
-		if not found[def.Id] then
-			local row = card(48, i)
-			Hud.label(
-				row,
-				"Name",
-				`{def.Id}  ???  -  UNDISCOVERED`,
-				15,
-				UDim2.fromOffset(12, 6),
-				UDim2.new(1, -24, 0, 20)
-			).TextColor3 =
-				C.Dim
-			Hud.label(
-				row,
-				"Hint",
-				"Scan it in the exclusion zone to unlock this entry.",
-				12,
-				UDim2.fromOffset(12, 26),
-				UDim2.new(1, -24, 0, 16)
-			).TextColor3 =
-				C.Dim
-			continue
-		end
-		local row = card(150, i)
-		local name = Hud.label(
-			row,
-			"Name",
-			`{def.Id}  {string.upper(def.DisplayName)}`,
-			16,
-			UDim2.fromOffset(12, 6),
-			UDim2.new(1, -24, 0, 20)
-		)
-		name.TextColor3 = AnomalyDefinitions.Rarities[def.Rarity].Color
-		Hud.label(
-			row,
-			"Class",
-			`{string.upper(def.Rarity)}  /  DANGER {AnomalyDefinitions.dangerLabel(def.DangerLevel)}  /  {EconomyConfig.Income[def.Key] or 0} CR/MIN`,
-			12,
-			UDim2.fromOffset(12, 28),
-			UDim2.new(1, -24, 0, 16)
-		).TextColor3 =
-			C.Dim
-		wrapLabel(row, "Description", def.Description, 13, 48, 34)
-		wrapLabel(row, "Behaviour", "CONTAINMENT: " .. (CARE[def.Key] or def.Containment.Notes), 13, 84, 34).TextColor3 =
-			C.Dim
-		wrapLabel(row, "Notes", "NOTES: " .. def.Containment.Notes, 12, 120, 26).TextColor3 = C.Dim
-	end
-end
+---------------------------------------------------------------------------
+-- ARCHIVE
+---------------------------------------------------------------------------
 
-local function renderResearch()
-	local research = state.Research
-	local summary = card(112, 1)
-	if research then
-		Hud.label(
-			summary,
-			"Rank",
-			string.upper(research.RankName),
-			17,
-			UDim2.fromOffset(12, 8),
-			UDim2.new(1, -24, 0, 22)
-		).TextColor3 =
-			C.Hazard
-		local nextXp = research.NextXp
-		local fraction = if nextXp then (research.Xp - research.RankXp) / math.max(1, nextXp - research.RankXp) else 1
-		bar(summary, 34, fraction, C.Hazard)
-		Hud.label(
-			summary,
-			"Xp",
-			if nextXp
-				then `{credits(research.Xp)} / {credits(nextXp)} XP`
-				else `{credits(research.Xp)} XP  -  HIGHEST RANK`,
-			12,
-			UDim2.fromOffset(12, 46),
-			UDim2.new(1, -24, 0, 16)
-		)
-	end
-	Hud.label(
-		summary,
-		"Income",
-		`RESEARCH INCOME  +{credits(state.IncomePerMinute)} CR/MIN`,
-		14,
-		UDim2.fromOffset(12, 66),
-		UDim2.new(1, -24, 0, 18)
-	).TextColor3 =
-		C.Good
-	Hud.label(
-		summary,
-		"Earned",
-		`EARNED THIS SESSION  {credits(state.Earned)} CR`,
-		14,
-		UDim2.fromOffset(12, 86),
-		UDim2.new(1, -24, 0, 18)
-	)
+local previewModel: Model? = nil
 
-	local chambers = if dashboard and typeof(dashboard.Chambers) == "table" then dashboard.Chambers else {}
-	for i, c in chambers do
-		local row = card(46, i + 1)
-		local def = AnomalyDefinitions.get(tostring(c.AnomalyId or ""))
-		local name = if c.State == "Empty" or def == nil
-			then "-- EMPTY --"
-			else `{def.Id} {string.upper(def.DisplayName)}`
-		Hud.label(row, "Chamber", `CHAMBER {c.Slot}  {name}`, 14, UDim2.fromOffset(12, 4), UDim2.new(1, -24, 0, 18))
-		local line = if c.State == "Breached"
-			then "BREACHED - NO INCOME UNTIL RECAPTURED"
-			elseif c.State == "Empty" then "Store an anomaly to start research"
-			else `STABILITY {c.Stability}%  -  +{c.Income or 0} CR/MIN`
-		local detail = Hud.label(row, "Detail", line, 12, UDim2.fromOffset(12, 24), UDim2.new(1, -24, 0, 16))
-		detail.TextColor3 = if c.State == "Breached" then C.Bad elseif c.State == "Empty" then C.Dim else C.Good
+local function showPreview(viewport: ViewportFrame, camera: Camera, anomalyId: string?)
+	if previewModel then
+		previewModel:Destroy()
+		previewModel = nil
 	end
-	if #chambers == 0 then
-		local row = card(30, 2)
-		wrapLabel(row, "None", "No chamber data yet. Chambers report from your facility's control systems.", 12, 6, 20).TextColor3 =
-			C.Dim
-	end
-end
-
-local RENDER = {
-	Equipment = function()
-		renderShop("Equipment")
-	end,
-	Facility = function()
-		renderShop("Facility")
-	end,
-	Contracts = renderContracts,
-	Encyclopedia = renderEncyclopedia,
-	Research = renderResearch,
-}
-local TAB_ORDER = { "Equipment", "Facility", "Contracts", "Encyclopedia", "Research" }
-local TAB_TEXT = {
-	Equipment = "EQUIPMENT",
-	Facility = "FACILITY",
-	Contracts = "CONTRACTS",
-	Encyclopedia = "ARCHIVE",
-	Research = "RESEARCH",
-}
-
-local function render()
-	if panel == nil or not panel.Visible then
+	local folder = ReplicatedStorage:FindFirstChild("AnomalyPreviews")
+	local source = if anomalyId and folder then folder:FindFirstChild(anomalyId) else nil
+	if source == nil or not source:IsA("Model") then
 		return
 	end
-	for _, child in list:GetChildren() do
-		if child:IsA("Frame") then
-			child:Destroy()
+	local model = source:Clone()
+	model.Parent = viewport
+	previewModel = model
+	local cf, size = model:GetBoundingBox()
+	local radius = math.max(size.X, size.Y, size.Z)
+	camera.FieldOfView = 40
+	camera.CFrame = CFrame.lookAt(cf.Position + Vector3.new(radius * 0.9, radius * 0.45, -radius * 1.5), cf.Position)
+end
+
+local function buildArchive(page: Frame)
+	local list, detail = splitPage(page)
+	local rows: { [string]: Row } = {}
+	local selected = AnomalyDefinitions.List[1].Id
+
+	local viewport: ViewportFrame = make("ViewportFrame", {
+		Name = "Preview",
+		BackgroundColor3 = C.Surface,
+		BorderSizePixel = 0,
+		Position = UDim2.fromOffset(S.M, S.M),
+		Size = UDim2.new(1, -S.M * 2, 0, 150),
+		Ambient = Color3.fromRGB(150, 150, 150),
+		LightColor = Color3.fromRGB(255, 240, 220),
+		LightDirection = Vector3.new(-1, -1, -0.5),
+		Parent = detail,
+	})
+	Components.corner(viewport)
+	local camera = make("Camera", { Parent = viewport })
+	viewport.CurrentCamera = camera
+	local classified = Components.label(viewport, {
+		Text = "CLASSIFIED",
+		Font = Theme.Fonts.Strong,
+		TextSize = Theme.TextSize.Large,
+		Color = C.Classified,
+		AlignX = Enum.TextXAlignment.Center,
+		Size = UDim2.fromScale(1, 1),
+	})
+
+	local stack =
+		Components.list(detail, UDim2.new(1, -S.M * 2, 1, -150 - S.M * 3), UDim2.fromOffset(S.M, 150 + S.M * 2), S.S)
+	local name = Components.label(stack, { Font = Theme.Fonts.Strong, TextSize = Theme.TextSize.Title, Order = 1 })
+	local chips = Components.row(stack, 24, S.XS, 2)
+	local rarityChip = Components.chip(chips, "", C.Dim, 1)
+	local dangerChip = Components.chip(chips, "", C.Dim, 2)
+	local needChip = Components.chip(chips, "", C.Info, 3)
+	local desc = Components.label(stack, { Wrap = true, AutoY = true, Order = 3, Size = UDim2.fromScale(1, 0) })
+	section(stack, "BEHAVIOUR", 4)
+	local behaviour = Components.label(stack, { Wrap = true, AutoY = true, Order = 5, Size = UDim2.fromScale(1, 0) })
+	section(stack, "CONTAINMENT", 6)
+	local care = Components.label(stack, { Wrap = true, AutoY = true, Order = 7, Size = UDim2.fromScale(1, 0) })
+	section(stack, "RESEARCH", 8)
+	local research = Components.label(stack, { Wrap = true, AutoY = true, Order = 9, Size = UDim2.fromScale(1, 0) })
+
+	for i, def in AnomalyDefinitions.List do
+		local row = listRow(list, i)
+		rows[def.Id] = row
+		row.Button.Activated:Connect(function()
+			selected = def.Id
+			updaters.Archive()
+		end)
+	end
+
+	local shownPreview: string? = nil
+	updaters.Archive = function()
+		for id, row in rows do
+			local def = AnomalyDefinitions.get(id)
+			if discovered(id) then
+				setIf(row.Title, "Text", string.upper(def.DisplayName))
+				setIf(row.Title, "TextColor3", AnomalyDefinitions.Rarities[def.Rarity].Color)
+				setIf(row.Value, "Text", id)
+				setIf(row.Value, "TextColor3", C.Dim)
+				setIf(
+					row.Sub,
+					"Text",
+					`{string.upper(def.Rarity)}  /  DANGER {AnomalyDefinitions.dangerLabel(def.DangerLevel)}`
+				)
+			else
+				setIf(row.Title, "Text", "CLASSIFIED")
+				setIf(row.Title, "TextColor3", C.Classified)
+				setIf(row.Value, "Text", id)
+				setIf(row.Value, "TextColor3", C.Faint)
+				setIf(row.Sub, "Text", "Not yet discovered")
+			end
 		end
+		selectRow(rows, selected)
+
+		local def = AnomalyDefinitions.get(selected)
+		local known = discovered(selected)
+		local want = if known then selected else nil
+		if want ~= shownPreview then
+			shownPreview = want
+			showPreview(viewport, camera, want)
+		end
+		setIf(classified, "Visible", not known)
+		setIf(chips, "Visible", known)
+		if not known then
+			setIf(name, "Text", `{selected}  CLASSIFIED`)
+			setIf(name, "TextColor3", C.Classified)
+			setIf(desc, "Text", "No records. Locate and scan this anomaly in the field to open its file.")
+			setIf(behaviour, "Text", "[REDACTED]")
+			setIf(care, "Text", "[REDACTED]")
+			setIf(research, "Text", "[REDACTED]")
+			return
+		end
+		local care_ = CARE[def.Key]
+		setIf(name, "Text", `{def.Id}  {string.upper(def.DisplayName)}`)
+		setIf(name, "TextColor3", AnomalyDefinitions.Rarities[def.Rarity].Color)
+		setIf(rarityChip, "Text", string.upper(def.Rarity))
+		setIf(rarityChip, "TextColor3", AnomalyDefinitions.Rarities[def.Rarity].Color)
+		setIf(dangerChip, "Text", "DANGER " .. AnomalyDefinitions.dangerLabel(def.DangerLevel))
+		setIf(dangerChip, "TextColor3", if def.DangerLevel >= 3 then C.Danger else C.Warn)
+		setIf(needChip, "Text", if care_ then care_.Need else "UNKNOWN")
+		setIf(desc, "Text", def.Description)
+		setIf(behaviour, "Text", if care_ then care_.Behaviour else def.Containment.Notes)
+		setIf(
+			care,
+			"Text",
+			if care_
+				then `Maintain with the {string.lower(care_.Device)} when the chamber asks for it. {def.Containment.Notes}`
+				else def.Containment.Notes
+		)
+		setIf(
+			research,
+			"Text",
+			`Research value {def.ResearchValue}  -  income {EconomyConfig.Income[def.Key] or 0} CR/min at full stability`
+		)
 	end
-	for name, b in tabButtons do
-		b.BackgroundColor3 = if name == currentTab then rgb(70, 60, 24) else BUTTON
+end
+
+---------------------------------------------------------------------------
+-- RESEARCH
+---------------------------------------------------------------------------
+
+local function buildResearch(page: Frame)
+	local stack = Components.list(page, UDim2.fromScale(1, 1), nil, S.S)
+	local card: Frame = make("Frame", {
+		Name = "Summary",
+		Size = UDim2.new(1, 0, 0, 150),
+		BackgroundColor3 = C.Panel,
+		BorderSizePixel = 0,
+		LayoutOrder = 1,
+		Parent = stack,
+	})
+	Components.corner(card)
+	local rank = Components.label(card, {
+		Font = Theme.Fonts.Strong,
+		TextSize = Theme.TextSize.Title,
+		Color = C.Amber,
+		Position = UDim2.fromOffset(S.M, S.M),
+		Size = UDim2.new(1, -S.M * 2, 0, 22),
+	})
+	local bar = Components.progressBar(card, UDim2.new(1, -S.M * 2, 0, 8), UDim2.fromOffset(S.M, 42))
+	local xp = Components.label(card, {
+		Font = Theme.Fonts.Mono,
+		TextSize = Theme.TextSize.Small,
+		Color = C.Dim,
+		Position = UDim2.fromOffset(S.M, 54),
+		Size = UDim2.new(1, -S.M * 2, 0, 16),
+	})
+	local income = Components.label(card, {
+		Font = Theme.Fonts.Mono,
+		Color = C.Good,
+		Position = UDim2.fromOffset(S.M, 82),
+		Size = UDim2.new(1, -S.M * 2, 0, 18),
+	})
+	local earned = Components.label(card, {
+		Font = Theme.Fonts.Mono,
+		Position = UDim2.fromOffset(S.M, 104),
+		Size = UDim2.new(1, -S.M * 2, 0, 18),
+	})
+	local archive = Components.label(card, {
+		Font = Theme.Fonts.Mono,
+		Color = C.Dim,
+		Position = UDim2.fromOffset(S.M, 126),
+		Size = UDim2.new(1, -S.M * 2, 0, 18),
+	})
+	Components.label(stack, {
+		Text = "Chamber status, maintenance and emergencies are on the CONTROL dashboard (C).",
+		Wrap = true,
+		AutoY = true,
+		TextSize = Theme.TextSize.Small,
+		Color = C.Faint,
+		Order = 2,
+		Size = UDim2.fromScale(1, 0),
+	})
+	updaters.Research = function()
+		local r = state.Research
+		if r then
+			setIf(rank, "Text", string.upper(r.RankName))
+			local nextXp = r.NextXp
+			bar:Set(if nextXp then (r.Xp - r.RankXp) / math.max(1, nextXp - r.RankXp) else 1)
+			setIf(
+				xp,
+				"Text",
+				if nextXp
+					then `{number(r.Xp)} / {number(nextXp)} XP to next rank`
+					else `{number(r.Xp)} XP  -  highest rank`
+			)
+			setIf(archive, "Text", `ARCHIVE  {#r.Discovered} / {#AnomalyDefinitions.List} anomalies on file`)
+		end
+		setIf(income, "Text", `RESEARCH INCOME  +{number(state.IncomePerMinute)} CR/MIN`)
+		setIf(earned, "Text", `LIFETIME EARNINGS  {number(state.Earned)} CR`)
 	end
-	local fn = RENDER[currentTab]
+end
+
+---------------------------------------------------------------------------
+-- Window
+---------------------------------------------------------------------------
+
+local TAB_ORDER = { "Shop", "Contracts", "Archive", "Research" }
+local TAB_TEXT = { Shop = "SHOP", Contracts = "CONTRACTS", Archive = "ARCHIVE", Research = "RESEARCH" }
+local LEGACY_TAB = { Equipment = "Shop", Facility = "Shop", Encyclopedia = "Archive" }
+
+local function refresh()
+	if window == nil or not window:IsOpen() then
+		return
+	end
+	local fn = updaters[tabs.Selected]
 	if fn then
 		fn()
 	end
+	window.Subtitle.Text = `BALANCE {number(state.Balance)} CR   /   +{number(state.IncomePerMinute)} CR/MIN`
 end
 
-local function open(tab: string?)
-	if tab then
-		currentTab = tab
+local function buildWindow()
+	window = Components.window(Hud.screen(), "Terminal", "FACILITY TERMINAL", Vector2.new(860, 580))
+	local body = window.Body
+	local content: Frame = make("Frame", {
+		Name = "Pages",
+		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(0, Theme.TouchTarget + S.S * 2),
+		Size = UDim2.new(1, 0, 1, -(Theme.TouchTarget + S.S * 2)),
+		Parent = body,
+	})
+	local builders = { Shop = buildShop, Contracts = buildContracts, Archive = buildArchive, Research = buildResearch }
+	for _, name in TAB_ORDER do
+		local page: Frame = make("Frame", {
+			Name = name,
+			BackgroundTransparency = 1,
+			Size = UDim2.fromScale(1, 1),
+			Visible = false,
+			Parent = content,
+		})
+		pages[name] = page
+		builders[name](page)
 	end
-	panel.Visible = true
-	render()
-end
-
-local function toggle(tab: string)
-	if panel.Visible and currentTab == tab then
-		panel.Visible = false
-	else
-		open(tab)
-	end
-end
-
----------------------------------------------------------------------------
--- HUD
----------------------------------------------------------------------------
-
-local function renderHud()
-	hud.Balance.Text = `{credits(state.Balance)} {EconomyConfig.CurrencyShort}`
-	hud.Income.Text = `+{credits(state.IncomePerMinute)} CR/MIN`
-	local research = state.Research
-	if research then
-		hud.Rank.Text = string.upper(research.RankName)
-		local nextXp = research.NextXp
-		local fraction = if nextXp then (research.Xp - research.RankXp) / math.max(1, nextXp - research.RankXp) else 1
-		hud.XpFill.Size = UDim2.fromScale(math.clamp(fraction, 0, 1), 1)
-	end
-end
-
-local function buildHud()
-	local screen = Hud.screen()
-	local frame = Hud.panel(screen, "Economy", UDim2.fromOffset(250, 74), UDim2.new(1, -12, 0, 10), Vector2.new(1, 0))
-	hud.Balance = Hud.label(frame, "Balance", "-- CR", 20, UDim2.fromOffset(14, 4), UDim2.new(1, -20, 0, 24))
-	hud.Balance.TextColor3 = C.Hazard
-	hud.Income = Hud.label(frame, "Income", "+0 CR/MIN", 13, UDim2.fromOffset(14, 28), UDim2.new(1, -20, 0, 16))
-	hud.Income.TextColor3 = C.Good
-	hud.Rank = Hud.label(frame, "Rank", "RESEARCH ASSISTANT", 12, UDim2.fromOffset(14, 46), UDim2.new(1, -20, 0, 14))
-	local back = Instance.new("Frame")
-	back.Name = "Xp"
-	back.Position = UDim2.fromOffset(14, 62)
-	back.Size = UDim2.new(1, -24, 0, 5)
-	back.BackgroundColor3 = rgb(40, 40, 42)
-	back.BorderSizePixel = 0
-	back.Parent = frame
-	local fill = Instance.new("Frame")
-	fill.Name = "Fill"
-	fill.Size = UDim2.fromScale(0, 1)
-	fill.BackgroundColor3 = C.Hazard
-	fill.BorderSizePixel = 0
-	fill.Parent = back
-	hud.XpFill = fill
-
-	local shop = textButton(screen, "ShopButton", "SHOP", UDim2.fromOffset(120, 32), UDim2.new(1, -142, 0, 90))
-	shop.AnchorPoint = Vector2.new(0, 0)
-	shop.BackgroundColor3 = C.Panel
-	shop.BackgroundTransparency = 0.2
-	shop.Activated:Connect(function()
-		toggle("Equipment")
+	tabs = Components.tabs(body, TAB_ORDER, TAB_TEXT, function(name: string)
+		for n, page in pages do
+			page.Visible = n == name
+		end
+		refresh()
+		for _, listener in openedListeners do
+			task.spawn(listener, name)
+		end
 	end)
-	local research =
-		textButton(screen, "ResearchButton", "RESEARCH", UDim2.fromOffset(120, 32), UDim2.new(1, -262, 0, 90))
-	research.BackgroundColor3 = C.Panel
-	research.BackgroundTransparency = 0.2
-	research.Activated:Connect(function()
-		toggle("Research")
-	end)
-end
-
-local function buildPanel()
-	local screen = Hud.screen()
-	panel = Hud.panel(
-		screen,
-		"ResearchPanel",
-		UDim2.fromScale(0.94, 0.8),
-		UDim2.fromScale(0.5, 0.52),
-		Vector2.new(0.5, 0.5)
-	)
-	panel.BackgroundColor3 = rgb(12, 13, 15)
-	panel.BackgroundTransparency = 0.05
-	panel.Visible = false
-	panel.ZIndex = 5 -- full-screen panels draw above the HUD widgets (scanner readout)
-	local limit = Instance.new("UISizeConstraint")
-	limit.MaxSize = Vector2.new(720, 560)
-	limit.Parent = panel
-	Hud.label(panel, "Title", "FACILITY RESEARCH TERMINAL", 17, UDim2.fromOffset(16, 8), UDim2.new(1, -70, 0, 24))
-	local close = textButton(panel, "Close", "X", UDim2.fromOffset(44, 32), UDim2.new(1, -52, 0, 4))
-	close.TextSize = 18
-	close.Activated:Connect(function()
-		panel.Visible = false
-	end)
-
-	local tabs = Instance.new("ScrollingFrame")
-	tabs.Name = "Tabs"
-	tabs.Position = UDim2.fromOffset(12, 40)
-	tabs.Size = UDim2.new(1, -24, 0, 40)
-	tabs.BackgroundTransparency = 1
-	tabs.BorderSizePixel = 0
-	tabs.ScrollBarThickness = 3
-	tabs.ScrollingDirection = Enum.ScrollingDirection.X
-	tabs.AutomaticCanvasSize = Enum.AutomaticSize.X
-	tabs.CanvasSize = UDim2.new()
-	tabs.Parent = panel
-	local tabLayout = Instance.new("UIListLayout")
-	tabLayout.FillDirection = Enum.FillDirection.Horizontal
-	tabLayout.Padding = UDim.new(0, 6)
-	tabLayout.SortOrder = Enum.SortOrder.LayoutOrder
-	tabLayout.Parent = tabs
-	for i, name in TAB_ORDER do
-		local b = textButton(tabs, name, TAB_TEXT[name], UDim2.fromOffset(124, 34), UDim2.new())
-		b.LayoutOrder = i
-		b.Activated:Connect(function()
-			currentTab = name
-			render()
-		end)
-		tabButtons[name] = b
+	tabs:Select("Shop")
+	window.OnOpened = function()
+		refresh()
+		for _, listener in openedListeners do
+			task.spawn(listener, tabs.Selected)
+		end
 	end
-
-	list = Instance.new("ScrollingFrame")
-	list.Name = "List"
-	list.Position = UDim2.fromOffset(12, 86)
-	list.Size = UDim2.new(1, -20, 1, -96)
-	list.BackgroundTransparency = 1
-	list.BorderSizePixel = 0
-	list.ScrollBarThickness = 6
-	list.AutomaticCanvasSize = Enum.AutomaticSize.Y
-	list.CanvasSize = UDim2.new()
-	list.Parent = panel
-	local layout = Instance.new("UIListLayout")
-	layout.Padding = UDim.new(0, 6)
-	layout.SortOrder = Enum.SortOrder.LayoutOrder
-	layout.Parent = list
 end
 
 ---------------------------------------------------------------------------
@@ -553,7 +747,7 @@ local function attachTerminalPrompts()
 		prompt.RequiresLineOfSight = true
 		prompt.Parent = part
 		prompt.Triggered:Connect(function()
-			open(if kind == "Shop" then "Equipment" else "Research")
+			EconomyController:Open(if kind == "Shop" then "Shop" else "Research")
 		end)
 	end
 end
@@ -561,6 +755,8 @@ end
 ---------------------------------------------------------------------------
 -- Network
 ---------------------------------------------------------------------------
+
+local updateListeners: { (State) -> () } = {}
 
 local function onUpdate(data: any)
 	if typeof(data) ~= "table" then
@@ -571,8 +767,10 @@ local function onUpdate(data: any)
 	state.IncomePerMinute = tonumber(data.IncomePerMinute) or 0
 	state.Owned = if typeof(data.Owned) == "table" then data.Owned else {}
 	state.Research = if typeof(data.Research) == "table" then data.Research else nil
-	renderHud()
-	render()
+	refresh()
+	for _, listener in updateListeners do
+		task.spawn(listener, state)
+	end
 end
 
 local function onFeedback(kind: string, data: any)
@@ -581,25 +779,25 @@ local function onFeedback(kind: string, data: any)
 	end
 	if kind == "Purchased" then
 		Hud.toast(
-			`INSTALLED: {string.upper(tostring(data.Name))}  -{credits(tonumber(data.Price) or 0)} CR`,
+			`INSTALLED: {string.upper(tostring(data.Name))}  -{number(tonumber(data.Price) or 0)} CR`,
 			C.Good,
 			3.5
 		)
 	elseif kind == "Refused" then
-		Hud.toast(string.upper(tostring(data.Text)), C.Bad, 3)
+		Hud.toast(string.upper(tostring(data.Text)), C.Warn, 3)
 	elseif kind == "ContractComplete" then
 		Hud.toast(
-			`CONTRACT COMPLETE: {string.upper(tostring(data.Title))}  +{credits(tonumber(data.Reward) or 0)} CR`,
+			`CONTRACT COMPLETE: {string.upper(tostring(data.Title))}  +{number(tonumber(data.Reward) or 0)} CR`,
 			C.Good,
 			4.5
 		)
 	elseif kind == "RankUp" then
-		Hud.toast(`PROMOTED: {string.upper(tostring(data.Name))}`, C.Hazard, 5)
+		Hud.toast(`PROMOTED: {string.upper(tostring(data.Name))}`, C.Amber, 5)
 	elseif kind == "Discovered" then
 		local def = AnomalyDefinitions.get(tostring(data.AnomalyId))
 		if def then
 			Hud.toast(
-				`ANOMALY DISCOVERED: {def.Id} {string.upper(def.DisplayName)}`,
+				`NEW ARCHIVE ENTRY: {def.Id} {string.upper(def.DisplayName)}`,
 				AnomalyDefinitions.Rarities[def.Rarity].Color,
 				4
 			)
@@ -612,25 +810,54 @@ function EconomyController:Init(registry: { [string]: any })
 end
 
 function EconomyController:Start()
-	buildHud()
-	buildPanel()
-	renderHud()
+	buildWindow()
 	NetController:On("EconomyUpdate", onUpdate)
 	NetController:On("EconomyFeedback", onFeedback)
-	NetController:On("ContainmentDashboard", function(data: any)
-		if typeof(data) == "table" then
-			dashboard = data
-			if currentTab == "Research" then
-				render()
-			end
+	ContextActionService:BindAction("CTU_Terminal", function(_, inputState)
+		if inputState == Enum.UserInputState.Begin then
+			EconomyController:Toggle()
 		end
-	end)
+		return Enum.ContextActionResult.Pass
+	end, false, Enum.KeyCode.T)
 	task.spawn(function()
 		while true do
 			attachTerminalPrompts()
 			task.wait(2)
 		end
 	end)
+end
+
+---------------------------------------------------------------------------
+-- API (HudController, TutorialController)
+---------------------------------------------------------------------------
+
+function EconomyController:Open(tab: string?)
+	if tab then
+		tabs:Select(LEGACY_TAB[tab] or tab)
+	end
+	window:Open()
+end
+
+function EconomyController:Toggle(tab: string?)
+	if window:IsOpen() and (tab == nil or tabs.Selected == tab) then
+		window:Close()
+	else
+		self:Open(tab)
+	end
+end
+
+function EconomyController:GetState(): State
+	return state
+end
+
+-- Called with the new state after every EconomyUpdate.
+function EconomyController:OnUpdate(listener: (State) -> ())
+	table.insert(updateListeners, listener)
+end
+
+-- Called with the tab name whenever the terminal is opened or the tab changes.
+function EconomyController:OnOpened(listener: (string) -> ())
+	table.insert(openedListeners, listener)
 end
 
 return EconomyController

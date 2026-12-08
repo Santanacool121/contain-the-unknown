@@ -115,6 +115,13 @@ One currency, **Research Credits (CR)**, earned only through play. No Robux, gam
 - **Everything:** all upgrades together cost 70,000 CR (plus 3,950 CR from contracts available once). At a typical 400–560 CR/min that is ≈ 2–3 hours of active play in one session. Facility Director (8,000 XP) is a long-term goal for when progress is saved (Phase 6).
 - All values live in `EconomyConfig`; a test checks that the first upgrade stays inside 8–20 minutes.
 
+## Saved progress and onboarding (approved for Phase 6 prototype)
+
+- **Saved:** credits, upgrades (including chambers C/D), rank and XP, archive, contracts, captured anomalies, contained anomalies with their stability, tutorial progress and settings. The facility comes back on whichever plot is free.
+- **While offline:** nothing changes. No decay, no income. An anomaly that had escaped when you left is back in its chamber at 35 % stability and needs maintenance at once; you get nothing for it.
+- **Tutorial:** 10 short steps from arriving at the facility to buying the first upgrade; skippable (with a confirmation) and restartable from Settings.
+- **Interface:** industrial terminal style (charcoal, metal, amber, white; red only for danger). HUD at the edges, nothing in the centre of the screen.
+
 ## Open questions (TBD)
 
 - Setting, lore and tone of the universe.
@@ -125,11 +132,10 @@ One currency, **Research Credits (CR)**, earned only through play. No Robux, gam
 - Containment requirements and how they are met.
 - Long-term economy beyond Phase 5 (more upgrades, sinks, what carries over between sessions).
 - Co-operation and competition between players in the same server.
-- Facility persistence between sessions; what expansions exist and how they are unlocked.
+- What further expansions exist and how they are unlocked.
 - Whether players may enter other players' facilities (currently anyone can walk in; only modification is owner-only).
 - What happens when a server is full (currently: the extra player waits at HQ until a plot frees up).
 - More exploration zones beyond Blackwood; damage/health tied to danger levels.
-- Saving and progression between sessions.
 - Monetisation (if any).
 
 ## Change history
@@ -141,3 +147,4 @@ One currency, **Research Credits (CR)**, earned only through play. No Robux, gam
 | 2026-12-07 | Added the Blackwood Exclusion Zone, first three anomalies and capture (Phase 3 brief). |
 | 2026-12-07 | Added containment, stability and breaches (Phase 4 brief). |
 | 2026-12-07 | Added the research economy: credits, income, contracts, upgrades, ranks, archive and balance analysis (Phase 5 brief). |
+| 2026-12-08 | Added saved progress, offline rules, tutorial and interface style (Phase 6 brief). |

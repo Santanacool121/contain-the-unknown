@@ -11,6 +11,7 @@ local Lights = {}
 
 export type CeilingOptions = {
 	Cold: boolean?,
+	Shadows: boolean?, -- default false: one shadow-casting fixture per room is enough
 	Brightness: number?,
 	Range: number?,
 }
@@ -41,7 +42,7 @@ function Lights.ceiling(parent: Instance, cf: CFrame, length: number, options: C
 	light.Range = opts.Range or 20
 	light.Brightness = opts.Brightness or 1.4
 	light.Color = if opts.Cold then Theme.LightColors.Cold else Theme.LightColors.Warm
-	light.Shadows = true
+	light.Shadows = opts.Shadows == true
 	light.Parent = strip
 end
 

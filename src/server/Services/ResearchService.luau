@@ -26,6 +26,7 @@ local Validate = require(Shared.Net.Validate)
 
 local Server = script.Parent.Parent
 local Progression = require(Server.Economy.Progression)
+local AnomalyModels = require(Server.Anomalies.AnomalyModels)
 
 local log = Logger.new("ResearchService")
 
@@ -116,7 +117,39 @@ function ResearchService:Init(services: { [string]: any })
 	NetService:Connect("ScanDiscover", Validate.Args(Validate.String(32)), onScanDiscover)
 end
 
+-- Static, anchored copies of every anomaly model for the client archive's 3D
+-- preview (ReplicatedStorage.AnomalyPreviews). Untagged and without movers or
+-- lights, so they are inert. The client shows one only once it is discovered.
+local function buildPreviews()
+	local folder = Instance.new("Folder")
+	folder.Name = "AnomalyPreviews"
+	for _, def in AnomalyDefinitions.List do
+		local ok, model = pcall(AnomalyModels.build, def, CFrame.new(), "preview")
+		if not ok then
+			log:Warn(`No archive preview for {def.Id}: {model}`)
+			continue
+		end
+		model.Name = def.Id
+		for _, tag in model:GetTags() do
+			model:RemoveTag(tag)
+		end
+		for _, d in model:GetDescendants() do
+			if d:IsA("Constraint") or d:IsA("Light") or d:IsA("Script") or d:IsA("ParticleEmitter") then
+				d:Destroy()
+			elseif d:IsA("BasePart") then
+				d.Anchored = true
+				d.CanCollide = false
+				d.CanQuery = false
+				d.CanTouch = false
+			end
+		end
+		model.Parent = folder
+	end
+	folder.Parent = ReplicatedStorage
+end
+
 function ResearchService:Start()
+	buildPreviews()
 	-- Progression is opened from the saved profile by DataService (ProfileSections).
 	Players.PlayerRemoving:Connect(function(player: Player)
 		if DataService then

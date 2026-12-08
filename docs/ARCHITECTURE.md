@@ -312,7 +312,7 @@ All balance values are in `Shared/Economy/EconomyConfig` (frozen; shared so the 
 
 - Every account change goes through `Ledger:Credit` / `Ledger:Debit` with a reason and is kept in a bounded log (50 entries). Amounts must be positive whole numbers; debits never go below zero.
 - One-time rewards pass a `once` id (`Contract:<id>`); a second credit with the same id is refused (`Duplicate`).
-- Accounts open on join with `StartingBalance` (500) and close on leave. **Session only** — nothing is saved until Phase 6.
+- Accounts open on join with `StartingBalance` (500) and close on leave. Since Phase 6 the account is opened from the saved profile.
 
 ### Income
 
@@ -343,6 +343,58 @@ All balance values are in `Shared/Economy/EconomyConfig` (frozen; shared so the 
 ### Debug tools in published servers
 
 `DebugAccess.enabled()` is the only gate: it needs `RunService:IsStudio()` **and** `Config.DEBUG`. Both debug hooks (`CTU_ContainmentDebug`, `CTU_EconomyDebug`) are BindableFunctions in ServerStorage, which clients cannot see, and no remote carries a debug command. `tests/specs/debug.spec.luau` checks the gate, the remote list and that services use `DebugAccess` rather than calling `IsStudio` themselves. `CTU_EconomyDebug` supports `Grant(player, amount)` and `State(player)`.
+
+## Saved progress (Phase 6)
+
+Rules are pure modules in `Server/Data` (tested in Lune with a mock DataStore); `DataService` wires them to Roblox.
+
+### Profile schema (Version 1)
+
+| Section | Contents |
+| --- | --- |
+| `Version`, `SavedAt`, `SaveCount` | schema version, last save time, number of saves |
+| `Economy` | `Balance`, `Earned`, `Spent`, `Once` (one-time reward ids), `Owned` (upgrade ids) |
+| `Research` | `Xp`, `Discovered`, `Contained`, `Contracts` (progress, done, counted uids), `ResearchCarry`, `Helped` |
+| `Inventory` | `Capacity`, `Items` (`Uid`, `AnomalyId`, `CapturedAt`) |
+| `Chambers` | by slot A–D: `Uid`, `AnomalyId`, `State` (Contained/Breached), `Stability`, `NeedActive` |
+| `Tutorial` | `Step`, `Done`, `Skipped` |
+| `Settings` | `ReduceMotion`, `ShowHints`, `HudScale` (0.8–1.3) |
+
+No plot or facility number is stored: chambers are saved by slot and rebuilt on whichever plot the player gets. `ProfileSchema.migrate` upgrades older versions step by step; `reconcile` drops unknown fields, fills defaults, clamps numbers (`MaxBalance`, `MaxXp`) and removes ids that are not in the catalog.
+
+### Protection
+
+- **Namespaces:** `DataConfig.StoreNames` — DEV for Studio and any place not in `ProductionPlaceIds` (empty until release), PROD otherwise. An unpublished place uses `MemoryStore` (in memory, lost on stop).
+- **Session lock:** `ProfileStore` writes `Lock = { Session, Time }` (session = job id + GUID) inside `UpdateAsync`; another server waits (`LockRetries` × `LockRetryDelay`) and a lock older than `LockTimeout` (600 s) is treated as stale. Every save checks the lock is still ours; if not, the player is kicked rather than overwriting newer data.
+- **Retries:** failed requests retry with backoff `BackoffBase × 2^(n-1)`, capped at 16 s, up to 5 attempts, after waiting for `GetRequestBudgetForRequestType`.
+- **Failed load:** status `Failed` with RETRY / LEAVE; the player is never given a blank profile that could overwrite the real one, and nothing is saved for them. Captures are refused (`NotReady`) until the profile is loaded.
+- **Saving:** autosave every 120 s (players spread 4 s apart), on leave (snapshot taken by `DataService:Capture` before services forget the player), and in `BindToClose`. Saves increment `SaveCount`.
+
+### Load order
+
+`DataService` loads the profile, then `ProfileSections.applyAccount` (economy, research, inventory), `EconomyService:ApplyEffects` (upgrades, chambers C/D) and `ContainmentService:RestoreChambers` (`ProfileSections.applyChambers` → Restored / Recovered / Kept / Dropped). `TutorialService` reads `GetSection("Tutorial")` after `OnLoaded`.
+
+### Offline rules (`OfflineRules`)
+
+No time-based effects: no decay and no income while away. Contained chambers return with the saved stability and need plus the normal return grace. A chamber that was breached when saved returns contained at `BreachRecoveryStability` (35 %) with its need active and no rewards. The escaped anomaly is removed from the world on leave and never released to the wild, so its uid stays unique.
+
+### UI framework (client)
+
+`Ui/Theme` holds colours, fonts, sizes and the player's settings (with a `SettingsChanged` event); `Ui/Components` builds buttons, chips, rows, lists, tabs, progress bars, windows and confirmation dialogs. Windows update rows in place. `Hud.scaled` applies a UIScale from the viewport (0.7–1) times `HudScale`. Controllers: `HudController`, `ProfileController` (loading/failed overlay, settings), `EconomyController` (terminal), `InventoryController` (cells), `ContainmentController` (dashboard).
+
+### Networking (Phase 6 remotes)
+
+| Remote | Direction | Args | Rate limit |
+| --- | --- | --- | --- |
+| `ProfileStatus` | S→C | status (Loading, Loaded, Retrying, Failed), { Message, Settings } | — |
+| `ProfileRetry` | C→S | none | 2 / 10 s |
+| `UpdateSetting` | C→S | key (one of the settings), value (checked against `SettingsSpec`) | 10 / 5 s |
+| `TutorialUpdate` | S→C | { Active, Step, Count, Title, Text, Done, Skipped } | — |
+| `TutorialAction` | C→S | Skip, OpenedShop, Restart | 6 / 5 s |
+
+### Studio debug hook
+
+`CTU_DataDebug` (Studio only, through `DebugAccess`): `State`, `Save`, `Peek`, `PeekId`, and `Reload [userId]`, which saves and releases the profile, clears the player from every service, assigns a **different** plot and loads the profile again, so reconstruction can be tested in a single-player session.
 
 ## Coding conventions
 
@@ -395,3 +447,13 @@ All balance values are in `Shared/Economy/EconomyConfig` (frozen; shared so the 
 | 38 | 2026-12-07 | One `DebugAccess` gate for all debug tools | One place to audit; a test fails if a service checks `IsStudio` on its own. |
 | 39 | 2026-12-07 | Control-room console prompt requires line of sight | It reached through the wall and hid chamber B's F-key maintenance prompts (Roblox shows one prompt per key). |
 | 40 | 2026-12-07 | Full-screen panels drawn above HUD widgets (ZIndex 5), toasts above both (10) | The scanner readout overlapped the research terminal. |
+| 41 | 2026-12-08 | Own DataService (session lock in the record, `UpdateAsync` only) instead of a third-party profile library | Brief: no untrusted dependencies; the rules are small and fully tested with a mock store. |
+| 42 | 2026-12-08 | Separate DEV and PROD stores chosen by place id allow-list | Studio and test places can never touch real player data. |
+| 43 | 2026-12-08 | A failed load shows Retry/Leave and saves nothing | Never overwrite a real profile with defaults. |
+| 44 | 2026-12-08 | Chambers saved by slot, no plot number | Facility can be rebuilt on any free plot. |
+| 45 | 2026-12-08 | No offline decay or income | Deterministic, no reason to log off at a good moment, no punishment for being away. |
+| 46 | 2026-12-08 | Breach on leave becomes recovery (35 %, need active, no rewards) | Disconnecting during a breach must never beat recapturing (70 %). |
+| 47 | 2026-12-08 | Tutorial steps checked on the server from game facts | Cannot be skipped by a modified client except through the explicit Skip; works per player. |
+| 48 | 2026-12-08 | Shared Theme + Components for all windows; rows updated in place | Consistent look; less work per update (closes the rebuild issue #26). |
+| 49 | 2026-12-08 | Small parts and most lights do not cast shadows | Shadow lights: hub 22 → 7, facility 13 → 6, with the same look. |
+| 50 | 2026-12-08 | Debug reload reassigns to a different plot and respawns through SpawnService | Tests reconstruction on another plot without a second player. |

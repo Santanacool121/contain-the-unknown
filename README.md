@@ -130,7 +130,7 @@ The HUD at the top right shows your **Research Credits** (CR), income per minute
 2. Aim the scanner at a species you have not met yet: the server confirms the discovery (toast) and the ARCHIVE entry unlocks. Storing a species also unlocks it.
 3. Contracts complete on their own (toast and credits): catch 3 Blobs, discover a Watcher, contain a Void, 5 maintenance actions, help recapture someone's escaped anomaly, keep a chamber above 75 % for 5 minutes.
 4. Buy upgrades inside your own facility. Without enough credits the button shows `NEED x`. Scanner upgrades shorten captures (Improved 15 %, Advanced 30 %; they do not stack) and recolour the scanner; Inventory Expansion raises CELLS to 8; facility upgrades add braces to the chambers, feeders over the hatches and a backup generator in the equipment room. Chambers C and D are built in the rear expansion bay and work like A and B (dashboard, maintenance, breaches, recapture).
-5. Everything is session-only: leaving resets credits, upgrades and rank.
+5. Since Phase 6, credits, upgrades and rank are saved (see below).
 
 Balance values are in `src/shared/Economy/EconomyConfig.luau`. In Studio, `ServerStorage.CTU_EconomyDebug` can `Grant` credits and print `State` (see docs/ARCHITECTURE.md).
 
@@ -139,6 +139,16 @@ Balance values are in `src/shared/Economy/EconomyConfig.luau`. In Studio, `Serve
 1. A purchase made while standing in another player's facility is refused (`NotAtFacility`); upgrades and chambers only change the buyer's own facility.
 2. Storing into another player's chamber is refused (`NotOwner`).
 3. When a player leaves, their balance, upgrades, extra chambers and visuals are removed and the facility is reset for the next owner.
+
+## Phase 6 playtest: saving, tutorial and interface
+
+Progress is saved. In Studio (unpublished place) saves go to an in-memory development store that is cleared when Play stops; a published test place uses the `CTU_Players_DEV_v1` DataStore (enable *Studio Access to API Services*).
+
+1. On join a loading screen appears until your profile is loaded; if loading fails you get **RETRY** and **LEAVE**.
+2. The tutorial card at the top left walks through 10 steps; **SKIP** asks for confirmation. Restart it from **SETTINGS**, which also has Reduce motion, Show hints and HUD scale.
+3. Keys: **T** terminal (Shop, Contracts, Archive, Research), **B** containment cells, **C** containment control. Purchases of 5,000 CR or more ask for confirmation.
+4. Reconstruction test (Studio command bar, Server view): `game.ServerStorage.CTU_DataDebug:Invoke("Reload", "<player>")` saves, clears and reloads your profile on a different plot. Check credits, upgrades, chambers and the tutorial step came back.
+5. Leaving during a breach: on return the anomaly is back in its chamber at 35 % with maintenance needed, and no rewards.
 
 ## Everyday commands
 

@@ -36,7 +36,10 @@ local function apply(part: BasePart, props: BlockProps)
 		part.CanCollide = false
 		part.CanQuery = false
 	end
-	if props.CastShadow == false then
+	-- Small details (trim, bolts, screens) cast no shadow unless asked to: their
+	-- shadows are barely visible and every caster costs shadow-map time (Phase 6).
+	local size = part.Size
+	if props.CastShadow == false or (props.CastShadow == nil and math.max(size.X, size.Y, size.Z) < 1.5) then
 		part.CastShadow = false
 	end
 	part.Parent = props.Parent

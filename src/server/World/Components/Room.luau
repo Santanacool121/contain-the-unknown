@@ -87,7 +87,12 @@ function Room.build(parent: Instance, cf: CFrame, spec: RoomSpec, openings: { Ro
 			local pos = if alongZ then Vector3.new(0, h - 0.4, p) else Vector3.new(p, h - 0.4, 0)
 			-- Fixture strips run across the long axis.
 			local rot = if alongZ then CFrame.identity else CFrame.Angles(0, math.pi / 2, 0)
-			Lights.ceiling(model, cf * CFrame.new(pos) * rot, fixtureLength, { Cold = spec.ColdLights })
+			Lights.ceiling(
+				model,
+				cf * CFrame.new(pos) * rot,
+				fixtureLength,
+				{ Cold = spec.ColdLights, Shadows = i == 1 } -- one shadow caster per room (Phase 6)
+			)
 		end
 	end
 

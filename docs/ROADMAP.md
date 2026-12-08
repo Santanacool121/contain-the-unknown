@@ -72,11 +72,22 @@ Out of scope for Phase 4 (by brief): passive income, purchases, monetisation, sa
 
 Out of scope for Phase 5 (by brief): saving progress (Phase 6), monetisation of any kind.
 
+## Phase 6 — Saved progress, UI framework and onboarding ✅ (2026-12-08)
+
+- [x] DataService: versioned schema, migrations, reconciliation; session locking; autosave, save on leave and shutdown; retries with backoff and request budget; safe failed-load screen (Retry/Leave); separate DEV and PROD stores
+- [x] Saved credits, upgrades, rank/XP, archive, contracts, inventory, chambers, tutorial and settings; facility rebuilt on any plot
+- [x] Offline containment: no decay or income while away; breach on leave becomes a safe recovery state
+- [x] Industrial UI framework (theme + components), new HUD, terminal, cells, dashboard, settings windows; responsive scaling
+- [x] 10-step tutorial: saved, skippable, multiplayer-safe
+- [x] Performance pass on shadows and UI updates
+- [x] Automated tests (210) and Studio save / reload / different-plot verification
+
+Out of scope for Phase 6 (by brief): monetisation, new anomalies, new zones.
+
 ## Later phases (to be defined)
 
 Placeholders in core-loop order. Scope, order and details are decided by design and approval, not here.
 
-- Player data and saving (Phase 6: credits, upgrades, rank, archive)
 - Exploration environments
 - Anomaly framework (behaviours, requirements, risks)
 - Capture

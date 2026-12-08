@@ -2,6 +2,34 @@
 
 Newest entries first. Add an entry after each development milestone: what changed, how it was tested, and anything left open.
 
+## 2026-12-08 — Phase 6: saved progress, UI framework and onboarding
+
+**Done**
+
+- **DataService** (Priority 90): one profile per player in a DataStore (`CTU_Players_DEV_v1` in Studio and test places, `CTU_Players_PROD_v1` only for place ids listed in `DataConfig.ProductionPlaceIds`; an unpublished place falls back to an in-memory store). Versioned schema (`ProfileSchema`, Version 1) with migrations and reconciliation: unknown fields dropped, missing ones defaulted, every value clamped and checked against the catalog (anomaly ids, upgrade ids, contracts, capacity).
+- **Protection:** session lock in the record (`Lock` = session id + time; stale after 600 s), held through `UpdateAsync`; a second server waits and retries, then the load fails safely. Requests retry with exponential backoff (1→16 s, 5 attempts) and wait for request budget. Autosave every 120 s (spread across players), save on leave, `BindToClose` saves everyone (25 s). Losing the lock kicks the player instead of overwriting newer data. A failed load never gives a fresh profile: the player sees **RETRY / LEAVE** and nothing is saved for them.
+- **What is saved:** credits (balance, earned, spent, once-ids), owned upgrades, XP, discoveries, contained species, contract progress, inventory items (uids kept), chambers by slot, tutorial step, settings. **No plot number**: the facility is rebuilt on whichever plot is free.
+- **Offline containment (`OfflineRules`):** no decay and no income while away; contained anomalies come back with exactly the saved stability and need, plus the usual return grace. An anomaly that was breached when the owner left comes back in its chamber in a **recovery state** (35 % stability, need active), with no XP, contract progress or credits, so leaving during a breach is never better than recapturing (70 %).
+- **TutorialService** (Priority 95): 10 server-checked steps (facility, scanner, zone, discover, capture, return, store, income, maintain, shop), saved, skippable with a confirmation, restartable from Settings, per player (works with several players).
+- **UI framework** (`Ui/Theme`, `Ui/Components`): charcoal and metal panels, amber accents, white text, red only for danger; buttons, chips, tabs, lists, progress bars, windows and confirmation dialogs; 40 px touch targets; UIScale from the viewport (0.7–1) times the HudScale setting; Reduce motion turns tweens off.
+- **HUD:** status card at the top right (credits, income/min, rank, XP bar, cells), menu buttons TERMINAL [T], CELLS [B], CONTROL [C], SETTINGS; objective card at the top left (tutorial step or next contract); up to three warnings. The centre of the screen stays clear.
+- **Windows:** FACILITY TERMINAL (Shop with details, requirements, funds and confirmation from 5,000 CR; Contracts; Archive with a 3D preview and CLASSIFIED entries for undiscovered species; Research); CONTAINMENT CELLS (list and detail); CONTAINMENT CONTROL dashboard updated in place with an emergency strip and LOCATE DEVICE; Settings; loading and failed-load overlay.
+- **Performance pass:** parts under 1.5 studs no longer cast shadows; only the first ceiling fixture in a room and every third hub street lamp cast shadows. Shadow-casting lights: hub 22 → 7, facility 13 → 6. Dashboard and shop rows update in place instead of being rebuilt (KNOWN_ISSUES #26 closed). New budgets in `world.spec`.
+- Decisions: ARCHITECTURE.md decision log #41–#50.
+
+**Fixed during Studio verification**
+
+- A debug profile reload put the player back on the same plot; `FacilityService:DebugReassign` now holds the old plot while assigning, so reconstruction is always tested on a different plot.
+- After that reload the character spawned at HQ ("Character appeared near HQ instead of facility 2"); the reload now respawns through `SpawnService:Respawn`, which places the character at the facility.
+
+**Tested**
+
+- `stylua src tests`, `selene src` (0 errors, 0 warnings), `rojo build`: pass.
+- `lune run tests/run`: **210 passed, 0 failed** (168 before; 42 new in `data.spec`: schema defaults, migration, reconciliation and clamping, mock-DataStore load/save/release, session locking, stale locks, lock loss, retries and failed loads, saved progress round trips, offline containment and breach recovery, tutorial steps, skip and restart).
+- **Studio single player (in-memory DEV store):** 30,000 CR granted, a Blob and a Watcher given, the Blob stored in chamber A (stability set to 63.2). ImprovedScanner and Chamber C bought through the terminal (1:C built); HUD scale 1.1 applied. Debug reload: profile saved and released, facility 1 cleared, **facility 2** assigned, chamber 2:C rebuilt, chamber A restored, profile loaded (19,017 CR, 1 item, both upgrades, tutorial step 2, settings kept), character placed at facility 2. Shutdown path: "saved (released)" and "BindToClose completed".
+
+**Open:** KNOWN_ISSUES #28–#31.
+
 ## 2026-12-07 — Phase 5: research economy and facility upgrades
 
 **Phase 4 finalization (verified live in Studio, no debug acceleration)**

@@ -10,16 +10,21 @@ local SERVER = "ServerScriptService.Server"
 local BUDGET = {
 	PartsPerFacility = 340, -- Phase 4: chamber glass cells + 4 devices per chamber (+26)
 	LightsPerFacility = 24,
-	ShadowLightsPerFacility = 13,
+	ShadowLightsPerFacility = 6, -- Phase 6: one shadow-casting ceiling light per room
+	ShadowLightsHub = 8, -- Phase 6: every third street lamp
+	ShadowPartsPerFacility = 240, -- Phase 6: small details cast no shadow
 	WorldParts = 260, -- hub without facilities
 	PartsPerUpgradedFacility = 520, -- Phase 5: both expansion chambers and every upgrade visual
 }
 
 local function stats(root)
-	local s = { parts = 0, lights = 0, shadowLights = 0, unanchored = 0, touchable = 0, guis = 0 }
+	local s = { parts = 0, lights = 0, shadowLights = 0, shadowParts = 0, unanchored = 0, touchable = 0, guis = 0 }
 	for _, d in root:GetDescendants() do
 		if d:IsA("BasePart") then
 			s.parts += 1
+			if d.CastShadow and d.Transparency < 1 then
+				s.shadowParts += 1
+			end
 			if not d.Anchored then
 				s.unanchored += 1
 			end
@@ -93,6 +98,7 @@ return function(ctx)
 				string.format("        hub: %d parts, %d lights (%d with shadows)", s.parts, s.lights, s.shadowLights)
 			)
 			Test.lessOrEqual(s.parts, BUDGET.WorldParts, "hub parts")
+			Test.lessOrEqual(s.shadowLights, BUDGET.ShadowLightsHub, "hub shadow-casting lights")
 		end)
 	end)
 
@@ -201,8 +207,9 @@ return function(ctx)
 			local s = stats(model)
 			print(
 				string.format(
-					"        facility: %d parts, %d lights (%d with shadows), %d SurfaceGuis; x8 = %d parts",
+					"        facility: %d parts (%d cast shadows), %d lights (%d with shadows), %d SurfaceGuis; x8 = %d parts",
 					s.parts,
+					s.shadowParts,
 					s.lights,
 					s.shadowLights,
 					s.guis,
@@ -212,6 +219,7 @@ return function(ctx)
 			Test.lessOrEqual(s.parts, BUDGET.PartsPerFacility, "parts per facility")
 			Test.lessOrEqual(s.lights, BUDGET.LightsPerFacility, "lights per facility")
 			Test.lessOrEqual(s.shadowLights, BUDGET.ShadowLightsPerFacility, "shadow-casting lights per facility")
+			Test.lessOrEqual(s.shadowParts, BUDGET.ShadowPartsPerFacility, "shadow-casting parts per facility")
 		end)
 
 		Test.it("logs no errors while building", function()
