@@ -219,16 +219,21 @@ local function refreshUi(now: number)
 	local t = target
 	local disguised = t ~= nil and t.Model:GetAttribute(Keys.Attributes.Disguised) == true
 	if t and disguised then
-		-- A disguised Mimic reads as a person with odd readings, never by name.
+		-- A disguised Mimic reads as a person with odd readings, never by name; an
+		-- unverified Echo signal could be the Echo or one of its false copies.
 		if analysing == nil or analysing.Uid ~= t.Uid then
 			analysing = { Uid = t.Uid, Since = now }
 		end
 		local seconds = now - analysing.Since
-		targetLabel.Text = "UNIDENTIFIED // STAFF SIGNAL"
+		local revealTime = t.Def.Tuning.RevealTime or 2.5
+		local concealedLabel = t.Def.Capture.ConcealedLabel
+		targetLabel.Text = if concealedLabel then concealedLabel else "UNIDENTIFIED // STAFF SIGNAL"
 		targetLabel.TextColor3 = Hud.Colors.Hazard
 		detailLabel.Text = if seconds < 1
-			then "IRREGULAR READINGS. HOLD THE SCANNER ON THEM"
-			else string.format("ANALYSING... %d%%", math.min(99, math.floor(seconds / 2.5 * 100)))
+			then (if concealedLabel
+				then "REAL OR FALSE? HOLD THE SCANNER ON IT"
+				else "IRREGULAR READINGS. HOLD THE SCANNER ON THEM")
+			else string.format("ANALYSING... %d%%", math.min(99, math.floor(seconds / revealTime * 100)))
 		detailLabel.TextColor3 = Hud.Colors.Text
 	elseif t then
 		analysing = nil

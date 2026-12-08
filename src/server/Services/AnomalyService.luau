@@ -95,20 +95,36 @@ type Record = {
 	Escape: EscapeInfo?,
 	Disguised: boolean, -- Mimic: concealed until revealed by scanning
 	Growths: { Model }, -- Shard: crystals it grew in the wild (scenery)
+	Zone: ZoneState?, -- the exploration zone it lives in (nil while escaped)
+	-- Echo (Phase 7B): a false signal is a record of its own with Decoy = true and
+	-- Source = the real Echo; the Echo keeps its live false signals in Decoys.
+	-- False signals never count towards spawn limits and never escape.
+	Decoy: boolean,
+	Source: Record?,
+	Decoys: { Record },
+}
+
+-- One per exploration zone (Phase 7B: Blackwood and The Hollow Mines). Each has
+-- its own spawner, spawn timer and empty-zone timer.
+type ZoneState = {
+	Built: ZoneBuilder.BuiltZone,
+	Spawner: AnomalySpawner.Spawner,
+	LastPlayerAt: number,
+	NextSpawnCheck: number,
 }
 
 type PlayerSnapshot = {
 	Player: Player,
 	Root: Vector3,
 	Eye: Vector3,
-	InZone: boolean,
+	Zone: string?, -- name of the exploration zone the player is in
 	HasScanner: boolean, -- the containment scanner is equipped
 }
 
 local records: { [string]: Record } = {}
 local behaviors: { [string]: Common.Behavior } = {}
-local zone: ZoneBuilder.BuiltZone
-local spawner: AnomalySpawner.Spawner
+local zoneStates: { ZoneState } = {}
+local zoneByName: { [string]: ZoneState } = {}
 local folder: Folder
 local rng = Rng.new()
 local nextUid = 0
@@ -117,8 +133,6 @@ local snapshots: { PlayerSnapshot } = {}
 local sightParams = RaycastParams.new()
 local obstacleParams = RaycastParams.new()
 obstacleParams.RespectCanCollide = true
-local lastPlayerInZoneAt = -math.huge
-local nextSpawnCheck = 0
 
 local pulseListeners: { (position: Vector3, radius: number, duration: number) -> () } = {}
 local disruptListeners: { (players: { Player }, duration: number) -> () } = {}
@@ -135,7 +149,10 @@ local function inRect(p: Vector3, r: Rect): boolean
 end
 
 local function clampToBounds(record: Record, p: Vector3): Vector3
-	local b = if record.Escape then record.Escape.Bounds else zone.AnomalyBounds
+	local b = if record.Escape then record.Escape.Bounds elseif record.Zone then record.Zone.Built.AnomalyBounds else nil
+	if b == nil then
+		return p
+	end
 	return Vector3.new(math.clamp(p.X, b.MinX, b.MaxX), p.Y, math.clamp(p.Z, b.MinZ, b.MaxZ))
 end
 
@@ -154,6 +171,15 @@ local function setAttributeIfChanged(instance: Instance, name: string, value: an
 	end
 end
 
+local function zoneAt(p: Vector3): string?
+	for _, zs in zoneStates do
+		if ZoneBuilder.inRect(p, zs.Built.Bounds) then
+			return zs.Built.Name
+		end
+	end
+	return nil
+end
+
 local function snapshotPlayers()
 	table.clear(snapshots)
 	local exclude: { Instance } = { folder }
@@ -170,7 +196,7 @@ local function snapshotPlayers()
 				Player = player,
 				Root = root.Position,
 				Eye = eye,
-				InZone = ZoneBuilder.inRect(root.Position, zone.Bounds),
+				Zone = zoneAt(root.Position),
 				HasScanner = tool ~= nil and tool:HasTag(Keys.Tags.ContainmentScanner),
 			})
 		end
@@ -222,10 +248,10 @@ end
 -- Spawning and removal
 ---------------------------------------------------------------------------
 
-local function activeCounts(): ({ [string]: number }, number, { [string]: boolean })
+local function activeCounts(zs: ZoneState): ({ [string]: number }, number, { [string]: boolean })
 	local byDef, total, occupied = {}, 0, {}
 	for _, r in records do
-		if r.Escape == nil then
+		if r.Escape == nil and r.Zone == zs and not r.Decoy then
 			byDef[r.Def.Id] = (byDef[r.Def.Id] or 0) + 1
 			total += 1
 			occupied[r.PointId] = true
@@ -267,7 +293,7 @@ local function growCrystal(record: Record, now: number)
 	end)
 end
 
-local function spawnAnomaly(def: Definition, point: AnomalySpawner.SpawnPoint, now: number)
+local function spawnAnomaly(def: Definition, point: AnomalySpawner.SpawnPoint, now: number, zs: ZoneState)
 	nextUid += 1
 	local uid = Uid.new("A") -- unique across servers (anomalies are saved)
 	local cf = CFrame.new(point.Position + Vector3.new(0, def.Model.HoverHeight, 0))
@@ -297,11 +323,15 @@ local function spawnAnomaly(def: Definition, point: AnomalySpawner.SpawnPoint, n
 		Phase = rng:range(0, math.pi * 2),
 		Disguised = false,
 		Growths = {},
+		Zone = zs,
+		Decoy = false,
+		Source = nil,
+		Decoys = {},
 	}
 	if def.Capture.RequiresReveal then
 		setDisguised(records[uid], true)
 	end
-	spawner:MarkSpawned(point.Id, now)
+	zs.Spawner:MarkSpawned(point.Id, now)
 	log:Debug(`Spawned {def.Id} {def.DisplayName} ({uid}) at {point.Id}`)
 end
 
@@ -314,8 +344,19 @@ local function remove(record: Record, now: number, reason: string, delay: number
 	for _, crystal in record.Growths do
 		crystal:Destroy()
 	end
-	if record.Escape == nil then
-		spawner:MarkRemoved(record.Def.Id, now)
+	if record.Decoy then
+		local source = record.Source
+		if source then
+			local i = table.find(source.Decoys, record)
+			if i then
+				table.remove(source.Decoys, i)
+			end
+		end
+	elseif record.Escape == nil and record.Zone then
+		record.Zone.Spawner:MarkRemoved(record.Def.Id, now)
+	end
+	for _, d in table.clone(record.Decoys) do
+		remove(d, now, "its Echo is gone")
 	end
 	for _, listener in removedListeners do
 		task.spawn(listener, record.Uid)
@@ -330,13 +371,110 @@ local function remove(record: Record, now: number, reason: string, delay: number
 	end
 end
 
-local function trySpawn(now: number)
-	if now < nextSpawnCheck then
+-- Echo: a false signal at one of the zone's spawn points (always open floor), not
+-- too close to and not too far from the real Echo.
+local function spawnDecoy(source: Record, now: number)
+	local zs = source.Zone
+	if zs == nil or source.Escape then
 		return
 	end
-	nextSpawnCheck = now + AnomalyConfig.SpawnInterval
+	local t = source.Def.Tuning
+	local here = source.Root.Position
+	local taken = {}
+	for _, d in source.Decoys do
+		taken[d.Home] = true
+	end
+	local candidates = {}
+	for _, point in zs.Built.SpawnPoints do
+		local d = Common.flat(point.Position - here).Magnitude
+		if d >= 12 and d <= t.DecoyDistance * 2.5 and not taken[point.Position] then
+			table.insert(candidates, point)
+		end
+	end
+	local point = rng:pick(candidates)
+	if point == nil then
+		return
+	end
+	local uid = Uid.new("A")
+	local cf = CFrame.new(point.Position + Vector3.new(0, source.Def.Model.HoverHeight, 0))
+		* CFrame.Angles(0, rng:range(0, math.pi * 2), 0)
+	local model = AnomalyModels.build(source.Def, cf, uid)
+	local root = model.PrimaryPart :: BasePart
+	model.Parent = folder
+	pcall(root.SetNetworkOwner, root, nil)
+	local decoy: Record = {
+		Uid = uid,
+		Def = source.Def,
+		Behavior = source.Behavior,
+		Model = model,
+		Root = root,
+		Align = root:FindFirstChild("AlignPosition") :: AlignPosition,
+		Orient = root:FindFirstChild("AlignOrientation") :: AlignOrientation,
+		Machine = AnomalyStateMachine.new(source.Def.States, now, "Idle"),
+		Home = point.Position,
+		PointId = point.Id .. "~decoy",
+		Target = nil,
+		NextThink = now + rng:range(0, source.Def.ThinkInterval),
+		LastActiveAt = now,
+		Data = { Decoy = true, ExpireAt = now + t.DecoyLifetime },
+		CapturedBy = nil,
+		Removing = false,
+		Phase = rng:range(0, math.pi * 2),
+		Disguised = false,
+		Growths = {},
+		Zone = zs,
+		Decoy = true,
+		Source = source,
+		Decoys = {},
+	}
+	records[uid] = decoy
+	setDisguised(decoy, true)
+	table.insert(source.Decoys, decoy)
+	log:Debug(`{source.Def.Id} ({source.Uid}) projected a false signal ({uid}) at {point.Id}`)
+end
 
-	local byDef, total, occupied = activeCounts()
+-- Echo: a false signal is exposed (or fades). Clients show "FALSE SIGNAL" from the
+-- attribute before the model goes.
+local function dissolve(record: Record, now: number, exposed: boolean, why: string?)
+	if exposed then
+		record.Model:SetAttribute(Keys.Attributes.FalseSignal, true)
+	end
+	local source = record.Source
+	log:Info(
+		`{record.Def.Id} false signal {record.Uid} {why or (if exposed then "exposed by a scanner" else "faded")} (Echo {if source
+			then source.Uid
+			else "?"})`
+	)
+	remove(record, now, if exposed then "false signal exposed" else "false signal faded", if exposed then 1.2 else 0)
+end
+
+-- Echo: project another false signal, or throw its voice from one of its signals
+-- (itself included, so the call never tells which one is real).
+local function echo(record: Record, now: number)
+	if #record.Decoys < (record.Def.Tuning.MaxDecoys or 0) then
+		spawnDecoy(record, now)
+		return
+	end
+	local signals = table.clone(record.Decoys)
+	table.insert(signals, record)
+	local pick = rng:pick(signals)
+	if pick then
+		setAttributeIfChanged(
+			pick.Model,
+			Keys.Attributes.EchoCall,
+			(pick.Model:GetAttribute(Keys.Attributes.EchoCall) or 0) + 1
+		)
+	end
+end
+
+local function trySpawn(zs: ZoneState, now: number)
+	if now < zs.NextSpawnCheck then
+		return
+	end
+	zs.NextSpawnCheck = now + AnomalyConfig.SpawnInterval
+	local spawner = zs.Spawner
+
+	local byDef, total, occupied = activeCounts(zs)
 	local positions = {}
 	for _, s in snapshots do
 		table.insert(positions, s.Root)
@@ -347,7 +485,7 @@ local function trySpawn(now: number)
 		-- Validate again right before creating it (server-side spawn validation).
 		local ok, reason = spawner:Validate(def.Id, point.Id, now, state)
 		if ok then
-			spawnAnomaly(def, point, now)
+			spawnAnomaly(def, point, now, zs)
 		else
 			log:Warn(`Spawn of {def.Id} at {point.Id} refused: {reason}`)
 		end
@@ -401,6 +539,21 @@ local function applyDecision(record: Record, decision: Common.Decision, now: num
 	if decision.Grow then
 		growCrystal(record, now)
 	end
+	if decision.Dissolve or decision.Fade then
+		if record.Decoy then
+			dissolve(record, now, decision.Dissolve == true)
+		end
+		return
+	end
+	if decision.Collapse then
+		log:Info(`{record.Def.Id} {record.Uid} verified as the real Echo; {#record.Decoys} false signal(s) collapse`)
+		for _, d in table.clone(record.Decoys) do
+			dissolve(d, now, true, "collapsed: the real Echo was found")
+		end
+	end
+	if decision.Echo and not record.Decoy then
+		echo(record, now)
+	end
 
 	if decision.Pulse then
 		setAttributeIfChanged(
@@ -452,7 +605,10 @@ local function think(record: Record, now: number)
 	local wantsObservation = def.Tuning.ObserveRange ~= nil or def.Capture.RequiresObservation
 	local escape = record.Escape
 	for _, s in snapshots do
-		if if escape then inRect(s.Root, escape.Bounds) else s.InZone then
+		local near = if escape
+			then inRect(s.Root, escape.Bounds)
+			else record.Zone ~= nil and s.Zone == record.Zone.Built.Name
+		if near then
 			local distance = Common.flat(s.Root - position).Magnitude
 			if distance <= AnomalyConfig.ActivationRange then
 				local looking = wantsObservation and observing(s, record, now)
@@ -496,7 +652,8 @@ local function think(record: Record, now: number)
 		BeingCaptured = record.CapturedBy ~= nil,
 		Data = record.Data,
 	}
-	local perception = { Players = views, Nearest = views[1], Lamps = zone.Lamps }
+	local perception =
+		{ Players = views, Nearest = views[1], Lamps = if record.Zone then record.Zone.Built.Lamps else {} }
 	local ok, decision = pcall(record.Behavior.decide, agent, perception, now, rng)
 	if not ok then
 		log:Error(`{def.Id} behaviour failed: {decision}`)
@@ -510,21 +667,22 @@ end
 local function tick(now: number)
 	snapshotPlayers()
 
-	local anyoneInZone = false
-	for _, s in snapshots do
-		if s.InZone then
-			anyoneInZone = true
-			break
+	for _, zs in zoneStates do
+		local occupied = false
+		for _, snap in snapshots do
+			if snap.Zone == zs.Built.Name then
+				occupied = true
+				break
+			end
 		end
-	end
-
-	if anyoneInZone then
-		lastPlayerInZoneAt = now
-		trySpawn(now)
-	elseif now - lastPlayerInZoneAt > AnomalyConfig.EmptyZoneDespawnAfter and next(records) ~= nil then
-		for _, record in records do
-			if record.Escape == nil then
-				remove(record, now, "zone empty")
+		if occupied then
+			zs.LastPlayerAt = now
+			trySpawn(zs, now)
+		elseif now - zs.LastPlayerAt > AnomalyConfig.EmptyZoneDespawnAfter then
+			for _, record in records do
+				if record.Escape == nil and record.Zone == zs then
+					remove(record, now, "zone empty")
+				end
 			end
 		end
 	end
@@ -551,19 +709,27 @@ function AnomalyService:Init(services: { [string]: any })
 		behaviors[def.Behavior] = (require :: any)(module)
 	end
 
-	zone = WorldService:GetZone()
-	local defs = {}
-	for _, def in AnomalyDefinitions.List do
-		if table.find(def.Spawn.Zones, zone.Name) then
-			table.insert(defs, def)
+	for _, built in WorldService:GetZones() do
+		local defs = {}
+		for _, def in AnomalyDefinitions.List do
+			if table.find(def.Spawn.Zones, built.Name) then
+				table.insert(defs, def)
+			end
 		end
+		local zs: ZoneState = {
+			Built = built,
+			Spawner = AnomalySpawner.new({
+				Zone = built.Name,
+				MaxActive = AnomalyConfig.ZoneMaxActive[built.Name] or AnomalyConfig.MaxActive,
+				RarityWeights = AnomalyConfig.RarityWeights,
+				PointCooldown = AnomalyConfig.PointCooldown,
+			}, defs, built.SpawnPoints, rng),
+			LastPlayerAt = -math.huge,
+			NextSpawnCheck = 0,
+		}
+		table.insert(zoneStates, zs)
+		zoneByName[built.Name] = zs
 	end
-	spawner = AnomalySpawner.new({
-		Zone = zone.Name,
-		MaxActive = AnomalyConfig.MaxActive,
-		RarityWeights = AnomalyConfig.RarityWeights,
-		PointCooldown = AnomalyConfig.PointCooldown,
-	}, defs, zone.SpawnPoints, rng)
 
 	folder = Instance.new("Folder")
 	folder.Name = "Anomalies"
@@ -591,16 +757,18 @@ local function createDebugHook()
 	hook.OnInvoke = function(command: string, a: any, b: any)
 		if command == "Spawn" then
 			local def = typeof(a) == "string" and AnomalyDefinitions.get(a) or nil
-			local point
-			for _, p in zone.SpawnPoints do
-				if p.Id == b then
-					point = p
+			local point, pointZone
+			for _, zs in zoneStates do
+				for _, p in zs.Built.SpawnPoints do
+					if p.Id == b then
+						point, pointZone = p, zs
+					end
 				end
 			end
-			if def == nil or point == nil then
+			if def == nil or point == nil or pointZone == nil then
 				return "bad args"
 			end
-			spawnAnomaly(def, point, os.clock())
+			spawnAnomaly(def, point, os.clock(), pointZone)
 			return "ok"
 		elseif command == "List" then
 			local out = {}
@@ -609,8 +777,9 @@ local function createDebugHook()
 				table.insert(
 					out,
 					string.format(
-						"%s %s %s disguised=%s growths=%d at %.0f,%.0f,%.0f",
+						"%s %s %s %s disguised=%s growths=%d at %.0f,%.0f,%.0f",
 						uid,
+						if r.Zone then r.Zone.Built.Name else "-",
 						r.Def.Key,
 						r.Machine.State,
 						tostring(r.Disguised),
@@ -647,7 +816,12 @@ function AnomalyService:Start()
 			log:Error("AI tick failed: " .. tostring(err))
 		end
 	end)
-	log:Info(`Ready: {#zone.SpawnPoints} spawn points, max {AnomalyConfig.MaxActive} active`)
+	local parts = {}
+	for _, zs in zoneStates do
+		local max = AnomalyConfig.ZoneMaxActive[zs.Built.Name] or AnomalyConfig.MaxActive
+		table.insert(parts, `{zs.Built.Name} {#zs.Built.SpawnPoints} points (max {max} active)`)
+	end
+	log:Info(`Ready: {table.concat(parts, ", ")}`)
 end
 
 ---------------------------------------------------------------------------
@@ -782,6 +956,9 @@ function AnomalyService:SpawnEscaped(def: Definition, uid: string, cf: CFrame, e
 		Escape = escape,
 		Disguised = false, -- an escaped Mimic is already known: it never hides again
 		Growths = {},
+		Decoy = false,
+		Source = nil,
+		Decoys = {},
 	}
 	records[uid].Data.Revealed = true
 	log:Info(`{def.DisplayName} ({uid}) escaped from chamber {escape.ChamberKey}`)
@@ -823,11 +1000,16 @@ end
 -- into an inventory again.
 function AnomalyService:ReleaseToWild(uid: string): boolean
 	local record = records[uid]
-	if record == nil or record.Escape == nil or #zone.SpawnPoints == 0 then
+	if record == nil or record.Escape == nil then
 		return false
 	end
-	local point = zone.SpawnPoints[rng:int(1, #zone.SpawnPoints)]
+	local zs = zoneByName[record.Def.Spawn.Zones[1]] or zoneStates[1]
+	if zs == nil or #zs.Built.SpawnPoints == 0 then
+		return false
+	end
+	local point = zs.Built.SpawnPoints[rng:int(1, #zs.Built.SpawnPoints)]
 	record.Escape = nil
+	record.Zone = zs
 	record.Home = point.Position
 	record.PointId = point.Id
 	record.Model:SetAttribute(Keys.Attributes.Escaped, nil)
@@ -840,8 +1022,10 @@ end
 
 function AnomalyService:GetActiveCount(): number
 	local n = 0
-	for _ in records do
-		n += 1
+	for _, record in records do
+		if not record.Decoy then
+			n += 1
+		end
 	end
 	return n
 end

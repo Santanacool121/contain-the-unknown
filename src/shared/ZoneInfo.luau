@@ -42,6 +42,25 @@ ZoneInfo.Zones = {
 		Lighting = { Ambient = rgb(70, 88, 100), OutdoorAmbient = rgb(128, 152, 168), ExposureCompensation = 1.1 },
 		Rain = { Rate = 220 },
 	} :: Zone,
+	-- Phase 7B: underground, east of the hub, reached only by the mine lift at the
+	-- hub's north-east corner (server-checked access). Close brown haze, warm and very
+	-- dark ambient light: the mine's own lamps and crystals do the lighting.
+	HollowMines = {
+		Name = "HollowMines",
+		DisplayName = "THE HOLLOW MINES",
+		Bounds = { MinX = 260, MaxX = 612, MinZ = -600, MaxZ = -168 },
+		SafeZone = { MinX = 276, MaxX = 356, MinZ = -584, MaxZ = -520 },
+		Atmosphere = {
+			Density = 0.5,
+			Offset = 0,
+			Color = rgb(70, 56, 48),
+			Decay = rgb(34, 26, 22),
+			Haze = 1.2,
+			Glare = 0,
+		},
+		ColorCorrection = { Brightness = 0.02, Saturation = -0.12, Contrast = 0.16, TintColor = rgb(236, 214, 198) },
+		Lighting = { Ambient = rgb(48, 40, 36), OutdoorAmbient = rgb(38, 32, 28), ExposureCompensation = 0.6 },
+	} :: Zone,
 }
 
 function ZoneInfo.inRect(p: Vector3, r: Rect): boolean

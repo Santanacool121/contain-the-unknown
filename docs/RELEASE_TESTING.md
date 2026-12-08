@@ -93,6 +93,13 @@ While a two-player server is up, also check: a Mimic can't be captured until it 
 scanned for 2.5 s, a Shard needs the Improved Scanner, crystal growths in a chamber
 can each be removed only once, and archive statistics survive a rejoin (P1).
 
+## 6. Phase 7B checks for the same session
+
+With two players: one qualified and one not. The unqualified player is refused at the lift and,
+if moved into the mine, is returned to the hub within a second. Both see the same
+Echo decoys; scanning a decoy dissolves it for both. A breach alarm (sound and red frame)
+plays for players near the facility.
+
 ## After the tests
 
 - Remove KNOWN_ISSUES #28, #29, #32–#34 only for the tests that passed; log the

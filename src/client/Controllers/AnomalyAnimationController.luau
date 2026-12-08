@@ -11,6 +11,7 @@
 --   Shard    core pulsing, head jaw-snapping, legs stepping
 --   Mimic    disguise: almost human, but the head turns too far and the over-long
 --            sleeves sway when nothing moves them (the clues); true form: arms flex
+--   Echo     resonance ring turning, core beating, head tilting as if listening
 -- Sounds: nearby anomalies make their species' sounds (Shared.Anomalies.AnomalyAudio).
 -- Anomalies far away are not animated (cheap on mobile). With Reduce Motion on,
 -- movement is smaller and slower and the sudden twitches are skipped.
@@ -81,7 +82,7 @@ local function play(model: Model, sound: AnomalyAudio.Sound?)
 	s.PlaybackSpeed = sound.Pitch[1] + math.random() * (sound.Pitch[2] - sound.Pitch[1])
 	s.RollOffMode = Enum.RollOffMode.InverseTapered
 	s.RollOffMinDistance = AnomalyAudio.MinDistance
-	s.RollOffMaxDistance = AnomalyAudio.MaxDistance
+	s.RollOffMaxDistance = sound.MaxDistance or AnomalyAudio.MaxDistance
 	s.Parent = root
 	s.Ended:Once(function()
 		s:Destroy()
@@ -103,6 +104,14 @@ local function listen(entry: Entry)
 	model:GetAttributeChangedSignal(A.PulseCount):Connect(function()
 		local set = soundsFor(entry)
 		play(model, set and set.Pulse)
+	end)
+	model:GetAttributeChangedSignal(A.EchoCall):Connect(function()
+		local set = soundsFor(entry)
+		play(model, set and set.Call)
+	end)
+	model:GetAttributeChangedSignal(A.FalseSignal):Connect(function()
+		local set = soundsFor(entry)
+		play(model, set and set.Dissolve)
 	end)
 	model:GetAttributeChangedSignal(A.Disguised):Connect(function()
 		local set = soundsFor(entry)
@@ -224,6 +233,30 @@ poses.Mimic = function(j, t, e, k, calm)
 			return CFrame.identity
 		end
 		return swing(j, CFrame.Angles(math.sin(t * 1.3 + j.Phase) * 0.35 * k, 0, j.Side * math.sin(t * 0.9) * 0.15 * k))
+	end
+	return CFrame.identity
+end
+
+poses.Echo = function(j, t, e, k, _calm)
+	if j.Name == "Ring" then
+		return CFrame.Angles(0, t * 0.9 * k, 0)
+	elseif j.Name == "Core" then
+		local beat = math.max(0, math.sin(t * 1.8 + e.Seed)) ^ 4
+		return CFrame.new(0, beat * 0.15 * k, 0)
+	elseif j.Name == "Head" then
+		-- Tilts as if listening, turning towards sounds that are not there.
+		return CFrame.Angles(
+			math.sin(t * 0.7) * 0.12 * k,
+			math.sin(t * 0.33 + e.Seed) * 0.5 * k,
+			math.sin(t * 0.5) * 0.15 * k
+		)
+	elseif j.Name == "Arm" then
+		return swing(
+			j,
+			CFrame.Angles(math.sin(t * 0.8 + j.Phase) * 0.2 * k, 0, j.Side * (0.1 + math.sin(t * 0.6) * 0.08) * k)
+		)
+	elseif j.Name == "Wisp" then
+		return CFrame.Angles(math.sin(t * 1.5) * 0.15 * k, 0, math.sin(t * 1.1 + e.Seed) * 0.2 * k)
 	end
 	return CFrame.identity
 end

@@ -158,6 +158,13 @@ Progress is saved. In Studio (unpublished place) saves go to an in-memory develo
 4. The terminal's Archive shows field data and instructions; Research lists the exploration zones and what unlocks them.
 5. Before any release, follow `docs/RELEASE_TESTING.md` on a **private** place. Never fill in `DataConfig.ProductionPlaceIds` for testing.
 
+## Phase 7B playtest: The Hollow Mines
+
+1. The lift headframe stands in the hub. Use it (hold **E**) with rank 3, 3 discovered species and the Improved Scanner; otherwise the toast lists what is missing.
+2. To unlock it quickly in Studio (Server view): `game.ServerStorage.CTU_ResearchDebug:Invoke("AddXp", "<player>", 600)`, then `:Invoke("Discover", "<player>", "CTU-001")` (repeat for two more species). Grant credits with `CTU_EconomyDebug` and buy the scanner at your facility.
+3. **The Echo** (CTU-007) lives only in the mines. Its false signals call out from other places: scan each one for 2 s. The real one collapses its decoys when verified. Capture needs the Advanced Scanner. Spawn it with `CTU_AnomalyDebug:Invoke("Spawn", "CTU-007", "HM07")`.
+4. Contained, the Echo needs its sound suppressor recalibrated (hold **F** on the device).
+
 ## Everyday commands
 
 ```powershell

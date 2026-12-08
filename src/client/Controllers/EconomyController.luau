@@ -76,6 +76,11 @@ local CARE = {
 		Device = "Identity scanner",
 		Behaviour = "Poses as research staff. Revealed by holding a scanner on it; then it flees and blinks away.",
 	},
+	Echo = {
+		Need = "SOUND SUPPRESSION",
+		Device = "Sound suppressor",
+		Behaviour = "Projects false signals and throws its voice. Hold the scanner on a signal: false ones dissolve, the real one is revealed.",
+	},
 }
 
 -- "Blackwood" -> display name, from the shared zone list.
@@ -721,18 +726,7 @@ local function buildResearch(page: Frame)
 				if zone == nil or label == nil then
 					continue
 				end
-				local needs = {}
-				for _, m in z.Missing or {} do
-					if m.Kind == "Rank" then
-						local rankDef = EconomyConfig.Ranks[m.Need]
-						table.insert(needs, `rank {if rankDef then rankDef.Name else m.Need}`)
-					elseif m.Kind == "Discoveries" then
-						table.insert(needs, `{m.Need} species discovered ({m.Have})`)
-					elseif m.Kind == "Equipment" then
-						local upgrade = EconomyConfig.upgrade(m.Need)
-						table.insert(needs, if upgrade then upgrade.Name else tostring(m.Need))
-					end
-				end
+				local needs = ZoneAccess.describe(z.Missing or {})
 				local status = if z.Allowed
 					then "OPEN"
 					elseif not z.Built and #needs == 0 then "CLEARED - NOT YET SURVEYED"
@@ -740,7 +734,7 @@ local function buildResearch(page: Frame)
 					else "LOCKED"
 				local text = `{string.upper(zone.DisplayName)}  [{status}]\n{zone.Description}`
 				if #needs > 0 then
-					text ..= `\nRequires: {table.concat(needs, ", ")}`
+					text ..= `\nRequires: {table.concat(needs, "; ")}`
 				end
 				setIf(label, "Text", text)
 				setIf(label, "TextColor3", if z.Allowed then C.Good elseif #needs == 0 then C.Amber else C.Dim)

@@ -126,6 +126,28 @@ local function track(instance: Instance)
 			burst(root.Position, color, 3, radius, 0.7)
 		end
 	end)
+	-- Echo (Phase 7B): an exposed false signal collapses; the Echo's voice ripples.
+	model:GetAttributeChangedSignal(A.FalseSignal):Connect(function()
+		local root = model.PrimaryPart
+		if root and model:GetAttribute(A.FalseSignal) then
+			burst(root.Position, Color3.fromRGB(120, 200, 255), 6, 1, 0.9)
+			for _, d in model:GetDescendants() do
+				if d:IsA("BasePart") and d ~= root then
+					TweenService:Create(d, TweenInfo.new(0.9), { Transparency = 1 }):Play()
+				end
+			end
+			local camera = workspace.CurrentCamera
+			if camera and (camera.CFrame.Position - root.Position).Magnitude < 80 then
+				Hud.toast("FALSE SIGNAL - it was never there. The real Echo is elsewhere.", Hud.Colors.Hazard, 4)
+			end
+		end
+	end)
+	model:GetAttributeChangedSignal(A.EchoCall):Connect(function()
+		local root = model.PrimaryPart
+		if root then
+			burst(root.Position, Color3.fromRGB(120, 200, 255), 2, 18, 1.2)
+		end
+	end)
 	model:GetAttributeChangedSignal(A.AnomalyState):Connect(function()
 		local root = model.PrimaryPart
 		if model:GetAttribute(A.AnomalyState) == "Captured" and root then

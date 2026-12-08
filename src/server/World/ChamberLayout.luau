@@ -9,14 +9,16 @@ local ChamberLayout = {
 
 	-- Devices on the front wall (X along the wall). Accent: Theme style of the screen.
 	-- Phase 7A added LightingPanel (Shade) and IdentityScanner (Mimic); the Shard's
-	-- crystals are removed where they grow, so it needs no wall device.
+	-- crystals are removed where they grow, so it needs no wall device. Phase 7B
+	-- added SoundSuppressor (Echo) and respaced the row (devices are 2.6 wide).
 	Devices = table.freeze({
 		table.freeze({ Name = "TransferTerminal", X = -10.5, Accent = "Screen" }),
-		table.freeze({ Name = "FeedingHatch", X = -6.3, Accent = "HazardYellow" }),
-		table.freeze({ Name = "SurveillancePanel", X = -2.1, Accent = "LightCold" }),
-		table.freeze({ Name = "StabilizerTerminal", X = 2.1, Accent = "VoidResidue" }),
-		table.freeze({ Name = "LightingPanel", X = 6.3, Accent = "LightWarm" }),
-		table.freeze({ Name = "IdentityScanner", X = 10.5, Accent = "Screen" }),
+		table.freeze({ Name = "FeedingHatch", X = -7, Accent = "HazardYellow" }),
+		table.freeze({ Name = "SurveillancePanel", X = -3.5, Accent = "LightCold" }),
+		table.freeze({ Name = "StabilizerTerminal", X = 0, Accent = "VoidResidue" }),
+		table.freeze({ Name = "LightingPanel", X = 3.5, Accent = "LightWarm" }),
+		table.freeze({ Name = "IdentityScanner", X = 7, Accent = "Screen" }),
+		table.freeze({ Name = "SoundSuppressor", X = 10.5, Accent = "DialGlow" }),
 	}),
 
 	-- Shard crystal growths: on the floor in front of the cell (chamber-local X, Z ranges).

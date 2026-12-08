@@ -21,7 +21,8 @@ local EconomyConfig = {
 	IncomeInterval = 5,
 	-- Higher rarity pays more, but needs a better scanner and harder upkeep
 	-- (ContainmentConfig.Requirements): Shade 120 sits between Blob and Watcher;
-	-- Shard 300 and Mimic 450 need the Improved Scanner to capture.
+	-- Shard 300 and Mimic 450 need the Improved Scanner to capture; the Echo 800
+	-- (Epic, Phase 7B) needs the Advanced Scanner and a Hollow Mines expedition.
 	Income = table.freeze({
 		Blob = 60,
 		Watcher = 150,
@@ -29,6 +30,7 @@ local EconomyConfig = {
 		Shade = 120,
 		Shard = 300,
 		Mimic = 450,
+		Echo = 800,
 	}),
 
 	-- Upgrades. Category "Equipment" = the player's own gear (equipment area),
@@ -204,6 +206,17 @@ local EconomyConfig = {
 			Xp = 100,
 		}),
 		table.freeze({
+			Id = "ContainEcho",
+			Title = "Silence",
+			Description = "Find the real Echo among its false signals and store it in a chamber.",
+			Event = "Contained",
+			AnomalyKey = "Echo",
+			Target = 1,
+			Unique = true,
+			Reward = 4000,
+			Xp = 300,
+		}),
+		table.freeze({
 			Id = "SecureChamber",
 			Title = "Steady Hands",
 			Description = "Keep a chamber above 75% stability for 5 minutes in a row.",
@@ -226,7 +239,7 @@ local EconomyConfig = {
 	--   Contract XP is on each contract above.
 	Experience = table.freeze({
 		Discovery = 50,
-		Capture = table.freeze({ Blob = 15, Watcher = 30, Void = 60, Shade = 25, Shard = 70, Mimic = 80 }),
+		Capture = table.freeze({ Blob = 15, Watcher = 30, Void = 60, Shade = 25, Shard = 70, Mimic = 80, Echo = 140 }),
 		FirstContainment = 25,
 		ResearchPerXp = 50,
 		HelpRecapture = 40,

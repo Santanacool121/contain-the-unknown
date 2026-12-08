@@ -11,6 +11,7 @@
 --       StabilizerTerminal  Void maintenance (power fluctuation)
 --       LightingPanel       Shade maintenance (cell lighting failure; lights flicker)
 --       IdentityScanner     Mimic maintenance (the contained Mimic takes a human shape)
+--       SoundSuppressor     Echo maintenance (it calls through the glass while overdue)
 --       CrystalGrowth       Shard maintenance: growths appear on the floor and each one
 --                           is removed with its own prompt; the need is met when the
 --                           last one is gone (CrystalGrowths). Removal pays nothing.
@@ -73,6 +74,7 @@ local NEED_STATUS = {
 	Lighting = { Security = "Nominal", Power = "Lighting failure" },
 	Crystals = { Security = "Crystal growth", Power = "Online" },
 	Verification = { Security = "Identity unverified", Power = "Online" },
+	Acoustics = { Security = "Sound leak", Power = "Suppression drift" },
 }
 
 export type Rig = {
@@ -95,6 +97,7 @@ export type Rig = {
 	GrowthSite: Vector3?, -- where the last growth was removed (range check for the need)
 	GrowthNeedSince: number?, -- the need the current growths belong to
 	ShowingDisguise: boolean, -- contained Mimic currently shown in its human shape
+	NextEchoCall: number?, -- contained Echo: when it next calls through the glass
 }
 
 local FacilityService: any
@@ -564,6 +567,15 @@ local function updateNeedEffects(rig: Rig, chamber: Chamber)
 	if rig.Contained and rig.ShowingDisguise ~= disguise then
 		rig.ShowingDisguise = disguise
 		AnomalyModels.setDisguised(rig.Contained, disguise)
+	end
+	-- Acoustics: while the suppressor is out of tune, the Echo calls through the glass.
+	if need == "Acoustics" and chamber.NeedActive and rig.Contained then
+		local now = os.clock()
+		if now >= (rig.NextEchoCall or 0) then
+			rig.NextEchoCall = now + 6
+			local calls = rig.Contained:GetAttribute(A.EchoCall) or 0
+			rig.Contained:SetAttribute(A.EchoCall, calls + 1)
+		end
 	end
 end
 

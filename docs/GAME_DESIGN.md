@@ -132,8 +132,18 @@ One currency, **Research Credits (CR)**, earned only through play. No Robux, gam
 
 - **Rarity tiers:** Common, Uncommon, Rare, Epic, Legendary, Mythic (weights 70 / 22 / 8 / 3 / 1 / 0.3, shared within a tier). Epic and above have no species yet.
 - **The Mimic never imitates a real player:** no names, text, chat or avatars; its clues are visual (sleeves, head turn) and audio (footsteps while still).
-- **Zones:** Blackwood is open to all. Planned: The Hollow Mines (rank 3, 4 discoveries, Improved Scanner) and Site Zero (rank 5, 6 discoveries, Advanced Scanner).
+- **Zones:** Blackwood is open to all. The Hollow Mines opened in Phase 7B (see below). Planned: Site Zero (rank 5, 6 discoveries, Advanced Scanner).
 - **Archive:** instructions, habitat, encounters / captured / contained, first sighting, required scanner; undiscovered species stay classified.
+
+## The Hollow Mines (approved for Phase 7B prototype)
+
+- **Reached by** the lift headframe in the hub. The server checks access: Field Investigator (rank 3), 3 discovered species, Improved Scanner. A refused player sees what is missing.
+- **Layout:** a safe entrance and extraction checkpoint (anomalies never enter it), timber tunnels with rails, a large central cavern with a crystal formation and work lights, abandoned machinery, and a research station. Side galleries hide the spawn points. Notes on the walls tell the story of the last survey team.
+- **Residents:** Blob (tunnels), Watcher (machinery, research station), Shade (dark tunnels), Shard (crystal cavern) and the Echo (mines only).
+
+| Id | Name | Rarity | Danger | Behaviour | Capturing it | Containment need |
+| --- | --- | --- | --- | --- | --- | --- |
+| CTU-007 | The Echo | Epic | Moderate | Floating spectral figure in a ring. Projects up to 2 false signals elsewhere that call out with directional sound. Scanning a false signal for 2 s dissolves it; scanning the real one verifies it and collapses its decoys | Must be verified first; Advanced Scanner | Acoustics: recalibrate the sound suppressor in its dampened chamber |
 
 ## Open questions (TBD)
 
@@ -157,6 +167,7 @@ One currency, **Research Credits (CR)**, earned only through play. No Robux, gam
 | --- | --- |
 | 2026-12-07 | Created from the project owner's overview. |
 | 2026-12-08 | Phase 7A: three new anomalies, rarity tiers, zone access, archive statistics. |
+| 2026-12-08 | Phase 7B: The Hollow Mines and CTU-007 The Echo. |
 | 2026-12-07 | Added hub world and starting facility (Phase 2 brief). |
 | 2026-12-07 | Added the Blackwood Exclusion Zone, first three anomalies and capture (Phase 3 brief). |
 | 2026-12-07 | Added containment, stability and breaches (Phase 4 brief). |

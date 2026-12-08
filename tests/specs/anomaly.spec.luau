@@ -19,6 +19,7 @@ return function(ctx)
 	local ScannerTool = rt:require(SERVER .. ".Anomalies.ScannerTool")
 	local Rng = rt:require(SERVER .. ".Util.Rng")
 	local ZoneLayout = rt:require(SERVER .. ".World.ZoneLayout")
+	local MineLayout = rt:require(SERVER .. ".World.MineLayout")
 	local behaviorsFolder = rt:find(SERVER .. ".Anomalies.Behaviors")
 
 	local function behavior(name)
@@ -77,10 +78,14 @@ return function(ctx)
 		end)
 
 		Test.it("has valid fields, a behaviour module and a model builder for every anomaly", function()
-			local spawnTags = {}
-			for _, point in ZoneLayout.SpawnPoints do
-				for _, tag in point.Tags do
-					spawnTags[tag] = true
+			-- Spawn tags per zone (Phase 7B: species may live in Blackwood, the
+			-- Hollow Mines or both; each needs points in every zone it lists).
+			local spawnTags = { Blackwood = {}, HollowMines = {} }
+			for name, layout in { Blackwood = ZoneLayout, HollowMines = MineLayout } do
+				for _, point in layout.SpawnPoints do
+					for _, tag in point.Tags do
+						spawnTags[name][tag] = true
+					end
 				end
 			end
 			for _, def in Defs.List do
@@ -102,11 +107,13 @@ return function(ctx)
 				Test.truthy(Models.Builders[def.Model.Builder], def.Id .. " model builder")
 				Test.truthy(def.Containment.ChamberType ~= "", def.Id .. " containment requirements")
 				Test.truthy(def.ResearchValue > 0, def.Id .. " research value")
-				local usable = false
-				for _, tag in def.Spawn.SpawnTags do
-					usable = usable or spawnTags[tag] == true
+				for _, zoneName in def.Spawn.Zones do
+					local usable = false
+					for _, tag in def.Spawn.SpawnTags do
+						usable = usable or (spawnTags[zoneName] or {})[tag] == true
+					end
+					Test.truthy(usable, `{def.Id} has spawn points in {zoneName}`)
 				end
-				Test.truthy(usable, def.Id .. " has spawn points in the zone")
 			end
 		end)
 	end)

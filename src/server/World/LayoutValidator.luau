@@ -186,4 +186,120 @@ function LayoutValidator.checkZone(zone: any): { string }
 	return problems
 end
 
+-- The Hollow Mines (Phase 7B): a grid map. Every open cell must be reachable from
+-- the lift, spawn points and props must sit on open cells, spawn points must stay
+-- out of the checkpoint, and story notes must hang on rock walls.
+function LayoutValidator.checkMine(mine: any): { string }
+	local problems: { string } = {}
+	local function problem(message: string)
+		table.insert(problems, message)
+	end
+	local map = mine.Map
+	local rows, cols = #map, #map[1]
+	local function kind(r: number, c: number): string
+		local row = map[r + 1]
+		if row == nil or c < 0 or c >= #row then
+			return "#"
+		end
+		return string.sub(row, c + 1, c + 1)
+	end
+	for i, row in map do
+		if #row ~= cols then
+			problem(`map row {i - 1} has {#row} columns, expected {cols}`)
+		end
+		for c = 1, #row do
+			local ch = string.sub(row, c, c)
+			if ch ~= "#" and mine.Heights[ch] == nil then
+				problem(`map row {i - 1} has unknown cell "{ch}"`)
+			end
+		end
+	end
+	local function cellOf(p: Vector3): (number, number)
+		return math.floor((mine.Origin.Z - p.Z) / mine.Cell), math.floor((p.X - mine.Origin.X) / mine.Cell)
+	end
+
+	-- Connectivity from the lift cell.
+	local lr, lc = cellOf(mine.MineLift.Position)
+	if kind(lr, lc) == "#" then
+		problem("the mine lift is inside rock")
+	else
+		local seen: { [number]: boolean } = {}
+		local queue = { { lr, lc } }
+		seen[lr * 1000 + lc] = true
+		local head = 1
+		while head <= #queue do
+			local r, c = queue[head][1], queue[head][2]
+			head += 1
+			for _, d in { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } } do
+				local nr, nc = r + d[1], c + d[2]
+				if kind(nr, nc) ~= "#" and not seen[nr * 1000 + nc] then
+					seen[nr * 1000 + nc] = true
+					table.insert(queue, { nr, nc })
+				end
+			end
+		end
+		for r = 0, rows - 1 do
+			for c = 0, cols - 1 do
+				if kind(r, c) ~= "#" and not seen[r * 1000 + c] then
+					problem(`cell {r},{c} cannot be reached from the lift`)
+				end
+			end
+		end
+	end
+
+	local safe, roam = mine.SafeZone, mine.AnomalyBounds
+	if not (roam.MaxZ < safe.MinZ or roam.MinZ > safe.MaxZ or roam.MaxX < safe.MinX or roam.MinX > safe.MaxX) then
+		problem("anomaly bounds overlap the safe zone")
+	end
+	local ids: { [string]: boolean } = {}
+	for _, point in mine.SpawnPoints do
+		if ids[point.Id] then
+			problem(`duplicate spawn point {point.Id}`)
+		end
+		ids[point.Id] = true
+		local r, c = cellOf(point.Position)
+		local k = kind(r, c)
+		if k == "#" or k == "S" then
+			problem(`spawn point {point.Id} is not on an open cell`)
+		end
+		if not inRect(point.Position, roam) then
+			problem(`spawn point {point.Id} outside the anomaly bounds`)
+		end
+		if inRect(point.Position, safe) then
+			problem(`spawn point {point.Id} inside the safe zone`)
+		end
+		if #point.Tags == 0 then
+			problem(`spawn point {point.Id} has no tags`)
+		end
+	end
+	local function onOpen(what: string, ref: { number })
+		if kind(ref[1], ref[2]) == "#" then
+			problem(`{what} at {ref[1]},{ref[2]} is inside rock`)
+		end
+	end
+	for _, site in mine.Sites do
+		onOpen(site.Kind, site.Cell)
+	end
+	for _, ref in mine.WorkLights or {} do
+		onOpen("work light", ref)
+	end
+	for _, crystal in mine.Crystals do
+		onOpen("crystal", crystal.Cell)
+	end
+	for _, rail in mine.Rails do
+		for _, ref in rail do
+			onOpen("rail", ref)
+		end
+	end
+	local wallStep = { N = { -1, 0 }, S = { 1, 0 }, E = { 0, 1 }, W = { 0, -1 } }
+	for _, note in mine.Notes do
+		onOpen("note", note.Cell)
+		local step = wallStep[note.Wall]
+		if step == nil or kind(note.Cell[1] + step[1], note.Cell[2] + step[2]) ~= "#" then
+			problem(`note at {note.Cell[1]},{note.Cell[2]} is not on a rock wall`)
+		end
+	end
+	return problems
+end
+
 return LayoutValidator

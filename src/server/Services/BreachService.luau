@@ -108,29 +108,14 @@ local function facilityAlarm(id: number)
 	model:SetAttribute(A.Alarm, any)
 end
 
+-- The siren and the screen alarm are played by clients (AmbienceController, using
+-- Shared.Anomalies.AnomalyAudio.Alarm) from this attribute.
 local function startAlarm(rig: any)
 	rig.Room:SetAttribute(A.Alarm, true)
-	local anchor = rig.CellFront or rig.Devices.TransferTerminal
-	if anchor and anchor:FindFirstChild("BreachAlarm") == nil then
-		local sound = Instance.new("Sound")
-		sound.Name = "BreachAlarm"
-		sound.SoundId = B.AlarmSoundId
-		sound.Volume = B.AlarmVolume
-		sound.Looped = true
-		sound.PlaybackSpeed = 0.7
-		sound.RollOffMaxDistance = 140
-		sound.Parent = anchor
-		sound:Play()
-	end
 end
 
 local function stopAlarm(rig: any)
 	rig.Room:SetAttribute(A.Alarm, false)
-	for _, d in rig.Room:GetDescendants() do
-		if d:IsA("Sound") and d.Name == "BreachAlarm" then
-			d:Destroy()
-		end
-	end
 end
 
 -- Glass shards on the floor in front of the cell (removed when it is restored).
@@ -324,9 +309,11 @@ local function onAttack(info: any)
 	end
 end
 
-local function buildSafeAreas(zone: any)
+local function buildSafeAreas(zones: { any })
 	table.clear(safeAreas)
-	table.insert(safeAreas, { Rect = zone.SafeZone })
+	for _, zone in zones do
+		table.insert(safeAreas, { Rect = zone.SafeZone })
+	end
 	local hq = WorldLayout.Headquarters
 	table.insert(safeAreas, {
 		Rect = {
@@ -364,7 +351,7 @@ function BreachService:Init(services: { [string]: any })
 		"BreachService needs FacilityService, ContainmentService, AnomalyService, CaptureService and NetService"
 	)
 	AnomalyService:SetRecaptureChannelMultiplier(ContainmentConfig.Recapture.ChannelMultiplier)
-	buildSafeAreas(services.WorldService:GetZone())
+	buildSafeAreas(services.WorldService:GetZones())
 end
 
 function BreachService:Start()

@@ -229,14 +229,14 @@ function EconomyService:Init(services: { [string]: any })
 end
 
 -- Studio-only testing aid: ServerStorage.CTU_EconomyDebug:Invoke("Grant", playerName, amount)
--- or ("State", playerName). Never created in a published server (DebugAccess).
+-- ("Buy", playerName, upgradeId) or ("State", playerName). Never created in a published server (DebugAccess).
 local function createDebugHook()
 	if not DebugAccess.enabled() then
 		return
 	end
 	local hook = Instance.new("BindableFunction")
 	hook.Name = "CTU_EconomyDebug"
-	hook.OnInvoke = function(command: string, name: string, amount: number?)
+	hook.OnInvoke = function(command: string, name: string, amount: any)
 		local player = Players:FindFirstChild(name)
 		if player == nil or not player:IsA("Player") then
 			return "bad player"
@@ -245,6 +245,10 @@ local function createDebugHook()
 			local ok, reason = ledger:Credit(player, amount, "Debug:Grant", os.clock())
 			EconomyService:MarkDirty(player)
 			return if ok then ledger:Balance(player) else reason
+		elseif command == "Buy" then
+			-- Buys as the shop would (price paid, same rules); `amount` is the upgrade id.
+			onPurchase(player, tostring(amount))
+			return table.concat(upgrades:Owned(player), ",")
 		elseif command == "State" then
 			local entries = {}
 			for _, t in ledger:Log(player) do

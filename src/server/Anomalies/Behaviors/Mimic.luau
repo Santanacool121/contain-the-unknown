@@ -21,27 +21,18 @@ function Mimic.decide(agent: Common.Agent, perception: Common.Perception, now: n
 	local data = agent.Data
 	local slow = if agent.BeingCaptured then agent.Def.Capture.SpeedWhileCaptured else 1
 
-	local scanned = false
-	for _, p in perception.Players do
-		if p.Scanning then
-			scanned = true
-			break
-		end
-	end
+	local scanned = Common.anyScanning(perception)
 
 	if not data.Revealed then
+		if Common.scanComplete(data, scanned, now, t.RevealTime) then
+			data.Revealed = true
+			data.CalmSince = nil
+			return { State = "Alerted", Hold = true, Disguised = false }
+		end
 		if scanned then
-			data.ScanSince = data.ScanSince or now
-			if now - data.ScanSince >= t.RevealTime then
-				data.Revealed = true
-				data.ScanSince = nil
-				data.CalmSince = nil
-				return { State = "Alerted", Hold = true, Disguised = false }
-			end
 			-- Being looked at: freeze and turn to face them, like a person would.
 			return { State = "Idle", Hold = true }
 		end
-		data.ScanSince = nil
 		local decision = Common.wander(agent, rng, t.WanderRadius, t.IdleChance)
 		decision.SpeedMultiplier = 0.6
 		return decision

@@ -43,9 +43,11 @@ export type CaptureSpec = {
 	-- Scanner needed to capture it: 0 standard, 1 Improved, 2 Advanced (see
 	-- Equipment.ScannerTiers). Scanning and discovering never need an upgrade.
 	ScannerTier: number?,
-	-- It hides its nature until a scanner holds on it (the Mimic). It cannot be
-	-- captured or discovered until revealed; see Tuning.Reveal*.
+	-- It hides its nature until a scanner holds on it (the Mimic, the Echo). It cannot
+	-- be captured or discovered until revealed; see Tuning.Reveal*.
 	RequiresReveal: boolean?,
+	-- What the scanner calls it while concealed (default "????").
+	ConcealedLabel: string?,
 }
 
 export type ContainmentRequirements = {
@@ -117,8 +119,8 @@ local list: { Definition } = {
 		DetectionRange = 28,
 		ThinkInterval = 0.3,
 		Spawn = {
-			Zones = { "Blackwood" },
-			SpawnTags = { "Forest", "Clearing", "Outpost" },
+			Zones = { "Blackwood", "HollowMines" },
+			SpawnTags = { "Forest", "Clearing", "Outpost", "Tunnel" },
 			MaxActive = 4,
 			RespawnCooldown = 20,
 			MinPlayerDistance = 40,
@@ -164,8 +166,8 @@ local list: { Definition } = {
 		DetectionRange = 70,
 		ThinkInterval = 0.2,
 		Spawn = {
-			Zones = { "Blackwood" },
-			SpawnTags = { "Forest", "Outpost" },
+			Zones = { "Blackwood", "HollowMines" },
+			SpawnTags = { "Forest", "Outpost", "Machinery", "Research" },
 			MaxActive = 1,
 			RespawnCooldown = 45,
 			MinPlayerDistance = 60,
@@ -263,8 +265,8 @@ local list: { Definition } = {
 		DetectionRange = 40,
 		ThinkInterval = 0.25,
 		Spawn = {
-			Zones = { "Blackwood" },
-			SpawnTags = { "Forest" },
+			Zones = { "Blackwood", "HollowMines" },
+			SpawnTags = { "Forest", "Tunnel" },
 			MaxActive = 2,
 			RespawnCooldown = 40,
 			MinPlayerDistance = 50,
@@ -317,8 +319,8 @@ local list: { Definition } = {
 		DetectionRange = 32,
 		ThinkInterval = 0.3,
 		Spawn = {
-			Zones = { "Blackwood" },
-			SpawnTags = { "Ruins", "Clearing" },
+			Zones = { "Blackwood", "HollowMines" },
+			SpawnTags = { "Ruins", "Clearing", "Crystal", "Cavern" },
 			MaxActive = 1,
 			RespawnCooldown = 120,
 			MinPlayerDistance = 60,
@@ -413,6 +415,65 @@ local list: { Definition } = {
 			WanderRadius = 22, -- disguised: walks between nearby spots like a worker
 			IdleChance = 0.55,
 			CalmDistance = 60,
+		},
+	},
+	{
+		Id = "CTU-007",
+		Key = "Echo",
+		DisplayName = "The Echo",
+		Description = "A floating spectral figure that throws its voice. It projects false copies of itself onto scanners and calls from places it is not. Only one signal is real.",
+		Rarity = "Epic",
+		DangerLevel = 3,
+		Behavior = "Echo",
+		States = { "Idle", "Roaming", "Alerted", "Fleeing", "Stunned", "Captured" },
+		MoveSpeed = 8,
+		DetectionRange = 40,
+		ThinkInterval = 0.3,
+		Spawn = {
+			Zones = { "HollowMines" },
+			SpawnTags = { "Cavern", "Crystal" },
+			MaxActive = 1,
+			RespawnCooldown = 240,
+			MinPlayerDistance = 60,
+		},
+		Capture = {
+			ChannelTime = 7,
+			MaxRange = 20,
+			RequiresLineOfSight = true,
+			RequiresObservation = true,
+			HoldsTarget = false,
+			SpeedWhileCaptured = 0.35,
+			Difficulty = 5,
+			ScannerTier = 2, -- needs the Advanced Scanner
+			RequiresReveal = true,
+			ConcealedLabel = "UNVERIFIED SIGNAL",
+		},
+		Containment = {
+			ChamberType = "Dampened",
+			Notes = "Sound-dampened cell. It grows restless as the suppression field drifts out of tune.",
+			Instructions = {
+				"Keep the SOUND SUPPRESSOR calibrated: recalibrate it when the cell asks.",
+				"An Echo in a noisy cell loses stability fast.",
+				"In the field, hold the scanner on each signal: false ones dissolve, the real one is revealed.",
+			},
+		},
+		Model = { Builder = "Echo", HoverHeight = 4, Color = rgb(120, 200, 255), Scale = 1 },
+		ResearchValue = 140,
+		Tuning = {
+			ObserveRange = 34, -- a scanner aimed this close counts towards verifying a signal
+			ObserveAngle = 14,
+			RevealTime = 2, -- seconds of scanning to verify one signal (real or false)
+			MaxDecoys = 2, -- false signals alive at once
+			DecoyInterval = 7, -- seconds between projecting false signals / throwing its voice
+			DecoyDistance = 30, -- false signals appear this far away (studs)
+			DecoyLifetime = 40, -- an unverified false signal fades after this long
+			RevealedFor = 60, -- revealed and left alone this long, it hides again
+			WanderRadius = 26,
+			IdleChance = 0.35,
+			DriftSpeed = 0.7, -- times MoveSpeed while concealed
+			FleeDistance = 26,
+			FleeSpeedMultiplier = 1.6,
+			CalmDistance = 55,
 		},
 	},
 }

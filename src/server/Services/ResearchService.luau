@@ -20,6 +20,7 @@
 -- A disguised Mimic is never discovered: the scan only counts once it is revealed.
 
 local Players = game:GetService("Players")
+local ServerStorage = game:GetService("ServerStorage")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -31,6 +32,7 @@ local ZoneAccess = require(Shared.ZoneAccess)
 
 local Server = script.Parent.Parent
 local Progression = require(Server.Economy.Progression)
+local DebugAccess = require(Server.Util.DebugAccess)
 local AnomalyModels = require(Server.Anomalies.AnomalyModels)
 
 local log = Logger.new("ResearchService")
@@ -160,7 +162,40 @@ local function buildPreviews()
 	folder.Parent = ReplicatedStorage
 end
 
+-- Studio-only testing aid (DebugAccess), for zone access checks:
+--   game.ServerStorage.CTU_ResearchDebug:Invoke("Discover", playerName, "CTU-001")
+--   game.ServerStorage.CTU_ResearchDebug:Invoke("AddXp", playerName, 600)
+--   game.ServerStorage.CTU_ResearchDebug:Invoke("Zones", playerName)
+local function createDebugHook()
+	if not DebugAccess.enabled() then
+		return
+	end
+	local hook = Instance.new("BindableFunction")
+	hook.Name = "CTU_ResearchDebug"
+	hook.OnInvoke = function(command: string, name: string, arg: any)
+		local player = Players:FindFirstChild(name)
+		if player == nil or not player:IsA("Player") then
+			return "bad player"
+		end
+		if command == "Discover" and typeof(arg) == "string" and AnomalyDefinitions.get(arg) then
+			discover(player, arg)
+		elseif command == "AddXp" and typeof(arg) == "number" then
+			report(player, progression:AddXp(player, arg))
+		elseif command ~= "Zones" then
+			return "unknown command"
+		end
+		local progress = ResearchService:ZoneProgress(player)
+		local owned = {}
+		for id in progress.Owned do
+			table.insert(owned, id)
+		end
+		return `rank={progress.Rank} discovered={progress.Discovered} owned={table.concat(owned, ",")}`
+	end
+	hook.Parent = ServerStorage
+end
+
 function ResearchService:Start()
+	createDebugHook()
 	buildPreviews()
 	-- Progression is opened from the saved profile by DataService (ProfileSections).
 	Players.PlayerRemoving:Connect(function(player: Player)

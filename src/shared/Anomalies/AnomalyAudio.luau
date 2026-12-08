@@ -8,7 +8,10 @@
 --
 --   Idle   a quiet sound a nearby anomaly makes now and then (every Every[1]–Every[2] s)
 --   Pulse  played when the anomaly fires a pulse (attribute PulseCount changes)
---   Reveal played when a Mimic drops its disguise
+--   Reveal played when a Mimic drops its disguise (or an Echo signal is verified)
+--   Call   played when an Echo throws its voice from a signal (attribute EchoCall);
+--          carries further than other sounds (Sound.MaxDistance)
+--   Dissolve played when an Echo false signal is exposed (attribute FalseSignal)
 --
 -- Players can't mute individual anomaly sounds yet; all of them are quiet and short.
 
@@ -17,15 +20,31 @@ export type Sound = {
 	Volume: number,
 	Pitch: { number }, -- random pitch between [1] and [2]
 	Every: { number }?, -- Idle only: seconds between plays
+	MaxDistance: number?, -- overrides AnomalyAudio.MaxDistance for this sound
 }
 
-export type Set = { Idle: Sound?, Pulse: Sound?, Reveal: Sound? }
+export type Set = { Idle: Sound?, Pulse: Sound?, Reveal: Sound?, Call: Sound?, Dissolve: Sound? }
 
 local function snd(id: string, volume: number, pitchLo: number, pitchHi: number, every: { number }?): Sound
 	return { Id = "rbxasset://sounds/" .. id, Volume = volume, Pitch = { pitchLo, pitchHi }, Every = every }
 end
 
 local AnomalyAudio = {
+	-- Containment breach alarm (Phase 7B). The old alarm file (electronicpingshort.wav)
+	-- no longer ships with Roblox, so the alarm is a two-tone beep pattern made from a
+	-- bundled file: Beeps[i] is a pitch, played Interval seconds apart, the whole
+	-- pattern repeating every Period seconds. Clients play it at an alarming chamber
+	-- within MaxDistance; the owner also gets a flashing screen alarm, so a breach is
+	-- never missed if audio fails, is muted or the player is hard of hearing.
+	Alarm = {
+		Id = "rbxasset://sounds/volume_slider.ogg",
+		Volume = 0.9,
+		Beeps = { 2.4, 1.7, 2.4, 1.7 },
+		Interval = 0.22,
+		Period = 1.6,
+		MaxDistance = 160,
+	},
+
 	-- How far an anomaly can be heard (studs). Sounds fade to silent at MaxDistance.
 	MinDistance = 8,
 	MaxDistance = 70,
@@ -48,6 +67,19 @@ local AnomalyAudio = {
 		Mimic = {
 			Idle = snd("action_footsteps_plastic.mp3", 0.3, 0.85, 0.95, { 8, 14 }),
 			Reveal = snd("action_get_up.mp3", 0.6, 0.45, 0.55),
+		} :: Set,
+		-- A thin airy hum; its call is a long falling tone that carries down the
+		-- tunnels (from whichever signal it chose, real or not).
+		Echo = {
+			Idle = snd("action_swim.mp3", 0.2, 1.25, 1.45, { 6, 11 }),
+			Call = {
+				Id = "rbxasset://sounds/action_falling.ogg",
+				Volume = 0.55,
+				Pitch = { 0.55, 0.7 },
+				MaxDistance = 150,
+			},
+			Reveal = snd("volume_slider.ogg", 0.6, 0.5, 0.6),
+			Dissolve = snd("impact_water.mp3", 0.45, 1.5, 1.8),
 		} :: Set,
 	} :: { [string]: Set },
 }

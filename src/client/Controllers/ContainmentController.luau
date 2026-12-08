@@ -46,6 +46,7 @@ local NEED_TEXT = {
 	Lighting = "LIGHTING REPAIR",
 	Crystals = "CRYSTAL REMOVAL",
 	Verification = "IDENTITY VERIFICATION",
+	Acoustics = "SUPPRESSOR RECALIBRATION",
 }
 
 local function defName(anomalyId: any): string
@@ -313,6 +314,7 @@ local DEVICE = {
 	Lighting = "LightingPanel",
 	Crystals = "CrystalGrowth", -- the growths themselves (models in the room)
 	Verification = "IdentityScanner",
+	Acoustics = "SoundSuppressor",
 }
 
 -- Highlights the device that a chamber needs (local only, for a few seconds).

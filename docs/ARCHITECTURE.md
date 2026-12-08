@@ -405,8 +405,33 @@ No time-based effects: no decay and no income while away. Contained chambers ret
 - **Containment extras:** `CrystalGrowths` (pure) issues ids per chamber; `ContainmentService` builds the crystals with prompts, checks owner and range, and calls the normal maintain only on the last removal. The contained Mimic shows its disguise while Verification is needed.
 - **Animation:** jointed parts hang on Motor6Ds named `Joint`; the client sets `Motor6D.Transform` (no server or network cost). Contained models anchor only the root.
 - **Statistics:** `Progression.RecordStat` (Encounters, Captures, Contained; deduped per individual per session; first-seen time), saved as `Research.Stats`.
-- **Zone access:** `Shared/ZoneAccess` (pure, shared by server and client). Nothing enforces entry yet because only Blackwood is built; `ResearchService:CanEnterZone` is the check a future zone entrance must call.
+- **Zone access:** `Shared/ZoneAccess` (pure, shared by server and client). Since Phase 7B, `ZoneService` enforces it at the lift and with a sweep; `ZoneAccess.describe` turns missing requirements into player-facing lines.
 - **Studio hook:** `ServerStorage.CTU_AnomalyDebug` (`Spawn`, `List`), behind `DebugAccess` like the others.
+
+## The Hollow Mines and zones (Phase 7B)
+
+- **Zones:**
+  - `WorldService:GetZones()` returns every built zone (Blackwood, HollowMines), each with spawn points, safe areas and an entrance.
+  - `AnomalyService` runs a spawn loop per zone, using that zone's tags and max active count.
+  - `BreachService.buildSafeAreas(zones)` keeps anomalies out of every zone's checkpoint.
+- **Mine geometry:**
+  - `MineLayout` is a character grid: walls, tunnels, the cavern, the safe entrance. It also lists spawn points, props, notes and work lights.
+  - `MineBuilder` merges runs of wall, floor and ceiling into long parts, so the mine stays near 840 parts.
+  - `LayoutValidator.checkMine` checks connectivity from the lift and that spawn points, props, notes and lights are placed correctly.
+- **Lifts:**
+  - `MineBuilder.buildHubLift` builds the headframe. Panels carry `LiftTo` and `LiftLabel` attributes.
+  - `ZoneService` adds the prompts. `RequestLift` refuses with `NoLift`, `NotAlive`, `TooFar` (14 studs), `Cooldown` (2.5 s) or `Denied`; when refused, it fires `ZoneFeedback` with the missing lines.
+  - Travel: `ZoneFeedback "Travel"`, then a 0.45 s fade, `RequestStreamAroundAsync`, and `PivotTo` to the arrival point.
+  - `ZoneService:Sweep()` (every 1 s) returns players in a gated zone who lack access, so a client-side teleport gains nothing.
+- **Decoys:**
+  - Echo decoys are ordinary anomaly records with `Decoy = true` and a `Source` id. They are never counted in active limits, never captured or discovered, and are removed with their source.
+  - `Behaviors/Echo` returns `Echo` (spawn a decoy or call), `Dissolve`, `Fade` or `Collapse`.
+  - `dissolve` sets the `FalseSignal` attribute so the client can play the burst.
+  - The concealed label (`Capture.ConcealedLabel`) reuses the Mimic's `RequiresReveal` path.
+- **Alarm:** the server sets the `Alarm` attribute. The client's `AmbienceController` plays a beep pattern from `AnomalyAudio.Alarm` and shows a red screen frame as a visual fallback.
+- **Studio hooks:**
+  - `CTU_ResearchDebug` (`Discover`, `AddXp`, `Zones`) and `CTU_EconomyDebug` `Buy`.
+  - `phase7b.spec` scans the server source and fails if any `CTU_*` hook is created without the `DebugAccess` guard.
 
 ## Coding conventions
 
@@ -479,3 +504,11 @@ No time-based effects: no decay and no income while away. Contained chambers ret
 | 58 | 2026-12-08 | Sounds only from files shipped with Roblox, in a config table | Free, no uploads; swapping in uploaded assets later is a one-line change. |
 | 59 | 2026-12-08 | Archive statistics added to Research as an optional field; schema stays Version 1 | Old profiles load unchanged; reconcile cleans bad values. |
 | 60 | 2026-12-08 | Zone access rules defined now, future zones marked not built | UI and save data ready; no unfinished zones reachable. |
+| 61 | 2026-12-08 | The mine is built from a character grid with merged runs | Easy to edit and validate in Lune; low part count. |
+| 62 | 2026-12-08 | Lift teleport checked on the server, plus a 1 s sweep of gated zones | Clients cannot skip requirements by moving themselves. |
+| 63 | 2026-12-08 | Echo decoys are anomaly records flagged `Decoy` | Reuses spawning, scanning and replication; excluded from limits, capture and discovery. |
+| 64 | 2026-12-08 | Decoys appear only at the zone's hidden spawn points, never twice at the same one | Always reachable, never inside geometry; misleading but fair. |
+| 65 | 2026-12-08 | Breach alarm as a client beep pattern from a shipped sound, plus a screen frame | No uploads; still noticeable with the sound off. |
+| 66 | 2026-12-08 | Spawn tests run per built zone | Species may live in some zones only (the Echo is mines-only). |
+| 67 | 2026-12-08 | Chamber devices respaced to 7 slots | Room for the sound suppressor without overlap. |
+| 68 | 2026-12-08 | A test scans the source to check debug hooks are guarded | A new hook cannot reach published servers by mistake. |

@@ -50,7 +50,8 @@ local ContainmentConfig = {
 	-- Per-anomaly maintenance. Key = AnomalyDefinitions Key.
 	--   Need: what it needs; Device: the chamber device that provides it
 	--   (FeedingHatch / SurveillancePanel / StabilizerTerminal / LightingPanel /
-	--   IdentityScanner, or CrystalGrowth: every growth on the floor must be removed)
+	--   IdentityScanner / SoundSuppressor, or CrystalGrowth: every growth on the floor
+	--   must be removed)
 	--   IntervalMin/Max: seconds after it was last fixed until it is needed again
 	--   DecayPerSecond: drain while the need is not met
 	--   RestoreBonus: stability added immediately when fixed
@@ -121,6 +122,18 @@ local ContainmentConfig = {
 			RestoreBonus = 15,
 			HoldDuration = 2.5,
 		}),
+		-- Echo (Phase 7B): the cell's sound suppression drifts out of tune and the Echo
+		-- starts calling through the glass; recalibrate the suppressor.
+		Echo = table.freeze({
+			Need = "Acoustics",
+			Device = "SoundSuppressor",
+			Label = "Recalibrate suppressor",
+			IntervalMin = 170,
+			IntervalMax = 250,
+			DecayPerSecond = 0.4,
+			RestoreBonus = 15,
+			HoldDuration = 3,
+		}),
 	}),
 
 	-- Blob at Critical: harmless visual manifestations around the chamber (no rewards).
@@ -131,8 +144,7 @@ local ContainmentConfig = {
 		MaxEscaped = 4, -- server-wide; when reached, further chambers hold at Critical instead
 		BoundsMargin = 12, -- studs beyond the facility plot an escaped anomaly may go
 		NotifyRadius = 90, -- non-owners this close to the facility are told about a breach
-		AlarmSoundId = "rbxasset://sounds/electronicpingshort.wav", -- ships with the client
-		AlarmVolume = 0.5,
+		-- The alarm sound is configured in Shared.Anomalies.AnomalyAudio.Alarm (client).
 		-- What happens to an escaped anomaly if its owner leaves the game:
 		--   "Remove": it is removed after OwnerLeftDelay seconds. No loss: the owner's
 		--             profile saved it as a breached chamber, and it comes back in a
@@ -154,7 +166,7 @@ local ContainmentConfig = {
 	Damage = table.freeze({
 		InBreach = true, -- escaped anomalies can hurt players
 		InWild = false, -- wild anomalies in the exploration zone do not (unchanged from Phase 3)
-		Amount = table.freeze({ Blob = 0, Watcher = 15, Void = 10, Shade = 0, Shard = 12, Mimic = 0 }),
+		Amount = table.freeze({ Blob = 0, Watcher = 15, Void = 10, Shade = 0, Shard = 12, Mimic = 0, Echo = 8 }),
 		PerAttackerCooldown = 4, -- seconds before the same anomaly can hurt the same player again
 		PerPlayerCooldown = 1.5, -- seconds before any anomaly can hurt that player again
 		SpawnProtection = 8, -- seconds after a (re)spawn with no damage

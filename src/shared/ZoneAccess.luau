@@ -8,6 +8,8 @@
 -- Built = false marks a zone that is planned but not in the game yet: it is listed
 -- (with its requirements) but can never be entered.
 
+local EconomyConfig = require(script.Parent.Economy.EconomyConfig)
+
 export type Requirements = { Rank: number?, Discoveries: number?, Equipment: string? }
 
 export type Zone = {
@@ -39,9 +41,9 @@ ZoneAccess.Zones = table.freeze({
 	table.freeze({
 		Id = "HollowMines",
 		DisplayName = "The Hollow Mines",
-		Description = "Flooded mine shafts under the ridge. Crystal deposits; deep, dark tunnels.",
-		Built = false,
-		Requires = table.freeze({ Rank = 3, Discoveries = 4, Equipment = "ImprovedScanner" }),
+		Description = "Abandoned crystal mine under the ridge, reached by the lift in the hub's east corner.",
+		Built = true, -- Phase 7B
+		Requires = table.freeze({ Rank = 3, Discoveries = 3, Equipment = "ImprovedScanner" }),
 	}),
 	table.freeze({
 		Id = "SiteZero",
@@ -75,6 +77,27 @@ function ZoneAccess.missing(zone: Zone, progress: Progress): { Missing }
 		table.insert(out, { Kind = "Equipment", Need = r.Equipment, Have = false })
 	end
 	return out
+end
+
+-- One readable line per missing requirement, e.g. "Rank: Field Investigator
+-- (you are Junior Researcher)". Used by the server's denial message and the terminal.
+function ZoneAccess.describe(missing: { Missing }): { string }
+	local lines = {}
+	for _, m in missing do
+		if m.Kind == "Rank" then
+			local need, have = EconomyConfig.Ranks[m.Need], EconomyConfig.Ranks[m.Have]
+			table.insert(
+				lines,
+				`Rank: {if need then need.Name else m.Need} (you are {if have then have.Name else m.Have})`
+			)
+		elseif m.Kind == "Discoveries" then
+			table.insert(lines, `Species discovered: {m.Need} (you have {m.Have})`)
+		elseif m.Kind == "Equipment" then
+			local upgrade = EconomyConfig.upgrade(m.Need)
+			table.insert(lines, `Equipment: {if upgrade then upgrade.Name else tostring(m.Need)} (not owned)`)
+		end
+	end
+	return lines
 end
 
 -- (allowed, reason): reason is "UnknownZone", "NotBuilt" or "Requirements".

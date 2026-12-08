@@ -34,6 +34,10 @@ local Keys = {
 		Escaped = "Escaped",
 		-- Anomaly model: true while a Mimic wears its disguise (scanners show it as staff).
 		Disguised = "Disguised",
+		-- Echo signal (Phase 7B): bumped when the Echo throws its voice from this model
+		-- (clients play a call there); FalseSignal is set when a false signal is exposed.
+		EchoCall = "EchoCall",
+		FalseSignal = "FalseSignal",
 		-- Crystal growth part: uid of the Shard that grew it (scenery, never collectable).
 		GrownBy = "GrownBy",
 

@@ -33,6 +33,7 @@ return function(ctx)
 
 	local SHADE, SHARD, MIMIC = Defs.get("CTU-004"), Defs.get("CTU-005"), Defs.get("CTU-006")
 	local zone = ZoneBuilder.build(rt.game:GetService("Workspace"))
+	local mine = rt:require(SERVER .. ".World.MineBuilder").build(rt.game:GetService("Workspace"))
 
 	local function agent(def, state, position)
 		return {
@@ -90,24 +91,37 @@ return function(ctx)
 			Test.eq(EconomyConfig.Income.Mimic, 450)
 		end)
 
-		Test.it("every species can spawn somewhere in Blackwood under its own conditions", function()
-			local spawner = Spawner.new({
-				Zone = "Blackwood",
-				MaxActive = 50,
-				RarityWeights = AnomalyConfig.RarityWeights,
-				PointCooldown = 0,
-			}, Defs.List, zone.SpawnPoints, Rng.new(3))
+		-- Phase 7B: each species is checked in every zone it lists (the Echo lives only
+		-- in the Hollow Mines), not only in Blackwood.
+		Test.it("every species can spawn in each of its zones under its own conditions", function()
 			local state = { ActiveByDef = {}, ActiveTotal = 0, OccupiedPoints = {}, PlayerPositions = {} }
 			local lines = {}
-			for _, def in Defs.List do
-				local ok = 0
-				for _, point in zone.SpawnPoints do
-					if spawner:Validate(def.Id, point.Id, 0, state) then
-						ok += 1
+			for _, built in { zone, mine } do
+				local defs = {}
+				for _, def in Defs.List do
+					if table.find(def.Spawn.Zones, built.Name) then
+						table.insert(defs, def)
 					end
 				end
-				table.insert(lines, `{def.Key} {ok}`)
-				Test.truthy(ok >= 1, def.Key .. " has a valid spawn point")
+				local spawner = Spawner.new({
+					Zone = built.Name,
+					MaxActive = 50,
+					RarityWeights = AnomalyConfig.RarityWeights,
+					PointCooldown = 0,
+				}, defs, built.SpawnPoints, Rng.new(3))
+				for _, def in defs do
+					local ok = 0
+					for _, point in built.SpawnPoints do
+						if spawner:Validate(def.Id, point.Id, 0, state) then
+							ok += 1
+						end
+					end
+					table.insert(lines, `{built.Name}:{def.Key} {ok}`)
+					Test.truthy(ok >= 1, `{def.Key} has a valid spawn point in {built.Name}`)
+				end
+			end
+			for _, def in Defs.List do
+				Test.truthy(#def.Spawn.Zones >= 1, def.Key .. " lives somewhere")
 			end
 			local light = {}
 			for _, p in zone.SpawnPoints do
@@ -463,14 +477,16 @@ return function(ctx)
 			Test.truthy(ZoneAccess.canEnter("Blackwood", { Rank = 1, Discovered = 0, Owned = {} }))
 		end)
 
-		Test.it("lists what is missing for the Hollow Mines and Site Zero, which are not built yet", function()
+		-- Phase 7B: the Hollow Mines are built now, so the "not built" check moved to
+		-- Site Zero (the mines' own access rules are tested in phase7b.spec).
+		Test.it("lists what is missing for the Hollow Mines and Site Zero, which is not built yet", function()
 			local fresh = { Rank = 1, Discovered = 0, Owned = {} }
 			local mines = ZoneAccess.get("HollowMines")
 			Test.eq(#ZoneAccess.missing(mines, fresh), 3)
 			Test.eq(select(2, ZoneAccess.canEnter("HollowMines", fresh)), "Requirements")
-			local ready = { Rank = 3, Discovered = 4, Owned = { ImprovedScanner = true } }
+			local ready = { Rank = 5, Discovered = 6, Owned = { ImprovedScanner = true, AdvancedScanner = true } }
 			Test.eq(#ZoneAccess.missing(mines, ready), 0)
-			Test.eq(select(2, ZoneAccess.canEnter("HollowMines", ready)), "NotBuilt", "planned, not constructed")
+			Test.eq(select(2, ZoneAccess.canEnter("SiteZero", ready)), "NotBuilt", "planned, not constructed")
 			Test.eq(select(2, ZoneAccess.canEnter("Nowhere", ready)), "UnknownZone")
 			for _, z in ZoneAccess.Zones do
 				local eq = z.Requires.Equipment

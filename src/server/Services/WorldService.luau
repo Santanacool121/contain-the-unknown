@@ -12,6 +12,8 @@ local Logger = require(Shared.Logger)
 local WorldFolder = script.Parent.Parent.World
 local FacilityLayout = require(WorldFolder.FacilityLayout)
 local LayoutValidator = require(WorldFolder.LayoutValidator)
+local MineBuilder = require(WorldFolder.MineBuilder)
+local MineLayout = require(WorldFolder.MineLayout)
 local WorldBuilder = require(WorldFolder.WorldBuilder)
 local WorldLayout = require(WorldFolder.WorldLayout)
 local ZoneBuilder = require(WorldFolder.ZoneBuilder)
@@ -25,6 +27,7 @@ local WorldService = {
 
 local built: WorldBuilder.BuiltWorld
 local zone: ZoneBuilder.BuiltZone
+local zones: { ZoneBuilder.BuiltZone } = {}
 
 -- The Studio Baseplate template ships a baseplate and a spawn; they would sit
 -- inside our ground and spawn players in the wrong place.
@@ -79,6 +82,9 @@ local function validateLayout()
 	for _, message in LayoutValidator.checkZone(ZoneLayout) do
 		log:Error("Zone layout: " .. message)
 	end
+	for _, message in LayoutValidator.checkMine(MineLayout) do
+		log:Error("Mine layout: " .. message)
+	end
 end
 
 function WorldService:Init()
@@ -87,20 +93,25 @@ function WorldService:Init()
 	applyLighting()
 	validateLayout()
 	built = WorldBuilder.build(FacilityLayout.PlotSize.X)
-	local zones = Instance.new("Folder")
-	zones.Name = "Zones"
-	zones.Parent = built.Folder
-	zone = ZoneBuilder.build(zones)
+	local zoneFolder = Instance.new("Folder")
+	zoneFolder.Name = "Zones"
+	zoneFolder.Parent = built.Folder
+	zone = ZoneBuilder.build(zoneFolder)
+	local mines = MineBuilder.build(zoneFolder)
+	MineBuilder.buildHubLift(built.Folder)
+	zones = { zone, mines }
 	if not workspace.StreamingEnabled then
 		log:Warn("Workspace.StreamingEnabled is off; turn it on for mobile performance")
 	end
 	log:Info(
 		string.format(
-			"World built in %.0f ms (%d plots, zone %s with %d spawn points)",
+			"World built in %.0f ms (%d plots, zones %s %d points, %s %d points)",
 			(os.clock() - startTime) * 1000,
 			#built.Plots,
 			zone.Name,
-			#zone.SpawnPoints
+			#zone.SpawnPoints,
+			mines.Name,
+			#mines.SpawnPoints
 		)
 	)
 end
@@ -117,6 +128,20 @@ end
 -- The Blackwood Exclusion Zone: bounds, safe zone and hidden spawn points.
 function WorldService:GetZone(): ZoneBuilder.BuiltZone
 	return zone
+end
+
+-- Every exploration zone, Blackwood first (Phase 7B adds The Hollow Mines).
+function WorldService:GetZones(): { ZoneBuilder.BuiltZone }
+	return table.clone(zones)
+end
+
+function WorldService:GetZoneByName(name: string): ZoneBuilder.BuiltZone?
+	for _, z in zones do
+		if z.Name == name then
+			return z
+		end
+	end
+	return nil
 end
 
 function WorldService:GetSpawnLocation(): SpawnLocation

@@ -96,6 +96,16 @@ Out of scope for Phase 6 (by brief): monetisation, new anomalies, new zones.
 
 Release blockers before any public release: live persistence, cross-server session locking, multiplayer tutorial (docs/RELEASE_TESTING.md).
 
+## Phase 7B — The Hollow Mines ✅ (2026-12-08)
+
+- [x] Phase 7A follow-ups: breach alarm with a shipped sound and a screen fallback, Shade and Mimic devices verified live, debug hooks guarded by a test
+- [x] The Hollow Mines: lift from the hub, entrance checkpoint, tunnels, central cavern, machinery, research station, hidden spawn points, wall notes
+- [x] Server-checked zone access (rank 3, 3 discoveries, Improved Scanner) with clear feedback and a sweep
+- [x] CTU-007 The Echo: false signals, verification before capture, Advanced Scanner, sound-suppressor containment
+- [x] Automated tests (271), Studio single-player and two-client checks
+
+Release blockers before any public release are unchanged: #32–#34 (docs/RELEASE_TESTING.md).
+
 ## Later phases (to be defined)
 
 Placeholders in core-loop order. Scope, order and details are decided by design and approval, not here.

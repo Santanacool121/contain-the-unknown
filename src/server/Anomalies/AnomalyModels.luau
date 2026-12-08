@@ -115,6 +115,7 @@ local HITBOX: { [string]: Vector3 } = {
 	Shade = Vector3.new(2.6, 7, 2),
 	Shard = Vector3.new(4.6, 4.6, 6),
 	Mimic = Vector3.new(2.4, 6, 1.6),
+	Echo = Vector3.new(3, 7.5, 3),
 }
 
 -- CTU-001: glowing green goo with two glossy black eyes, dripping onto a puddle.
@@ -676,8 +677,143 @@ builders.Mimic = function(model, root, _def)
 	local _ = body
 end
 
+-- CTU-007: a floating spectral figure. A long translucent mantle narrowing to a
+-- wisp, a bright core where a heart would be, a smooth faceless head crowned with a
+-- fan of thin glowing filaments, and a resonance ring that turns around it.
+builders.Echo = function(model, root, def)
+	local glow = def.Model.Color
+	local pale = rgb(200, 230, 255)
+	local mantle = rgb(110, 150, 210)
+	visual(model, root, {
+		Name = "Mantle",
+		Size = Vector3.new(2.4, 3.6, 1.6),
+		Offset = CFrame.new(0, 0.8, 0),
+		Color = mantle,
+		Material = M.Glass,
+		Transparency = 0.45,
+		Reflectance = 0.1,
+	})
+	-- The lower body tapers into a wisp in two narrowing pieces.
+	for i, w in { 1.4, 0.6 } do
+		visual(model, root, {
+			Name = "Wisp",
+			Size = Vector3.new(w, 1.4, w * 0.8),
+			Offset = CFrame.new(0, -1.6 - (i - 1) * 1.2, 0.12 * i) * CFrame.Angles(0.08 * i, 0, 0),
+			Color = mantle,
+			Material = M.Glass,
+			Transparency = 0.5 + i * 0.12,
+			Joint = i == 2,
+		})
+	end
+	local core = visual(model, root, {
+		Name = "Core",
+		Shape = Enum.PartType.Ball,
+		Size = Vector3.new(0.9, 0.9, 0.9),
+		Offset = CFrame.new(0, 1.2, -0.2),
+		Color = glow,
+		Material = M.Neon,
+		Joint = true,
+	})
+	light("PointLight", core, glow, 14, 1.3)
+	local head = visual(model, root, {
+		Name = "Head",
+		Shape = Enum.PartType.Ball,
+		Size = Vector3.new(1.3, 1.5, 1.3),
+		Offset = CFrame.new(0, 3.35, 0),
+		Color = pale,
+		Material = M.SmoothPlastic,
+		Transparency = 0.2,
+		Joint = true,
+	})
+	-- A dark hollow where a face would be.
+	visual(model, root, {
+		Name = "Hollow",
+		Shape = Enum.PartType.Ball,
+		Size = Vector3.new(0.75, 0.9, 0.3),
+		Offset = CFrame.new(0, 3.3, -0.55),
+		Color = rgb(12, 18, 30),
+		Material = M.SmoothPlastic,
+		To = head,
+	})
+	-- Filaments fanning out behind and above the head.
+	for i = -1, 1 do
+		visual(model, root, {
+			Name = "Filament",
+			Size = Vector3.new(0.12, 2.2 - math.abs(i) * 0.4, 0.12),
+			Offset = CFrame.new(0, 3.5, 0.25) * CFrame.Angles(0.35, 0, i * 0.55) * CFrame.new(0, 1.3, 0),
+			Color = glow,
+			Material = M.Neon,
+			Transparency = 0.15,
+			To = head,
+		})
+	end
+	-- Long thin arms that fade towards the hands.
+	for _, side in { -1, 1 } do
+		visual(model, root, {
+			Name = "Arm",
+			Size = Vector3.new(0.3, 3.2, 0.3),
+			Offset = CFrame.new(side * 1.55, 0.9, -0.1) * CFrame.Angles(0.15, 0, side * 0.22),
+			Color = pale,
+			Material = M.Glass,
+			Transparency = 0.5,
+			Joint = true,
+		})
+	end
+	-- The resonance ring: a tilted hexagon of glowing bars on one turning joint.
+	local hub = visual(model, root, {
+		Name = "Ring",
+		Size = Vector3.new(0.2, 0.2, 0.2),
+		Offset = CFrame.new(0, 1.2, 0) * CFrame.Angles(0.25, 0, 0),
+		Color = glow,
+		Material = M.Neon,
+		Transparency = 1,
+		Joint = true,
+	})
+	local radius, count = 2.2, 6
+	for k = 1, count do
+		local a = (k / count) * math.pi * 2
+		visual(model, root, {
+			Name = "RingSegment",
+			Size = Vector3.new(2 * radius * math.sin(math.pi / count) + 0.1, 0.16, 0.16),
+			Offset = CFrame.new(0, 1.2, 0)
+				* CFrame.Angles(0.25, 0, 0)
+				* CFrame.Angles(0, a, 0)
+				* CFrame.new(0, 0, -radius * math.cos(math.pi / count)),
+			Color = glow,
+			Material = M.Neon,
+			Transparency = 0.2 + (k % 2) * 0.2,
+			To = hub,
+		})
+	end
+	local motes = Instance.new("ParticleEmitter")
+	motes.Name = "Motes"
+	motes.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	motes.Color = ColorSequence.new(glow)
+	motes.LightEmission = 0.8
+	motes.Transparency = NumberSequence.new(0.3, 1)
+	motes.Rate = 5
+	motes.Lifetime = NumberRange.new(1.5, 2.5)
+	motes.Speed = NumberRange.new(0.3, 1)
+	motes.Size = NumberSequence.new(0.25, 0)
+	motes.SpreadAngle = Vector2.new(180, 180)
+	motes.Parent = root
+end
+
 -- Shows the Mimic's disguise (true) or its true form (false). Safe on any model.
 function AnomalyModels.setDisguised(model: Model, disguised: boolean)
+	local hasForms = false
+	for _, d in model:GetDescendants() do
+		if d:GetAttribute("Form") ~= nil then
+			hasForms = true
+			break
+		end
+	end
+	if not hasForms then
+		-- A concealed Echo or Echo decoy looks the same as ever; only the attribute
+		-- (read by the scanner as "unverified signal") changes.
+		model:SetAttribute(Keys.Attributes.Disguised, if disguised then true else nil)
+		return
+	end
 	for _, d in model:GetDescendants() do
 		if d:IsA("BasePart") then
 			local form = d:GetAttribute("Form")

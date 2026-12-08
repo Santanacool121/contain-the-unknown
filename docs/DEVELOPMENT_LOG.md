@@ -2,6 +2,53 @@
 
 Newest entries first. Add an entry after each development milestone: what changed, how it was tested, and anything left open.
 
+## 2026-12-08 — Phase 7B: The Hollow Mines and CTU-007 The Echo
+
+**Done**
+
+- **Phase 7A follow-ups:**
+  - **Breach alarm fixed:** the old `electronicpingshort.wav` no longer ships with Roblox. The alarm is now a client beep pattern (`AnomalyAudio.Alarm`, `rbxasset://sounds/volume_slider.ogg` re-pitched, a file that ships with the client) played by `AmbienceController` near a breached facility. There is also a visual fallback: a red "CONTAINMENT BREACH - ALARM" screen frame, so the alarm still reads with the sound off. The server only sets the `Alarm` attribute.
+  - Shade lighting panel and Mimic identity scanner clicked live (see Tested).
+  - **Debug hooks:** every `CTU_*Debug` hook is created only behind `if not DebugAccess.enabled() then return` and parented to ServerStorage. A new test scans the server source and fails if a hook is added without the guard.
+- **The Hollow Mines** (`World/MineLayout`, `World/MineBuilder`):
+  - A grid-built mine reached by a lift: an industrial headframe on the hub sends players to a safe entrance and extraction checkpoint.
+  - Timber-braced tunnels with rails and lamps, a large central cavern with a great crystal formation and four work-light towers, abandoned machinery (a flywheel, ore carts, a drill), and a research station.
+  - Notes on the walls tell what happened to the last survey team. Spawn points HM01–HM13 are hidden in side galleries.
+  - Merged geometry: 840 parts, 40 lights, none casting shadows (the test budget is 1,200 parts and 48 lights). Darker ambient lighting in the mine (`ZoneInfo`). `LayoutValidator.checkMine` checks the mine every time it is built.
+- **Zone access enforced** (`ZoneService`, Priority 88):
+  - The lift panels have prompts. The server checks the player is alive, within 14 studs and off cooldown, and then checks `ZoneAccess`: Field Investigator (rank 3), 3 discovered species and the Improved Scanner.
+  - When access is refused, the toast lists exactly what is still missing.
+  - A 1 s sweep returns anyone in the mine without access (for example a teleport exploit) to the hub. The Research terminal uses the same wording (`ZoneAccess.describe`).
+- **CTU-007 The Echo** (Epic, 800 CR/min, Hollow Mines only):
+  - A floating spectral figure inside a hexagonal ring. While unverified, the scanner shows "UNVERIFIED SIGNAL", and it projects up to 2 false signals (decoys) at other hidden spawn points that call out with directional sound.
+  - Scanning a decoy for 2 s dissolves it ("FALSE SIGNAL"). Scanning the real Echo verifies it, and that collapses all of its decoys.
+  - Capture needs the Advanced Scanner and the Echo must be verified first.
+  - Contained, it needs a **sound-dampened** chamber: its need is **Acoustics** (recalibrate the sound suppressor). While the need is active it keeps calling out.
+  - Contract "Silence" (4,000 CR).
+- The Blob, Watcher, Shade and Shard also live in the mines, with their own tags. `AnomalyService` now runs every zone with its own spawn points and limits.
+- Studio-only `CTU_ResearchDebug` (`Discover`, `AddXp`, `Zones`) and `CTU_EconomyDebug` `Buy` for testing access.
+- Decisions: ARCHITECTURE.md decision log #61–#68.
+
+**Tested**
+
+- `stylua src tests`, `selene src`, `rojo build`: pass.
+- `lune run tests/run`: **271 passed, 0 failed** (238 before; 11 new in `mines.spec`, 22 new in `phase7b.spec`).
+- **Changed tests** (generalised, none removed):
+  - `anomalies7a.spec`: the "zone not built" check now uses Site Zero instead of The Hollow Mines.
+  - `anomalies7a.spec`: "every species can spawn in Blackwood" became "every species can spawn in at least one built zone", which builds the mine.
+  - `anomaly.spec`: the spawn-tag check is now per zone and uses `MineLayout`.
+- **Studio (<player>, memory store):**
+  - Clean boot: "zones Blackwood 14 points, HollowMines 13 points", 2 lift panels. No errors from project scripts.
+  - A fresh player was refused at the lift with all three missing requirements listed. At rank 3 with 3 discoveries, only the Improved Scanner was listed. After buying it (2,750 → 1,250 CR) the lift took the player down to the checkpoint.
+  - The Echo projected 2 decoys at different points. Scanning one showed "FALSE SIGNAL" and the server logged that it was exposed by a scanner. Scanning the real one showed "CTU-007 THE ECHO / EPIC", collapsed both false signals, and discovered CTU-007.
+  - Chamber A (Echo) "NEEDS SUPPRESSOR RECALIBRATION" → hold F → "STABILISED (64 %)". Chamber B (Shade) repair lighting → 73 %. Chamber C (Mimic) disguised until "Verify identity" → 77 %.
+  - Breach of the Echo chamber: toast, red alarm frame, and one alarm sound playing.
+  - **Two clients (Server & Clients):** the sweep kept the qualified Player1 in the mine and returned the unqualified Player2 to the hub.
+
+**Not tested:** live DataStore, two servers and the full multiplayer tutorial (release blockers #32–#34, still open); mine performance on a phone.
+
+**Open:** KNOWN_ISSUES #32–#34 (release blockers), #37–#42. The Phase 7B brief arrived cut off partway through the Echo's containment section ("maintenance is recalibrating a sound suppressor"). Everything after that point was not available, so tests, documentation and release steps followed the earlier phases.
+
 ## 2026-12-08 — Phase 7A: anomaly expansion, zone access, archive statistics
 
 **Done**

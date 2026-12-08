@@ -145,6 +145,13 @@ local Remotes = {
 			Direction = "ClientToServer",
 			RateLimit = { Max = 6, Window = 5 },
 		} :: EventSpec,
+
+		-- Phase 7B: zone lift messages: (kind: string, data: table).
+		-- Kinds: Denied { Zone, DisplayName, Lines }, Travel { Zone, DisplayName },
+		-- Removed { Zone, DisplayName, Lines }.
+		ZoneFeedback = {
+			Direction = "ServerToClient",
+		} :: EventSpec,
 	},
 }
 

@@ -49,7 +49,11 @@ export type Decision = {
 	Disrupt: { any }?, -- player keys whose equipment is disrupted
 	DisruptDuration: number?,
 	Grow: boolean?, -- grow a crystal here (Shard; scenery only, never an item)
-	Disguised: boolean?, -- put the disguise on (true) or drop it (false) (Mimic)
+	Disguised: boolean?, -- put the disguise on (true) or drop it (false) (Mimic, Echo)
+	Echo: boolean?, -- project a false signal, or throw its voice from one (Echo)
+	Dissolve: boolean?, -- this false signal was exposed: vanish (Echo decoy)
+	Fade: boolean?, -- this false signal fades quietly (Echo decoy, expired)
+	Collapse: boolean?, -- every false signal of this Echo vanishes (it was found)
 }
 
 export type Behavior = {
@@ -92,6 +96,31 @@ function Common.wander(agent: Agent, rng: Rng.Rng, radius: number, idleChance: n
 		return { State = "Idle", Hold = true }
 	end
 	return { State = "Roaming", Target = rng:inDisc(agent.Home, radius) }
+end
+
+-- Is any player holding a scanner on it (server-verified)?
+function Common.anyScanning(perception: Perception): boolean
+	for _, p in perception.Players do
+		if p.Scanning then
+			return true
+		end
+	end
+	return false
+end
+
+-- Continuous-scan timer shared by the Mimic and the Echo: true once players have
+-- scanned it without a break for `seconds`. A break resets the timer.
+function Common.scanComplete(data: { [string]: any }, scanned: boolean, now: number, seconds: number): boolean
+	if not scanned then
+		data.ScanSince = nil
+		return false
+	end
+	data.ScanSince = data.ScanSince or now
+	if now - data.ScanSince >= seconds then
+		data.ScanSince = nil
+		return true
+	end
+	return false
 end
 
 function Common.anyObserving(perception: Perception): boolean

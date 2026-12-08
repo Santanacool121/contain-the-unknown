@@ -78,6 +78,16 @@ local Styles: { [string]: Style } = {
 	Grate = { Color = rgb(54, 58, 60), Material = M.DiamondPlate },
 	SignYellow = { Color = rgb(206, 166, 40), Material = M.SmoothPlastic },
 	SignWhite = { Color = rgb(196, 192, 180), Material = M.SmoothPlastic },
+
+	-- The Hollow Mines (Phase 7B): brown rock, old timber, rusted steel.
+	MineRock = { Color = rgb(62, 52, 46), Material = M.Rock },
+	MineRockDark = { Color = rgb(42, 36, 32), Material = M.Slate },
+	MineFloor = { Color = rgb(52, 44, 38), Material = M.Ground },
+	Timber = { Color = rgb(86, 64, 44), Material = M.Wood },
+	RailSteel = { Color = rgb(74, 70, 66), Material = M.Metal },
+	DialGlow = { Color = rgb(255, 150, 60), Material = M.Neon },
+	CrystalGlass = { Color = rgb(150, 70, 255), Material = M.Glass, Transparency = 0.25, Reflectance = 0.1 },
+	CrystalCore = { Color = rgb(150, 70, 255), Material = M.Neon, Transparency = 0.1 },
 }
 
 local LightColors = {
