@@ -9,6 +9,11 @@
 --       FeedingHatch        Blob maintenance
 --       SurveillancePanel   Watcher maintenance (camera fault)
 --       StabilizerTerminal  Void maintenance (power fluctuation)
+--       LightingPanel       Shade maintenance (cell lighting failure; lights flicker)
+--       IdentityScanner     Mimic maintenance (the contained Mimic takes a human shape)
+--       CrystalGrowth       Shard maintenance: growths appear on the floor and each one
+--                           is removed with its own prompt; the need is met when the
+--                           last one is gone (CrystalGrowths). Removal pays nothing.
 --     Prompts exist for everyone (clients hide other owners' prompts), but every
 --     action is re-checked here: owner, distance, inventory, chamber state.
 --   * The contained anomaly is shown as an anchored copy of its model inside the
@@ -46,6 +51,7 @@ local Income = require(Server.Economy.Income)
 local EconomyConfig = require(Shared.Economy.EconomyConfig)
 local Uid = require(Server.Util.Uid)
 local ProfileSections = require(Server.Data.ProfileSections)
+local CrystalGrowths = require(Server.Containment.CrystalGrowths)
 
 type Chamber = ContainmentManager.Chamber
 
@@ -64,6 +70,9 @@ local NEED_STATUS = {
 	Feeding = { Security = "Nominal", Power = "Online" },
 	Surveillance = { Security = "Camera fault", Power = "Online" },
 	Power = { Security = "Nominal", Power = "Fluctuating" },
+	Lighting = { Security = "Nominal", Power = "Lighting failure" },
+	Crystals = { Security = "Crystal growth", Power = "Online" },
+	Verification = { Security = "Identity unverified", Power = "Online" },
 }
 
 export type Rig = {
@@ -82,6 +91,10 @@ export type Rig = {
 	Manifestations: { BasePart },
 	NextManifestAt: number,
 	DisruptedUntil: number,
+	Growths: { [string]: Model }, -- Shard crystal growth id -> model in the room
+	GrowthSite: Vector3?, -- where the last growth was removed (range check for the need)
+	GrowthNeedSince: number?, -- the need the current growths belong to
+	ShowingDisguise: boolean, -- contained Mimic currently shown in its human shape
 }
 
 local FacilityService: any
@@ -92,6 +105,7 @@ local DataService: any
 local manager: ContainmentManager.Manager
 local rigs: { [string]: Rig } = {}
 local rng = Rng.new()
+local growths = CrystalGrowths.new()
 local breachListeners: { (Chamber, Rig) -> () } = {}
 local lastDashboard: { [number]: string } = {} -- facility id -> last snapshot sent (with owner)
 local clearedListeners: { (number, { Chamber }) -> () } = {}
@@ -158,7 +172,13 @@ local world: ContainmentManager.World = {
 		local rig = rigs[ContainmentManager.keyOf(facilityId, slot)]
 		local part = rig and rig.Devices[device]
 		local root = if typeof(key) == "Instance" and key:IsA("Player") then rootOf(key) else nil
-		if part == nil or root == nil then
+		if root == nil then
+			return nil
+		end
+		if device == ChamberLayout.GrowthName and rig and rig.GrowthSite then
+			return (root.Position - rig.GrowthSite).Magnitude
+		end
+		if part == nil then
 			return nil
 		end
 		return (root.Position - part.Position).Magnitude
@@ -210,12 +230,17 @@ local function showContained(rig: Rig, chamber: Chamber)
 		if d:IsA("AlignPosition") or d:IsA("AlignOrientation") then
 			d:Destroy()
 		elseif d:IsA("BasePart") then
-			d.Anchored = true
+			-- Only the root is anchored: the other parts hang on welds and Motor6Ds
+			-- so the client can animate them (AnomalyAnimationController).
+			d.Anchored = d == model.PrimaryPart
 			d.CanCollide = false
 			d.CanQuery = false
 			d.CanTouch = false
 		end
 	end
+	-- A Mimic is shown in its true form; updateNeedEffects puts the disguise on.
+	AnomalyModels.setDisguised(model, false)
+	rig.ShowingDisguise = false
 	model.Parent = rig.Room
 	rig.Contained = model
 end
@@ -445,6 +470,103 @@ local function onMaintain(player: Player, rig: Rig, device: string)
 	end
 end
 
+-- Shard crystal growths (scenery with a removal prompt; never an item or reward).
+local function clearGrowths(rig: Rig)
+	for _, model in rig.Growths do
+		model:Destroy()
+	end
+	table.clear(rig.Growths)
+	growths:Clear(ContainmentManager.keyOf(rig.FacilityId, rig.Slot))
+	rig.GrowthNeedSince = nil
+end
+
+local function onRemoveGrowth(player: Player, rig: Rig, id: string)
+	local key = ContainmentManager.keyOf(rig.FacilityId, rig.Slot)
+	local model = rig.Growths[id]
+	local root = rootOf(player)
+	if model == nil or model.PrimaryPart == nil or root == nil then
+		return
+	end
+	if FacilityService:GetOwner(rig.FacilityId) ~= player then
+		refuse(player, "NotOwner")
+		return
+	end
+	local site = (model.PrimaryPart :: BasePart).Position
+	if (root.Position - site).Magnitude > ContainmentConfig.InteractRange then
+		refuse(player, "TooFar")
+		return
+	end
+	local removed, remaining = growths:Remove(key, id)
+	if not removed then
+		return -- already removed (double trigger): nothing happens twice
+	end
+	rig.Growths[id] = nil
+	model:Destroy()
+	if remaining > 0 then
+		alert(player, "GrowthRemoved", { Slot = rig.Slot, Remaining = remaining })
+		return
+	end
+	rig.GrowthSite = site
+	onMaintain(player, rig, ChamberLayout.GrowthName)
+	rig.GrowthSite = nil
+end
+
+local function spawnGrowths(rig: Rig, chamber: Chamber, count: number)
+	local key = ContainmentManager.keyOf(rig.FacilityId, rig.Slot)
+	local area = ChamberLayout.GrowthArea
+	local cell = ChamberLayout.Cell
+	for _, id in growths:Start(key, count) do
+		local x = rng:range(area.MinX, area.MaxX)
+		local z = rng:range(area.MinZ, area.MaxZ)
+		local cf = rig.Core.WorldCFrame
+			* CFrame.new(x, 0, z - cell.Center)
+			* CFrame.Angles(rng:range(-0.25, 0.25), rng:range(0, 6.28), rng:range(-0.25, 0.25))
+		local model = AnomalyModels.crystalGrowth(cf, rng:range(0.9, 1.25))
+		model.Name = ChamberLayout.GrowthName
+		local prompt = Instance.new("ProximityPrompt")
+		prompt.Name = "ChamberPrompt"
+		prompt.KeyboardKeyCode = Enum.KeyCode.E
+		prompt.ActionText = "Remove crystal"
+		prompt.ObjectText = `Chamber {rig.Slot}`
+		prompt.HoldDuration = (manager:RequirementOf(chamber) or {}).HoldDuration or 1.2
+		prompt.MaxActivationDistance = 8
+		prompt.RequiresLineOfSight = false
+		prompt:SetAttribute(A.ChamberDevice, ChamberLayout.GrowthName)
+		prompt:AddTag(Keys.Tags.ChamberPrompt)
+		prompt.Parent = model.PrimaryPart
+		prompt.Triggered:Connect(function(player: Player)
+			if rigs[key] == rig then
+				onRemoveGrowth(player, rig, id)
+			end
+		end)
+		model.Parent = rig.Room
+		rig.Growths[id] = model
+	end
+end
+
+-- Need-specific chamber effects, every tick:
+--   Crystals: growths exist exactly while the Shard's need is active
+--   Verification: the contained Mimic shows its human shape while unverified
+local function updateNeedEffects(rig: Rig, chamber: Chamber)
+	local req = manager:RequirementOf(chamber)
+	local contained = chamber.State == "Contained"
+	local need = if contained and req then req.Need else nil
+	if need == "Crystals" and chamber.NeedActive then
+		if rig.GrowthNeedSince ~= chamber.NeedSince then
+			clearGrowths(rig)
+			rig.GrowthNeedSince = chamber.NeedSince
+			spawnGrowths(rig, chamber, req.Growths or 3)
+		end
+	elseif next(rig.Growths) ~= nil or rig.GrowthNeedSince ~= nil then
+		clearGrowths(rig)
+	end
+	local disguise = need == "Verification" and chamber.NeedActive
+	if rig.Contained and rig.ShowingDisguise ~= disguise then
+		rig.ShowingDisguise = disguise
+		AnomalyModels.setDisguised(rig.Contained, disguise)
+	end
+end
+
 ---------------------------------------------------------------------------
 -- Rigging facilities (on every build and rebuild)
 ---------------------------------------------------------------------------
@@ -518,6 +640,10 @@ local function rigFacility(facilityId: number, facility: Model)
 			Manifestations = {},
 			NextManifestAt = 0,
 			DisruptedUntil = 0,
+			Growths = {},
+			GrowthSite = nil,
+			GrowthNeedSince = nil,
+			ShowingDisguise = false,
 		}
 		for _, d in ChamberLayout.Devices do
 			local part = room:FindFirstChild(d.Name)
@@ -686,6 +812,7 @@ local function tick(dt: number)
 			end
 		end
 		publish(rig, chamber, now)
+		updateNeedEffects(rig, chamber)
 	end
 	sendDashboards()
 end

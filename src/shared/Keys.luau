@@ -32,6 +32,10 @@ local Keys = {
 		Zone = "Zone",
 		-- Anomaly model: true while it is an escaped (breached) contained anomaly.
 		Escaped = "Escaped",
+		-- Anomaly model: true while a Mimic wears its disguise (scanners show it as staff).
+		Disguised = "Disguised",
+		-- Crystal growth part: uid of the Shard that grew it (scenery, never collectable).
+		GrownBy = "GrownBy",
 
 		-- Containment chamber room model (written by ContainmentService about once a second):
 		ChamberSlot = "ChamberSlot", -- "A" / "B"

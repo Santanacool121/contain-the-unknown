@@ -9,7 +9,11 @@
 --   Economy     { Balance, Earned (lifetime), Spent, Once = { reward ids }, Owned = { upgrade ids } }
 --   Research    { Xp, Discovered = { anomaly ids }, Contained = { anomaly keys },
 --                 Contracts = { [id] = { Progress, Done, Counted = { uids } } },
---                 ResearchCarry, Helped = { uids } }
+--                 ResearchCarry, Helped = { uids },
+--                 Stats = { [anomaly id] = { Encounters, Captures, Contained, FirstSeen } } }
+--               Stats was added in Phase 7A as an optional field: older Version 1
+--               profiles simply have none (reconcile fills it in), so no version bump
+--               or migration is needed and saved anomaly ids are unchanged.
 --   Inventory   { Capacity, Items = { { Uid, AnomalyId, CapturedAt } } }
 --   Chambers    { [slot] = { Uid, AnomalyId, State = "Contained" | "Breached", Stability, NeedActive } }
 --   Tutorial    { Done, Skipped, Step }
@@ -103,6 +107,7 @@ function ProfileSchema.default(): { [string]: any }
 			Contracts = {},
 			ResearchCarry = 0,
 			Helped = {},
+			Stats = {},
 		},
 		Inventory = { Capacity = Equipment.Inventory.Capacity, Items = {} },
 		Chambers = {},
@@ -269,6 +274,19 @@ function ProfileSchema.reconcile(data: { [string]: any }, catalog: Catalog): ({ 
 		return catalog.AnomalyKeys[key] == true
 	end)
 	out.Research.Helped = stringSet(research.Helped, validUid, DataConfig.MaxHelped)
+	local stats = if typeof(research.Stats) == "table" then research.Stats else {}
+	for id, stat in stats do
+		if typeof(id) ~= "string" or catalog.AnomalyIds[id] == nil or typeof(stat) ~= "table" then
+			table.insert(fixes, "stats: unknown species dropped")
+			continue
+		end
+		out.Research.Stats[id] = {
+			Encounters = int(stat.Encounters, 0, 0, 1e6),
+			Captures = int(stat.Captures, 0, 0, 1e6),
+			Contained = int(stat.Contained, 0, 0, 1e6),
+			FirstSeen = int(stat.FirstSeen, 0, 0, 2 ^ 40),
+		}
+	end
 	local contracts = if typeof(research.Contracts) == "table" then research.Contracts else {}
 	for id, contract in catalog.Contracts do
 		local saved = contracts[id]

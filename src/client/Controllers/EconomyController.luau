@@ -26,6 +26,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local AnomalyDefinitions = require(Shared.Anomalies.AnomalyDefinitions)
 local EconomyConfig = require(Shared.Economy.EconomyConfig)
+local Equipment = require(Shared.Equipment)
+local ZoneAccess = require(Shared.ZoneAccess)
 local Keys = require(Shared.Keys)
 local Components = require(script.Parent.Parent.Ui.Components)
 local Hud = require(script.Parent.Parent.Ui.Hud)
@@ -59,7 +61,39 @@ local CARE = {
 		Device = "Stabilizer terminal",
 		Behaviour = "Pulses that disrupt equipment and hurt people nearby.",
 	},
+	Shade = {
+		Need = "LIGHTING",
+		Device = "Lighting panel",
+		Behaviour = "Shuns light. Creeps close in the dark; a scanner lamp aimed at it drives it back.",
+	},
+	Shard = {
+		Need = "CRYSTAL REMOVAL",
+		Device = "Crystal growths",
+		Behaviour = "Slow. Grows crystals where it rests and fires splinters that knock out scanners.",
+	},
+	Mimic = {
+		Need = "IDENTITY CHECK",
+		Device = "Identity scanner",
+		Behaviour = "Poses as research staff. Revealed by holding a scanner on it; then it flees and blinks away.",
+	},
 }
+
+-- "Blackwood" -> display name, from the shared zone list.
+local function zoneNames(def: any): string
+	local names = {}
+	for _, id in def.Spawn.Zones do
+		local zone = ZoneAccess.get(id)
+		table.insert(names, if zone then zone.DisplayName else id)
+	end
+	return table.concat(names, ", ")
+end
+
+local function dateOf(seconds: number?): string
+	if seconds == nil or seconds <= 0 then
+		return "unknown"
+	end
+	return os.date("%Y-%m-%d", seconds) :: string
+end
 
 type State = {
 	Balance: number,
@@ -506,8 +540,10 @@ local function buildArchive(page: Frame)
 	local behaviour = Components.label(stack, { Wrap = true, AutoY = true, Order = 5, Size = UDim2.fromScale(1, 0) })
 	section(stack, "CONTAINMENT", 6)
 	local care = Components.label(stack, { Wrap = true, AutoY = true, Order = 7, Size = UDim2.fromScale(1, 0) })
-	section(stack, "RESEARCH", 8)
-	local research = Components.label(stack, { Wrap = true, AutoY = true, Order = 9, Size = UDim2.fromScale(1, 0) })
+	section(stack, "FIELD DATA", 8)
+	local field = Components.label(stack, { Wrap = true, AutoY = true, Order = 9, Size = UDim2.fromScale(1, 0) })
+	section(stack, "RESEARCH", 10)
+	local research = Components.label(stack, { Wrap = true, AutoY = true, Order = 11, Size = UDim2.fromScale(1, 0) })
 
 	for i, def in AnomalyDefinitions.List do
 		local row = listRow(list, i)
@@ -557,9 +593,11 @@ local function buildArchive(page: Frame)
 			setIf(desc, "Text", "No records. Locate and scan this anomaly in the field to open its file.")
 			setIf(behaviour, "Text", "[REDACTED]")
 			setIf(care, "Text", "[REDACTED]")
+			setIf(field, "Text", `Rarity: {string.upper(def.Rarity)}.  Habitat: [REDACTED]`)
 			setIf(research, "Text", "[REDACTED]")
 			return
 		end
+		local stats = (state.Research and state.Research.Stats or {})[def.Id] or {}
 		local care_ = CARE[def.Key]
 		setIf(name, "Text", `{def.Id}  {string.upper(def.DisplayName)}`)
 		setIf(name, "TextColor3", AnomalyDefinitions.Rarities[def.Rarity].Color)
@@ -570,12 +608,24 @@ local function buildArchive(page: Frame)
 		setIf(needChip, "Text", if care_ then care_.Need else "UNKNOWN")
 		setIf(desc, "Text", def.Description)
 		setIf(behaviour, "Text", if care_ then care_.Behaviour else def.Containment.Notes)
+		local steps = {}
+		for i, line in def.Containment.Instructions or {} do
+			table.insert(steps, `{i}. {line}`)
+		end
 		setIf(
 			care,
 			"Text",
-			if care_
-				then `Maintain with the {string.lower(care_.Device)} when the chamber asks for it. {def.Containment.Notes}`
-				else def.Containment.Notes
+			`{def.Containment.Notes}\n{table.concat(steps, "\n")}`
+				.. (if care_ then `\nDevice: {care_.Device}.` else "")
+		)
+		local tier = def.Capture.ScannerTier or 0
+		setIf(
+			field,
+			"Text",
+			`Habitat: {zoneNames(def)}\n`
+				.. `Encounters {stats.Encounters or 0}  /  captured {stats.Captures or 0}  /  contained {stats.Contained or 0}\n`
+				.. `First sighted: {dateOf(stats.FirstSeen)}\n`
+				.. `Capture: {Equipment.ScannerTierNames[tier] or "Scanner"}, difficulty {def.Capture.Difficulty} / 5`
 		)
 		setIf(
 			research,
@@ -632,6 +682,16 @@ local function buildResearch(page: Frame)
 		Position = UDim2.fromOffset(S.M, 126),
 		Size = UDim2.new(1, -S.M * 2, 0, 18),
 	})
+	section(stack, "EXPLORATION ZONES", 3)
+	local zoneRows: { [string]: TextLabel } = {}
+	for i, zone in ZoneAccess.Zones do
+		zoneRows[zone.Id] = Components.label(stack, {
+			Wrap = true,
+			AutoY = true,
+			Order = 3 + i,
+			Size = UDim2.fromScale(1, 0),
+		})
+	end
 	Components.label(stack, {
 		Text = "Chamber status, maintenance and emergencies are on the CONTROL dashboard (C).",
 		Wrap = true,
@@ -655,6 +715,36 @@ local function buildResearch(page: Frame)
 					else `{number(r.Xp)} XP  -  highest rank`
 			)
 			setIf(archive, "Text", `ARCHIVE  {#r.Discovered} / {#AnomalyDefinitions.List} anomalies on file`)
+			for _, z in r.Zones or {} do
+				local zone = ZoneAccess.get(z.Id)
+				local label = zoneRows[z.Id]
+				if zone == nil or label == nil then
+					continue
+				end
+				local needs = {}
+				for _, m in z.Missing or {} do
+					if m.Kind == "Rank" then
+						local rankDef = EconomyConfig.Ranks[m.Need]
+						table.insert(needs, `rank {if rankDef then rankDef.Name else m.Need}`)
+					elseif m.Kind == "Discoveries" then
+						table.insert(needs, `{m.Need} species discovered ({m.Have})`)
+					elseif m.Kind == "Equipment" then
+						local upgrade = EconomyConfig.upgrade(m.Need)
+						table.insert(needs, if upgrade then upgrade.Name else tostring(m.Need))
+					end
+				end
+				local status = if z.Allowed
+					then "OPEN"
+					elseif not z.Built and #needs == 0 then "CLEARED - NOT YET SURVEYED"
+					elseif not z.Built then "LOCKED - NOT YET SURVEYED"
+					else "LOCKED"
+				local text = `{string.upper(zone.DisplayName)}  [{status}]\n{zone.Description}`
+				if #needs > 0 then
+					text ..= `\nRequires: {table.concat(needs, ", ")}`
+				end
+				setIf(label, "Text", text)
+				setIf(label, "TextColor3", if z.Allowed then C.Good elseif #needs == 0 then C.Amber else C.Dim)
+			end
 		end
 		setIf(income, "Text", `RESEARCH INCOME  +{number(state.IncomePerMinute)} CR/MIN`)
 		setIf(earned, "Text", `LIFETIME EARNINGS  {number(state.Earned)} CR`)

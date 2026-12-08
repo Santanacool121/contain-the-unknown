@@ -34,6 +34,7 @@ export type PlayerInfo = {
 	Position: Vector3,
 	Alive: boolean,
 	HasScanner: boolean,
+	ScannerTier: number?, -- 0 standard, 1 Improved, 2 Advanced (default 0)
 }
 
 export type AnomalyInfo = {
@@ -42,11 +43,13 @@ export type AnomalyInfo = {
 	Position: Vector3,
 	Capturable: boolean, -- false once captured or while being removed
 	Recapture: boolean?, -- an escaped contained anomaly (see the header)
+	Concealed: boolean?, -- a disguised Mimic: must be revealed first
 	Capture: {
 		ChannelTime: number,
 		MaxRange: number,
 		RequiresLineOfSight: boolean,
 		RequiresObservation: boolean,
+		ScannerTier: number?, -- minimum scanner level (wild captures only)
 	},
 }
 
@@ -190,7 +193,9 @@ end
 
 -- Checks whether `key` may start capturing `uid` now. Returns ok, or false and a reason code:
 -- NoPlayer, Dead, NoScanner, Disrupted, Cooldown, AlreadyCapturing, Unavailable,
--- Busy (someone else is capturing it), InventoryFull, OutOfRange, NoLineOfSight, NotObserving.
+-- Busy (someone else is capturing it), InventoryFull, OutOfRange, NoLineOfSight, NotObserving,
+-- Unidentified (a disguised Mimic), ScannerTooWeak (needs a better scanner; wild captures only:
+-- anyone may help recapture an escaped anomaly).
 function CaptureManager.CanStart(self: Manager, key: any, uid: string, now: number): (boolean, string?)
 	local player = self._world.getPlayer(key)
 	if player == nil then
@@ -214,6 +219,12 @@ function CaptureManager.CanStart(self: Manager, key: any, uid: string, now: numb
 	local anomaly = self._world.getAnomaly(uid)
 	if anomaly == nil or not anomaly.Capturable or self._claimed[uid] then
 		return false, "Unavailable"
+	end
+	if anomaly.Concealed then
+		return false, "Unidentified"
+	end
+	if not anomaly.Recapture and (player.ScannerTier or 0) < (anomaly.Capture.ScannerTier or 0) then
+		return false, "ScannerTooWeak"
 	end
 	if not anomaly.Recapture then
 		if self._capturer[uid] ~= nil then

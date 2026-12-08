@@ -29,11 +29,14 @@ export type PlayerView = {
 	Position: Vector3,
 	Distance: number,
 	Observing: boolean, -- validated by the server: looking at this anomaly, in range, clear line of sight
+	Scanning: boolean?, -- Observing with the scanner equipped (Mimic reveal)
+	Lit: boolean?, -- Scanning, so its scanner lamp shines on the anomaly (Shade)
 }
 
 export type Perception = {
 	Players: { PlayerView }, -- nearest first
 	Nearest: PlayerView?,
+	Lamps: { Vector3 }?, -- the zone's light positions (the Shade avoids them)
 }
 
 export type Decision = {
@@ -45,6 +48,8 @@ export type Decision = {
 	Pulse: boolean?, -- emit a disruption pulse
 	Disrupt: { any }?, -- player keys whose equipment is disrupted
 	DisruptDuration: number?,
+	Grow: boolean?, -- grow a crystal here (Shard; scenery only, never an item)
+	Disguised: boolean?, -- put the disguise on (true) or drop it (false) (Mimic)
 }
 
 export type Behavior = {

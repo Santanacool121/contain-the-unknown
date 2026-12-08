@@ -84,6 +84,18 @@ Out of scope for Phase 5 (by brief): saving progress (Phase 6), monetisation of 
 
 Out of scope for Phase 6 (by brief): monetisation, new anomalies, new zones.
 
+## Phase 7A — Anomaly expansion ✅ (2026-12-08)
+
+- [x] Anomaly framework: six rarity tiers, per-tier spawn weights, spawn conditions (light, depth), scanner tier and reveal capture gates, archive instructions
+- [x] CTU-004 The Shade, CTU-005 The Shard, CTU-006 The Mimic: models, behaviours, containment needs, income, contracts
+- [x] Client animation for all six species; built-in sound table
+- [x] Zone access rules; The Hollow Mines and Site Zero defined (not built)
+- [x] Saved archive statistics; archive field data and classified entries
+- [x] Release testing guide; release blockers recorded (KNOWN_ISSUES #32–#34)
+- [x] Automated tests (238) and Studio verification
+
+Release blockers before any public release: live persistence, cross-server session locking, multiplayer tutorial (docs/RELEASE_TESTING.md).
+
 ## Later phases (to be defined)
 
 Placeholders in core-loop order. Scope, order and details are decided by design and approval, not here.

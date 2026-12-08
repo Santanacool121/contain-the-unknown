@@ -94,6 +94,9 @@ local ZoneLayout = {
 	} :: { SiteDef },
 
 	-- Hidden anomaly spawn locations (no markers in the world).
+	-- Spawn point light level: 1 at a lamp, 0 at this distance or more (studs).
+	LightReach = 60,
+
 	SpawnPoints = {
 		{ Id = "BW01", Position = v3(-92, 0, -742), Tags = { "Forest" } },
 		{ Id = "BW02", Position = v3(70, 0, -760), Tags = { "Forest" } },

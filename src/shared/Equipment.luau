@@ -13,7 +13,16 @@ local Equipment = {
 		CooldownAfterRelease = 0.5, -- after letting go of the button
 		RangeTolerance = 2, -- studs of slack for network lag in range checks
 		SightGrace = 0.5, -- seconds line of sight / observation may drop before the attempt fails
+		-- Scanner lamp (Phase 7A): a forward spotlight. Aiming it at a Shade drives it back.
+		LampRange = 34,
+		LampAngle = 50,
+		LampBrightness = 1.6,
 	}),
+
+	-- Scanner tiers by name (the ScannerTier attribute on the tool) -> level.
+	-- AnomalyDefinitions Capture.ScannerTier is compared with this level.
+	ScannerTiers = table.freeze({ Standard = 0, Improved = 1, Advanced = 2 }),
+	ScannerTierNames = table.freeze({ [0] = "Standard Scanner", [1] = "Improved Scanner", [2] = "Advanced Scanner" }),
 
 	Inventory = table.freeze({
 		Capacity = 5, -- captured anomalies a player can carry (not saved between sessions yet)

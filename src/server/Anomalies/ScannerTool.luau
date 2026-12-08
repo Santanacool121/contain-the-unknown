@@ -92,6 +92,17 @@ function ScannerTool.build(): Tool
 	origin.Position = Vector3.new(0, 0, -0.15)
 	origin.Parent = emitter
 
+	-- Lamp: lights the way and drives back a Shade (server checks the aim, not this light).
+	local lamp = Instance.new("SpotLight")
+	lamp.Name = "Lamp"
+	lamp.Face = Enum.NormalId.Front
+	lamp.Range = Equipment.Scanner.LampRange
+	lamp.Angle = Equipment.Scanner.LampAngle
+	lamp.Brightness = Equipment.Scanner.LampBrightness
+	lamp.Color = rgb(225, 240, 255)
+	lamp.Shadows = false
+	lamp.Parent = emitter
+
 	tool:AddTag(Keys.Tags.ContainmentScanner)
 	return tool
 end

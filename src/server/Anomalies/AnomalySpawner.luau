@@ -8,8 +8,10 @@
 --   * the type's respawn cooldown has passed (set when one is removed or captured)
 --   * the spawn point is in the type's zone, shares a tag with it, is not occupied,
 --     its own cooldown has passed, and no player is within the type's MinPlayerDistance
--- Choose picks a type by rarity weight among types that have a valid point, then a
--- random valid point.
+--   * the point meets the type's Spawn.Conditions (light level, depth into the zone)
+-- Choose picks a rarity tier by weight among tiers with an eligible type, then a type
+-- of that tier (evenly), then a random valid point. Sharing a tier's weight between
+-- its types keeps Commons as common when more Uncommon or Rare species are added.
 
 local AnomalyDefinitions =
 	require(game:GetService("ReplicatedStorage"):WaitForChild("Shared").Anomalies.AnomalyDefinitions)
@@ -22,6 +24,8 @@ export type SpawnPoint = {
 	Zone: string,
 	Position: Vector3,
 	Tags: { string },
+	Light: number?, -- 0 (dark) to 1 (lit), measured from the zone's lamps
+	Depth: number?, -- studs from the zone entrance
 }
 
 export type Config = {
@@ -130,6 +134,18 @@ function AnomalySpawner.Validate(
 	if now < (self._pointReadyAt[pointId] or -math.huge) then
 		return false, "spawn point on cooldown"
 	end
+	local rules = def.Spawn.Conditions
+	if rules then
+		if rules.MaxLight and (point.Light == nil or point.Light > rules.MaxLight) then
+			return false, "too bright"
+		end
+		if rules.MinLight and (point.Light == nil or point.Light < rules.MinLight) then
+			return false, "too dark"
+		end
+		if rules.MinDepth and (point.Depth == nil or point.Depth < rules.MinDepth) then
+			return false, "not deep enough"
+		end
+	end
 	for _, position in state.PlayerPositions do
 		if (position - point.Position).Magnitude < def.Spawn.MinPlayerDistance then
 			return false, "player too close"
@@ -141,7 +157,7 @@ end
 -- Picks a type and a point, or nil if nothing may spawn now.
 function AnomalySpawner.Choose(self: Spawner, now: number, state: WorldState): (Definition?, SpawnPoint?)
 	local validPoints: { [string]: { SpawnPoint } } = {}
-	local weights: { [string]: number } = {}
+	local byTier: { [string]: { string } } = {}
 	for _, def in self._defs do
 		local points = {}
 		for _, point in self._points do
@@ -149,15 +165,21 @@ function AnomalySpawner.Choose(self: Spawner, now: number, state: WorldState): (
 				table.insert(points, point)
 			end
 		end
-		if #points > 0 then
+		if #points > 0 and (self.Config.RarityWeights[def.Rarity] or 0) > 0 then
 			validPoints[def.Id] = points
-			weights[def.Id] = self.Config.RarityWeights[def.Rarity] or 0
+			byTier[def.Rarity] = byTier[def.Rarity] or {}
+			table.insert(byTier[def.Rarity], def.Id)
 		end
 	end
-	local defId = self._rng:weighted(weights)
-	if defId == nil then
+	local tierWeights: { [string]: number } = {}
+	for tier in byTier do
+		tierWeights[tier] = self.Config.RarityWeights[tier]
+	end
+	local tier = self._rng:weighted(tierWeights)
+	if tier == nil then
 		return nil, nil
 	end
+	local defId = self._rng:pick(byTier[tier])
 	return findDef(self, defId), self._rng:pick(validPoints[defId])
 end
 

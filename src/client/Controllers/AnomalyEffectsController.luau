@@ -15,6 +15,7 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Defs = require(Shared.Anomalies.AnomalyDefinitions)
 local Keys = require(Shared.Keys)
 local ZoneInfo = require(Shared.ZoneInfo)
 local Hud = require(script.Parent.Parent.Ui.Hud)
@@ -116,8 +117,13 @@ local function track(instance: Instance)
 	end)
 	model:GetAttributeChangedSignal(A.PulseCount):Connect(function()
 		local root = model.PrimaryPart
+		local id = model:GetAttribute(A.AnomalyId)
+		local def = typeof(id) == "string" and Defs.get(id) or nil
 		if root then
-			burst(root.Position, Color3.fromRGB(150, 70, 255), 3, 52, 0.7)
+			-- The ring matches the anomaly (purple Void, red Shard splinters).
+			local color = if def then def.Model.Color else Color3.fromRGB(150, 70, 255)
+			local radius = if def and def.Tuning.PulseRadius then def.Tuning.PulseRadius * 2 else 52
+			burst(root.Position, color, 3, radius, 0.7)
 		end
 	end)
 	model:GetAttributeChangedSignal(A.AnomalyState):Connect(function()

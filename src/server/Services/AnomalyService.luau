@@ -26,6 +26,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local ServerStorage = game:GetService("ServerStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local AnomalyDefinitions = require(Shared.Anomalies.AnomalyDefinitions)
@@ -41,6 +42,7 @@ local AnomalySpawner = require(AnomaliesFolder.AnomalySpawner)
 local AnomalyStateMachine = require(AnomaliesFolder.AnomalyStateMachine)
 local Common = require(AnomaliesFolder.Behaviors.Common)
 local Observation = require(AnomaliesFolder.Observation)
+local DebugAccess = require(Server.Util.DebugAccess)
 local Rng = require(Server.Util.Rng)
 local Uid = require(Server.Util.Uid)
 local Steering = require(AnomaliesFolder.Steering)
@@ -91,6 +93,8 @@ type Record = {
 	Removing: boolean,
 	Phase: number,
 	Escape: EscapeInfo?,
+	Disguised: boolean, -- Mimic: concealed until revealed by scanning
+	Growths: { Model }, -- Shard: crystals it grew in the wild (scenery)
 }
 
 type PlayerSnapshot = {
@@ -98,6 +102,7 @@ type PlayerSnapshot = {
 	Root: Vector3,
 	Eye: Vector3,
 	InZone: boolean,
+	HasScanner: boolean, -- the containment scanner is equipped
 }
 
 local records: { [string]: Record } = {}
@@ -160,11 +165,13 @@ local function snapshotPlayers()
 			table.insert(exclude, character)
 			local head = character:FindFirstChild("Head")
 			local eye = if head and head:IsA("BasePart") then head.Position else root.Position + Vector3.new(0, 1.5, 0)
+			local tool = character:FindFirstChildWhichIsA("Tool")
 			table.insert(snapshots, {
 				Player = player,
 				Root = root.Position,
 				Eye = eye,
 				InZone = ZoneBuilder.inRect(root.Position, zone.Bounds),
+				HasScanner = tool ~= nil and tool:HasTag(Keys.Tags.ContainmentScanner),
 			})
 		end
 	end
@@ -227,6 +234,39 @@ local function activeCounts(): ({ [string]: number }, number, { [string]: boolea
 	return byDef, total, occupied
 end
 
+-- Mimic disguise: model visuals and the attribute clients read.
+local function setDisguised(record: Record, disguised: boolean)
+	record.Disguised = disguised
+	record.Data.Revealed = not disguised
+	AnomalyModels.setDisguised(record.Model, disguised)
+end
+
+-- Shard: a crystal grows where it stands. Scenery only: no tag, no prompt, no
+-- value; it crumbles after GrowthLifetime and when the Shard is removed.
+local function growCrystal(record: Record, now: number)
+	local t = record.Def.Tuning
+	for i = #record.Growths, 1, -1 do
+		if record.Growths[i].Parent == nil then
+			table.remove(record.Growths, i)
+		end
+	end
+	if #record.Growths >= (t.MaxGrowths or 0) then
+		return
+	end
+	local ground = groundTarget(record, record.Root.Position, now) - Vector3.new(0, record.Def.Model.HoverHeight, 0)
+	local offset = rng:inDisc(Vector3.zero, 3)
+	local crystal = AnomalyModels.crystalGrowth(
+		CFrame.new(ground + offset) * CFrame.Angles(rng:range(-0.3, 0.3), rng:range(0, 6.28), rng:range(-0.3, 0.3)),
+		rng:range(0.8, 1.3)
+	)
+	crystal:SetAttribute(Keys.Attributes.GrownBy, record.Uid)
+	crystal.Parent = folder
+	table.insert(record.Growths, crystal)
+	task.delay(t.GrowthLifetime or 30, function()
+		crystal:Destroy()
+	end)
+end
+
 local function spawnAnomaly(def: Definition, point: AnomalySpawner.SpawnPoint, now: number)
 	nextUid += 1
 	local uid = Uid.new("A") -- unique across servers (anomalies are saved)
@@ -255,7 +295,12 @@ local function spawnAnomaly(def: Definition, point: AnomalySpawner.SpawnPoint, n
 		CapturedBy = nil,
 		Removing = false,
 		Phase = rng:range(0, math.pi * 2),
+		Disguised = false,
+		Growths = {},
 	}
+	if def.Capture.RequiresReveal then
+		setDisguised(records[uid], true)
+	end
 	spawner:MarkSpawned(point.Id, now)
 	log:Debug(`Spawned {def.Id} {def.DisplayName} ({uid}) at {point.Id}`)
 end
@@ -266,6 +311,9 @@ local function remove(record: Record, now: number, reason: string, delay: number
 	end
 	record.Removing = true
 	records[record.Uid] = nil
+	for _, crystal in record.Growths do
+		crystal:Destroy()
+	end
 	if record.Escape == nil then
 		spawner:MarkRemoved(record.Def.Id, now)
 	end
@@ -343,6 +391,17 @@ local function applyDecision(record: Record, decision: Common.Decision, now: num
 		end
 	end
 
+	if decision.Disguised ~= nil and decision.Disguised ~= record.Disguised then
+		if decision.Disguised and record.Escape then
+			record.Data.Revealed = true -- an escaped Mimic stays identified until recaptured
+		else
+			setDisguised(record, decision.Disguised)
+		end
+	end
+	if decision.Grow then
+		growCrystal(record, now)
+	end
+
 	if decision.Pulse then
 		setAttributeIfChanged(
 			record.Model,
@@ -396,11 +455,15 @@ local function think(record: Record, now: number)
 		if if escape then inRect(s.Root, escape.Bounds) else s.InZone then
 			local distance = Common.flat(s.Root - position).Magnitude
 			if distance <= AnomalyConfig.ActivationRange then
+				local looking = wantsObservation and observing(s, record, now)
+				local scanning = looking and s.HasScanner
 				table.insert(views, {
 					Key = s.Player,
 					Position = s.Root,
 					Distance = distance,
-					Observing = wantsObservation and observing(s, record, now),
+					Observing = looking,
+					Scanning = scanning,
+					Lit = scanning,
 				})
 			end
 		end
@@ -433,7 +496,8 @@ local function think(record: Record, now: number)
 		BeingCaptured = record.CapturedBy ~= nil,
 		Data = record.Data,
 	}
-	local ok, decision = pcall(record.Behavior.decide, agent, { Players = views, Nearest = views[1] }, now, rng)
+	local perception = { Players = views, Nearest = views[1], Lamps = zone.Lamps }
+	local ok, decision = pcall(record.Behavior.decide, agent, perception, now, rng)
 	if not ok then
 		log:Error(`{def.Id} behaviour failed: {decision}`)
 		record.NextThink = now + 1
@@ -514,7 +578,59 @@ function AnomalyService:Init(services: { [string]: any })
 	)
 end
 
+-- Studio-only testing aid (DebugAccess): spawn a species at a named spawn point
+-- (ignoring its spawn rules) and list live anomalies.
+--   game.ServerStorage.CTU_AnomalyDebug:Invoke("Spawn", "CTU-006", "BW05")
+--   game.ServerStorage.CTU_AnomalyDebug:Invoke("List")
+local function createDebugHook()
+	if not DebugAccess.enabled() then
+		return
+	end
+	local hook = Instance.new("BindableFunction")
+	hook.Name = "CTU_AnomalyDebug"
+	hook.OnInvoke = function(command: string, a: any, b: any)
+		if command == "Spawn" then
+			local def = typeof(a) == "string" and AnomalyDefinitions.get(a) or nil
+			local point
+			for _, p in zone.SpawnPoints do
+				if p.Id == b then
+					point = p
+				end
+			end
+			if def == nil or point == nil then
+				return "bad args"
+			end
+			spawnAnomaly(def, point, os.clock())
+			return "ok"
+		elseif command == "List" then
+			local out = {}
+			for uid, r in records do
+				local p = r.Root.Position
+				table.insert(
+					out,
+					string.format(
+						"%s %s %s disguised=%s growths=%d at %.0f,%.0f,%.0f",
+						uid,
+						r.Def.Key,
+						r.Machine.State,
+						tostring(r.Disguised),
+						#r.Growths,
+						p.X,
+						p.Y,
+						p.Z
+					)
+				)
+			end
+			return table.concat(out, "\n")
+		end
+		return "unknown command"
+	end
+	hook.Parent = ServerStorage
+	log:Info("Studio debug hook ready: ServerStorage.CTU_AnomalyDebug")
+end
+
 function AnomalyService:Start()
+	createDebugHook()
 	Players.PlayerRemoving:Connect(function(player: Player)
 		looks[player] = nil
 	end)
@@ -545,6 +661,7 @@ export type CaptureInfo = {
 	Capturable: boolean,
 	Capture: AnomalyDefinitions.CaptureSpec,
 	Recapture: boolean,
+	Concealed: boolean, -- a disguised Mimic: not yet identified, so not capturable or discoverable
 }
 
 function AnomalyService:GetCaptureInfo(uid: string): CaptureInfo?
@@ -565,6 +682,7 @@ function AnomalyService:GetCaptureInfo(uid: string): CaptureInfo?
 		Capturable = record.Machine.State ~= "Captured",
 		Capture = capture,
 		Recapture = record.Escape ~= nil,
+		Concealed = record.Disguised,
 	}
 end
 
@@ -662,7 +780,10 @@ function AnomalyService:SpawnEscaped(def: Definition, uid: string, cf: CFrame, e
 		Removing = false,
 		Phase = rng:range(0, math.pi * 2),
 		Escape = escape,
+		Disguised = false, -- an escaped Mimic is already known: it never hides again
+		Growths = {},
 	}
+	records[uid].Data.Revealed = true
 	log:Info(`{def.DisplayName} ({uid}) escaped from chamber {escape.ChamberKey}`)
 	return true
 end

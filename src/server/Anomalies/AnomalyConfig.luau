@@ -18,7 +18,10 @@ local AnomalyConfig = {
 	-- Spawning (per zone).
 	SpawnInterval = 3, -- seconds between spawn checks (one spawn per check at most)
 	MaxActive = 6, -- hard cap on anomalies alive in the zone
-	RarityWeights = { Common = 70, Uncommon = 22, Rare = 8 },
+	-- Chance of each rarity tier per spawn, shared out among the eligible species of
+	-- that tier (so adding a species to a tier never makes the tier more common).
+	-- Epic, Legendary and Mythic have no species yet (later zones).
+	RarityWeights = { Common = 70, Uncommon = 22, Rare = 8, Epic = 3, Legendary = 1, Mythic = 0.3 },
 	PointCooldown = 30, -- seconds a spawn point rests after use
 
 	-- Cleanup.

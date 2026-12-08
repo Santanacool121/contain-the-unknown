@@ -19,10 +19,16 @@ local EconomyConfig = {
 	-- Paid every IncomeInterval seconds: rate * (stability / 100) * interval / 60.
 	-- Empty, breached and escaped chambers pay nothing.
 	IncomeInterval = 5,
+	-- Higher rarity pays more, but needs a better scanner and harder upkeep
+	-- (ContainmentConfig.Requirements): Shade 120 sits between Blob and Watcher;
+	-- Shard 300 and Mimic 450 need the Improved Scanner to capture.
 	Income = table.freeze({
 		Blob = 60,
 		Watcher = 150,
 		Void = 350,
+		Shade = 120,
+		Shard = 300,
+		Mimic = 450,
 	}),
 
 	-- Upgrades. Category "Equipment" = the player's own gear (equipment area),
@@ -165,6 +171,39 @@ local EconomyConfig = {
 			Xp = 80,
 		}),
 		table.freeze({
+			Id = "CaptureShade",
+			Title = "Lights Out",
+			Description = "Capture a Shade. Drive it out of the dark with your scanner lamp.",
+			Event = "Captured",
+			AnomalyKey = "Shade",
+			Target = 1,
+			Unique = true,
+			Reward = 450,
+			Xp = 60,
+		}),
+		table.freeze({
+			Id = "ContainShard",
+			Title = "Cut Glass",
+			Description = "Store a Shard in one of your containment chambers.",
+			Event = "Contained",
+			AnomalyKey = "Shard",
+			Target = 1,
+			Unique = true,
+			Reward = 1800,
+			Xp = 160,
+		}),
+		table.freeze({
+			Id = "DiscoverMimic",
+			Title = "Not One of Us",
+			Description = "Reveal and identify a Mimic with your scanner.",
+			Event = "Discovered",
+			AnomalyKey = "Mimic",
+			Target = 1,
+			Unique = true,
+			Reward = 900,
+			Xp = 100,
+		}),
+		table.freeze({
 			Id = "SecureChamber",
 			Title = "Steady Hands",
 			Description = "Keep a chamber above 75% stability for 5 minutes in a row.",
@@ -187,7 +226,7 @@ local EconomyConfig = {
 	--   Contract XP is on each contract above.
 	Experience = table.freeze({
 		Discovery = 50,
-		Capture = table.freeze({ Blob = 15, Watcher = 30, Void = 60 }),
+		Capture = table.freeze({ Blob = 15, Watcher = 30, Void = 60, Shade = 25, Shard = 70, Mimic = 80 }),
 		FirstContainment = 25,
 		ResearchPerXp = 50,
 		HelpRecapture = 40,

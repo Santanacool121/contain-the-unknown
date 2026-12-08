@@ -396,6 +396,18 @@ No time-based effects: no decay and no income while away. Contained chambers ret
 
 `CTU_DataDebug` (Studio only, through `DebugAccess`): `State`, `Save`, `Peek`, `PeekId`, and `Reload [userId]`, which saves and releases the profile, clears the player from every service, assigns a **different** plot and loads the profile again, so reconstruction can be tested in a single-player session.
 
+## Anomaly expansion (Phase 7A)
+
+- **Adding a species** needs no new gameplay code beyond its behaviour: a definition in `AnomalyDefinitions` (rarity, spawn rules, capture spec, containment requirements and instructions), a pure behaviour in `Anomalies/Behaviors`, a model builder in `AnomalyModels`, and config keys (`EconomyConfig.Income`, `Experience.Capture`, `ContainmentConfig.Requirements` / `Damage`, optional `AnomalyAudio`). `anomalies7a.spec` fails if any key is missing.
+- **Spawning:** `AnomalySpawner.Choose` picks a tier by weight among tiers with an eligible species, then a species evenly, then a point. Spawn points carry `Light` (0–1 from the nearest enabled lamp, `ZoneLayout.LightReach`) and `Depth`; a rule with no measurement fails.
+- **Capture gates (CaptureManager):** `Unidentified` while `Concealed` (disguised Mimic), `ScannerTooWeak` below `Capture.ScannerTier` for wild captures. Scanner tier comes from the equipped scanner upgrade (`Equipment.ScannerTiers`).
+- **Perception:** `PlayerView.Scanning` and `Lit` = looking at it (client look report, checked for range, cone and line of sight) while holding a scanner. `Perception.Lamps` lists zone lamps. Decisions may set `Grow` (Shard crystal) and `Disguised` (Mimic).
+- **Containment extras:** `CrystalGrowths` (pure) issues ids per chamber; `ContainmentService` builds the crystals with prompts, checks owner and range, and calls the normal maintain only on the last removal. The contained Mimic shows its disguise while Verification is needed.
+- **Animation:** jointed parts hang on Motor6Ds named `Joint`; the client sets `Motor6D.Transform` (no server or network cost). Contained models anchor only the root.
+- **Statistics:** `Progression.RecordStat` (Encounters, Captures, Contained; deduped per individual per session; first-seen time), saved as `Research.Stats`.
+- **Zone access:** `Shared/ZoneAccess` (pure, shared by server and client). Nothing enforces entry yet because only Blackwood is built; `ResearchService:CanEnterZone` is the check a future zone entrance must call.
+- **Studio hook:** `ServerStorage.CTU_AnomalyDebug` (`Spawn`, `List`), behind `DebugAccess` like the others.
+
 ## Coding conventions
 
 - `--!strict` in every file; tabs; 120-column lines (StyLua enforces).
@@ -457,3 +469,13 @@ No time-based effects: no decay and no income while away. Contained chambers ret
 | 48 | 2026-12-08 | Shared Theme + Components for all windows; rows updated in place | Consistent look; less work per update (closes the rebuild issue #26). |
 | 49 | 2026-12-08 | Small parts and most lights do not cast shadows | Shadow lights: hub 22 → 7, facility 13 → 6, with the same look. |
 | 50 | 2026-12-08 | Debug reload reassigns to a different plot and respawns through SpawnService | Tests reconstruction on another plot without a second player. |
+| 51 | 2026-12-08 | Rarity weight per tier, shared among the tier's species | New species do not dilute Commons; beginner odds stay 70 %. |
+| 52 | 2026-12-08 | Spawn rules measured on spawn points at build time (light, depth) | Cheap, deterministic, testable in Lune; no runtime light queries. |
+| 53 | 2026-12-08 | Scanner tier gates wild captures only | Rare species need progress; anyone can still help end a breach. |
+| 54 | 2026-12-08 | "Lit" = looking at it with a scanner (lamp cone), not real light sampling | Same trusted path as the Watcher; Roblox has no light query API. |
+| 55 | 2026-12-08 | Mimic disguise is a generic worker with no text; disguised Mimics cannot be captured or discovered | Never impersonates players; reveal is the skill. |
+| 56 | 2026-12-08 | Crystal growths are ids in a pure tracker; maintain once on the last removal | Cannot duplicate rewards or be farmed. |
+| 57 | 2026-12-08 | Anomaly animation on the client via Motor6D.Transform | Distinct motion with zero server/network cost; range-limited for mobile. |
+| 58 | 2026-12-08 | Sounds only from files shipped with Roblox, in a config table | Free, no uploads; swapping in uploaded assets later is a one-line change. |
+| 59 | 2026-12-08 | Archive statistics added to Research as an optional field; schema stays Version 1 | Old profiles load unchanged; reconcile cleans bad values. |
+| 60 | 2026-12-08 | Zone access rules defined now, future zones marked not built | UI and save data ready; no unfinished zones reachable. |

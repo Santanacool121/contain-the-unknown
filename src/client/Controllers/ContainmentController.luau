@@ -43,6 +43,9 @@ local NEED_TEXT = {
 	Feeding = "FEEDING",
 	Surveillance = "CAMERA SURVEILLANCE",
 	Power = "POWER STABILISATION",
+	Lighting = "LIGHTING REPAIR",
+	Crystals = "CRYSTAL REMOVAL",
+	Verification = "IDENTITY VERIFICATION",
 }
 
 local function defName(anomalyId: any): string
@@ -241,6 +244,8 @@ local function onAlert(kind: string, data: any)
 		Hud.toast(`{defName(data.AnomalyId)} MOVED TO YOUR CELLS`, Hud.Colors.Good, 3)
 	elseif kind == "Maintained" then
 		Hud.toast(`CHAMBER {slot} STABILISED ({tostring(data.Stability)}%)`, Hud.Colors.Good, 3)
+	elseif kind == "GrowthRemoved" then
+		Hud.toast(`CHAMBER {slot}: CRYSTAL REMOVED ({tostring(data.Remaining)} LEFT)`, Hud.Colors.Hazard, 2.5)
 	elseif kind == "Refused" then
 		Hud.toast(string.upper(tostring(data.Text or "Not possible")), Hud.Colors.Bad, 2.5)
 	elseif kind == "Need" then
@@ -301,7 +306,14 @@ local cardGrid: ScrollingFrame
 local cards: { [string]: { [string]: any } } = {}
 local latest: any = nil
 
-local DEVICE = { Feeding = "FeedingHatch", Surveillance = "SurveillancePanel", Power = "StabilizerTerminal" }
+local DEVICE = {
+	Feeding = "FeedingHatch",
+	Surveillance = "SurveillancePanel",
+	Power = "StabilizerTerminal",
+	Lighting = "LightingPanel",
+	Crystals = "CrystalGrowth", -- the growths themselves (models in the room)
+	Verification = "IdentityScanner",
+}
 
 -- Highlights the device that a chamber needs (local only, for a few seconds).
 local function locate(slot: string, need: string)
@@ -319,7 +331,7 @@ local function locate(slot: string, need: string)
 			continue
 		end
 		local device = room:FindFirstChild(deviceName)
-		if device and device:IsA("BasePart") then
+		if device and (device:IsA("BasePart") or device:IsA("Model")) then
 			local old = device:FindFirstChild("LocateHighlight")
 			if old then
 				old:Destroy()

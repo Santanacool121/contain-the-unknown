@@ -48,7 +48,9 @@ local ContainmentConfig = {
 	InteractRange = 14,
 
 	-- Per-anomaly maintenance. Key = AnomalyDefinitions Key.
-	--   Need: the device that fixes it (FeedingHatch / SurveillancePanel / StabilizerTerminal)
+	--   Need: what it needs; Device: the chamber device that provides it
+	--   (FeedingHatch / SurveillancePanel / StabilizerTerminal / LightingPanel /
+	--   IdentityScanner, or CrystalGrowth: every growth on the floor must be removed)
 	--   IntervalMin/Max: seconds after it was last fixed until it is needed again
 	--   DecayPerSecond: drain while the need is not met
 	--   RestoreBonus: stability added immediately when fixed
@@ -84,6 +86,41 @@ local ContainmentConfig = {
 			RestoreBonus = 15,
 			HoldDuration = 3,
 		}),
+		-- Shade: the cell lights fail; repair them before it grows restless.
+		Shade = table.freeze({
+			Need = "Lighting",
+			Device = "LightingPanel",
+			Label = "Repair lighting",
+			IntervalMin = 220,
+			IntervalMax = 330,
+			DecayPerSecond = 0.22,
+			RestoreBonus = 15,
+			HoldDuration = 2,
+		}),
+		-- Shard: crystals grow on the chamber floor; remove each one. Removing
+		-- crystals is maintenance only: no item, no credits, no XP of its own.
+		Shard = table.freeze({
+			Need = "Crystals",
+			Device = "CrystalGrowth",
+			Label = "Remove crystal",
+			Growths = 3,
+			IntervalMin = 180,
+			IntervalMax = 270,
+			DecayPerSecond = 0.32,
+			RestoreBonus = 15,
+			HoldDuration = 1.2,
+		}),
+		-- Mimic: it takes on a human shape in the cell; confirm what it is.
+		Mimic = table.freeze({
+			Need = "Verification",
+			Device = "IdentityScanner",
+			Label = "Verify identity",
+			IntervalMin = 150,
+			IntervalMax = 240,
+			DecayPerSecond = 0.38,
+			RestoreBonus = 15,
+			HoldDuration = 2.5,
+		}),
 	}),
 
 	-- Blob at Critical: harmless visual manifestations around the chamber (no rewards).
@@ -117,7 +154,7 @@ local ContainmentConfig = {
 	Damage = table.freeze({
 		InBreach = true, -- escaped anomalies can hurt players
 		InWild = false, -- wild anomalies in the exploration zone do not (unchanged from Phase 3)
-		Amount = table.freeze({ Blob = 0, Watcher = 15, Void = 10 }),
+		Amount = table.freeze({ Blob = 0, Watcher = 15, Void = 10, Shade = 0, Shard = 12, Mimic = 0 }),
 		PerAttackerCooldown = 4, -- seconds before the same anomaly can hurt the same player again
 		PerPlayerCooldown = 1.5, -- seconds before any anomaly can hurt that player again
 		SpawnProtection = 8, -- seconds after a (re)spawn with no damage

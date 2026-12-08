@@ -9,8 +9,16 @@
 -- Movement is physics-driven (AlignPosition), so clients see it interpolated
 -- smoothly while the server only updates targets a few times per second.
 --
--- Mobile: few parts (5-17 per model), one light each, shadows off, one small
--- particle emitter (Void only).
+-- Mobile: few parts (at most 20 per model), at most one light, shadows off, and at
+-- most one small particle emitter.
+--
+-- Animation (Phase 7A): parts built with `Joint = true` hang on a Motor6D from the
+-- Root (or from the part named in `To`) instead of a weld. Clients animate those
+-- joints locally (Controllers/AnomalyAnimationController sets Motor6D.Transform), so
+-- animation costs the server and the network nothing.
+--
+-- Forms (Mimic): parts with a `Form` attribute ("Disguise" / "True") are shown or
+-- hidden by AnomalyModels.setDisguised.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -35,6 +43,9 @@ type PartSpec = {
 	Transparency: number?,
 	Reflectance: number?,
 	CastShadow: boolean?,
+	Joint: boolean?, -- Motor6D the client animates (see the header)
+	To: BasePart?, -- attach to this part instead of the Root
+	Form: string?, -- "Disguise" / "True" (Mimic)
 }
 
 local function visual(model: Model, root: BasePart, spec: PartSpec): Part
@@ -58,10 +69,24 @@ local function visual(model: Model, root: BasePart, spec: PartSpec): Part
 	part.CanQuery = false
 	part.CastShadow = spec.CastShadow == true
 	part.Locked = true
-	local weld = Instance.new("WeldConstraint")
-	weld.Part0 = root
-	weld.Part1 = part
-	weld.Parent = part
+	local anchor = spec.To or root
+	if spec.Joint then
+		local motor = Instance.new("Motor6D")
+		motor.Name = "Joint"
+		motor.Part0 = anchor
+		motor.Part1 = part
+		motor.C0 = anchor.CFrame:ToObjectSpace(part.CFrame)
+		motor.Parent = part
+	else
+		local weld = Instance.new("WeldConstraint")
+		weld.Part0 = anchor
+		weld.Part1 = part
+		weld.Parent = part
+	end
+	if spec.Form then
+		part:SetAttribute("Form", spec.Form)
+		part:SetAttribute("BaseTransparency", part.Transparency)
+	end
 	part.Parent = model
 	return part
 end
@@ -87,6 +112,9 @@ local HITBOX: { [string]: Vector3 } = {
 	Blob = Vector3.new(4.4, 4.4, 4.4),
 	Watcher = Vector3.new(2.8, 9, 2),
 	Void = Vector3.new(4.8, 6, 4.8),
+	Shade = Vector3.new(2.6, 7, 2),
+	Shard = Vector3.new(4.6, 4.6, 6),
+	Mimic = Vector3.new(2.4, 6, 1.6),
 }
 
 -- CTU-001: glowing green goo with two glossy black eyes, dripping onto a puddle.
@@ -109,6 +137,18 @@ builders.Blob = function(model, root, def)
 		Color = goo,
 		Material = M.Neon,
 		Transparency = 0.25,
+		Joint = true,
+	})
+	-- A darker nucleus drifting inside the translucent body.
+	visual(model, root, {
+		Name = "Nucleus",
+		Shape = Enum.PartType.Ball,
+		Size = Vector3.new(1.5, 1.5, 1.5),
+		Offset = CFrame.new(0.4, -0.2, 0.5),
+		Color = rgb(30, 120, 20),
+		Material = M.SmoothPlastic,
+		Transparency = 0.15,
+		Joint = true,
 	})
 	for i, offset in
 		{
@@ -126,6 +166,7 @@ builders.Blob = function(model, root, def)
 			Color = goo,
 			Material = M.Neon,
 			Transparency = 0.2,
+			Joint = true,
 		})
 	end
 	visual(model, root, {
@@ -179,6 +220,7 @@ builders.Watcher = function(model, root, _def)
 			Offset = CFrame.new(side * 1.45, 1.25, -0.1) * CFrame.Angles(0, 0, side * 0.08),
 			Color = skin,
 			Material = M.Slate,
+			Joint = true,
 		})
 		visual(model, root, {
 			Name = "Forearm",
@@ -225,12 +267,13 @@ builders.Watcher = function(model, root, _def)
 		Material = M.Slate,
 	})
 	local headCf = CFrame.new(0, 4.05, -0.45) * CFrame.Angles(-0.15, 0, 0.12)
-	visual(model, root, {
+	local head = visual(model, root, {
 		Name = "CameraHead",
 		Size = Vector3.new(1.3, 1.1, 1.6),
 		Offset = headCf,
 		Color = dark,
 		Material = M.Metal,
+		Joint = true, -- the lens twitches and tracks (client animation)
 	})
 	visual(model, root, {
 		Name = "Lens",
@@ -240,6 +283,7 @@ builders.Watcher = function(model, root, _def)
 		Color = rgb(10, 10, 12),
 		Material = M.Glass,
 		Reflectance = 0.4,
+		To = head,
 	})
 	local iris = visual(model, root, {
 		Name = "Iris",
@@ -248,6 +292,7 @@ builders.Watcher = function(model, root, _def)
 		Offset = headCf * CFrame.new(0, 0, -1.2),
 		Color = rgb(255, 30, 20),
 		Material = M.Neon,
+		To = head,
 	})
 	visual(model, root, {
 		Name = "Cable",
@@ -290,6 +335,7 @@ builders.Void = function(model, root, def)
 		Offset = CFrame.new(0, -1.1, -1.4),
 		Color = violet,
 		Material = M.Neon,
+		Joint = true, -- orbits the core (client animation)
 	})
 	visual(model, root, {
 		Name = "Halo",
@@ -299,6 +345,7 @@ builders.Void = function(model, root, def)
 		Color = violet,
 		Material = M.Neon,
 		Transparency = 0.7,
+		Joint = true, -- spins (client animation)
 	})
 
 	local sparks = Instance.new("ParticleEmitter")
@@ -313,6 +360,372 @@ builders.Void = function(model, root, def)
 	sparks.Size = NumberSequence.new(0.5, 0)
 	sparks.Parent = shell
 	light("PointLight", glow, violet, 16, 2)
+end
+
+-- CTU-004: a tall, thin figure of layered dark smoke. The legs dissolve into
+-- trailing wisps, the arms end in long hooked hands, and two pale eyes are the
+-- only bright thing about it. No light of its own: it is meant to be hard to see.
+builders.Shade = function(model, root, def)
+	local smoke = def.Model.Color
+	local haze = rgb(38, 42, 54)
+	local function wisp(name: string, size: Vector3, offset: CFrame, transparency: number, joint: boolean?)
+		return visual(model, root, {
+			Name = name,
+			Size = size,
+			Offset = offset,
+			Color = if transparency > 0.4 then haze else smoke,
+			Material = M.SmoothPlastic,
+			Transparency = transparency,
+			Joint = joint,
+		})
+	end
+	wisp("Chest", Vector3.new(1.5, 2.2, 0.8), CFrame.new(0, 1.3, 0) * CFrame.Angles(0.12, 0, 0), 0.1)
+	wisp("Ribs", Vector3.new(1.9, 1.4, 1), CFrame.new(0, 1.6, 0.05) * CFrame.Angles(0.12, 0, 0), 0.55)
+	wisp("Waist", Vector3.new(0.9, 1.6, 0.6), CFrame.new(0, -0.3, 0.1), 0.2)
+	wisp("Neck", Vector3.new(0.35, 0.7, 0.35), CFrame.new(0, 2.65, -0.2) * CFrame.Angles(-0.4, 0, 0), 0.15)
+	local headPart = visual(model, root, {
+		Name = "Head",
+		Shape = Enum.PartType.Ball,
+		Size = Vector3.new(1.05, 1.3, 1.1),
+		Offset = CFrame.new(0, 3.2, -0.45),
+		Color = smoke,
+		Material = M.SmoothPlastic,
+		Joint = true,
+	})
+	for _, side in { -1, 1 } do
+		visual(model, root, {
+			Name = "Eye",
+			Shape = Enum.PartType.Ball,
+			Size = Vector3.new(0.2, 0.14, 0.12),
+			Offset = CFrame.new(side * 0.22, 3.28, -0.98),
+			Color = rgb(170, 220, 255),
+			Material = M.Neon,
+			To = headPart,
+		})
+		-- Legs dissolve into smoke trails.
+		wisp(
+			"Trail",
+			Vector3.new(0.45, 2.6, 0.45),
+			CFrame.new(side * 0.35, -2.1, 0.25) * CFrame.Angles(0.25, 0, side * 0.12),
+			0.35,
+			true
+		)
+		local upper = wisp(
+			"UpperArm",
+			Vector3.new(0.3, 2.3, 0.3),
+			CFrame.new(side * 1.05, 1.3, -0.1) * CFrame.Angles(0.1, 0, side * 0.35),
+			0.15,
+			true
+		)
+		visual(model, root, {
+			Name = "Forearm",
+			Size = Vector3.new(0.24, 2.4, 0.24),
+			Offset = CFrame.new(side * 1.75, -0.6, -0.4) * CFrame.Angles(0.35, 0, side * 0.12),
+			Color = smoke,
+			Material = M.SmoothPlastic,
+			Transparency = 0.2,
+			To = upper,
+		})
+		visual(model, root, {
+			Name = "Hand",
+			Size = Vector3.new(0.5, 1.3, 0.12),
+			Offset = CFrame.new(side * 1.95, -2.05, -0.9) * CFrame.Angles(0.6, 0, side * 0.2),
+			Color = smoke,
+			Material = M.SmoothPlastic,
+			Transparency = 0.1,
+			To = upper,
+		})
+	end
+	wisp("Veil", Vector3.new(2.4, 3.2, 0.2), CFrame.new(0, 0.6, 0.55) * CFrame.Angles(0.2, 0, 0), 0.7, true)
+
+	local drift = Instance.new("ParticleEmitter")
+	drift.Name = "Drift"
+	drift.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	drift.Color = ColorSequence.new(rgb(20, 22, 30))
+	drift.LightInfluence = 1
+	drift.Transparency = NumberSequence.new(0.55, 1)
+	drift.Rate = 4
+	drift.Lifetime = NumberRange.new(1.2, 2)
+	drift.Speed = NumberRange.new(0.5, 1.5)
+	drift.Size = NumberSequence.new(1.2, 2.6)
+	drift.SpreadAngle = Vector2.new(30, 30)
+	drift.Parent = root
+end
+
+-- CTU-005: a hunched, four-legged creature built from red crystal plates around a
+-- glowing core, with a heavy angular head and a crown of jagged spines.
+builders.Shard = function(model, root, def)
+	local crystal = def.Model.Color
+	local deep = rgb(90, 14, 12)
+	local amber = rgb(255, 150, 60)
+	local body = visual(model, root, {
+		Name = "Body",
+		Size = Vector3.new(3.4, 2.6, 4.6),
+		Offset = CFrame.new(0, 0.2, 0.3) * CFrame.Angles(-0.12, 0, 0),
+		Color = deep,
+		Material = M.Glass,
+		Transparency = 0.15,
+		Reflectance = 0.2,
+	})
+	local core = visual(model, root, {
+		Name = "Core",
+		Shape = Enum.PartType.Ball,
+		Size = Vector3.new(1.6, 1.6, 1.6),
+		Offset = CFrame.new(0, 0.3, 0),
+		Color = amber,
+		Material = M.Neon,
+		Joint = true, -- pulses (client animation)
+	})
+	local head = visual(model, root, {
+		Name = "Head",
+		Size = Vector3.new(2, 1.5, 1.8),
+		Offset = CFrame.new(0, 0.1, -2.6) * CFrame.Angles(0.2, 0, 0),
+		Color = crystal,
+		Material = M.Glass,
+		Transparency = 0.1,
+		Joint = true,
+	})
+	visual(model, root, {
+		Name = "Jaw",
+		Size = Vector3.new(1.6, 0.5, 1.5),
+		Offset = CFrame.new(0, -0.75, -2.75) * CFrame.Angles(0.05, 0, 0),
+		Color = deep,
+		Material = M.Glass,
+		To = head,
+	})
+	for _, side in { -1, 1 } do
+		visual(model, root, {
+			Name = "Eye",
+			Size = Vector3.new(0.4, 0.18, 0.1),
+			Offset = CFrame.new(side * 0.5, 0.3, -3.52) * CFrame.Angles(0, 0, side * -0.3),
+			Color = amber,
+			Material = M.Neon,
+			To = head,
+		})
+		for _, z in { -1.4, 1.6 } do
+			visual(model, root, {
+				Name = "Leg",
+				Size = Vector3.new(0.7, 2.6, 0.8),
+				Offset = CFrame.new(side * 1.45, -1.6, z) * CFrame.Angles(0, 0, side * -0.18),
+				Color = deep,
+				Material = M.Glass,
+				Joint = true,
+			})
+		end
+		visual(model, root, {
+			Name = "ShoulderSpike",
+			Shape = Enum.PartType.Wedge,
+			Size = Vector3.new(0.5, 2.2, 1.2),
+			Offset = CFrame.new(side * 1.8, 1.4, -1.2) * CFrame.Angles(-0.2, 0, side * -0.5),
+			Color = crystal,
+			Material = M.Glass,
+			Transparency = 0.1,
+		})
+	end
+	for i, spec in
+		{
+			{ 0, 2.4, -0.9, 2.8 },
+			{ 0.7, 2.1, 0.3, 2.3 },
+			{ -0.7, 2.2, 0.6, 2.5 },
+			{ 0.2, 1.8, 1.8, 1.9 },
+			{ -0.4, 2.9, -1.8, 3.1 },
+		}
+	do
+		visual(model, root, {
+			Name = "Spine" .. i,
+			Shape = Enum.PartType.Wedge,
+			Size = Vector3.new(0.5, spec[4], 1.1),
+			Offset = CFrame.new(spec[1], spec[2], spec[3]) * CFrame.Angles(-0.25, 0, spec[1] * -0.3),
+			Color = if i % 2 == 0 then crystal else rgb(255, 110, 70),
+			Material = M.Glass,
+			Transparency = 0.05,
+		})
+	end
+	light("PointLight", core, rgb(255, 90, 40), 12, 1.6)
+	local _ = body
+end
+
+-- CTU-006: two forms in one model.
+--   Disguise: generic research staff in a white lab coat with a plain blue staff
+--             badge. No name anywhere. Small mistakes: arms a touch too long, eyes
+--             that glint, a head that turns too far (client animation).
+--   True:     the coat splits; a tall dark body with long jointed arms, hooked hands
+--             and a narrow face split by a glowing seam.
+builders.Mimic = function(model, root, _def)
+	local coat = rgb(226, 226, 220)
+	local trousers = rgb(48, 52, 60)
+	local skinTone = rgb(196, 160, 130)
+	local dark = rgb(30, 28, 32)
+	local seam = rgb(255, 196, 120)
+	local function part(spec: PartSpec)
+		return visual(model, root, spec)
+	end
+	-- Disguise
+	local head = part({
+		Name = "Head",
+		Size = Vector3.new(1, 1.1, 1),
+		Offset = CFrame.new(0, 2.35, 0),
+		Color = skinTone,
+		Material = M.SmoothPlastic,
+		Joint = true,
+		Form = "Disguise",
+	})
+	part({
+		Name = "Hair",
+		Size = Vector3.new(1.05, 0.35, 1.05),
+		Offset = CFrame.new(0, 2.95, 0.05),
+		Color = rgb(60, 44, 34),
+		Material = M.SmoothPlastic,
+		To = head,
+		Form = "Disguise",
+	})
+	for _, side in { -1, 1 } do
+		part({
+			Name = "Eye",
+			Size = Vector3.new(0.14, 0.1, 0.05),
+			Offset = CFrame.new(side * 0.22, 2.45, -0.51),
+			Color = rgb(235, 245, 255),
+			Material = M.Neon, -- the eyes catch the light: a clue
+			To = head,
+			Form = "Disguise",
+		})
+		part({
+			Name = "Sleeve",
+			Size = Vector3.new(0.5, 2.6, 0.55), -- a little too long for a person
+			Offset = CFrame.new(side * 1.05, 0.55, 0),
+			Color = coat,
+			Material = M.Fabric,
+			Joint = true,
+			Form = "Disguise",
+		})
+		part({
+			Name = "Leg",
+			Size = Vector3.new(0.55, 2.3, 0.6),
+			Offset = CFrame.new(side * 0.35, -1.85, 0),
+			Color = trousers,
+			Material = M.Fabric,
+			Joint = true,
+			Form = "Disguise",
+		})
+	end
+	part({
+		Name = "Coat",
+		Size = Vector3.new(1.6, 2.4, 0.8),
+		Offset = CFrame.new(0, 0.6, 0),
+		Color = coat,
+		Material = M.Fabric,
+		Form = "Disguise",
+	})
+	part({
+		Name = "Badge",
+		Size = Vector3.new(0.35, 0.22, 0.05),
+		Offset = CFrame.new(0.42, 1.2, -0.42),
+		Color = rgb(70, 130, 210),
+		Material = M.SmoothPlastic,
+		Form = "Disguise",
+	})
+	-- True form
+	local body = part({
+		Name = "TrueBody",
+		Size = Vector3.new(1.3, 3.4, 0.8),
+		Offset = CFrame.new(0, 0.4, 0.1) * CFrame.Angles(0.15, 0, 0),
+		Color = dark,
+		Material = M.Slate,
+		Form = "True",
+	})
+	local face = part({
+		Name = "TrueHead",
+		Size = Vector3.new(0.8, 1.8, 0.8),
+		Offset = CFrame.new(0, 2.7, -0.35) * CFrame.Angles(-0.3, 0, 0),
+		Color = rgb(70, 66, 70),
+		Material = M.Slate,
+		Joint = true,
+		Form = "True",
+	})
+	local slit = part({
+		Name = "Seam",
+		Size = Vector3.new(0.12, 1.5, 0.06),
+		Offset = CFrame.new(0, 2.75, -0.78) * CFrame.Angles(-0.3, 0, 0),
+		Color = seam,
+		Material = M.Neon,
+		To = face,
+		Form = "True",
+	})
+	for _, side in { -1, 1 } do
+		local arm = part({
+			Name = "TrueArm",
+			Size = Vector3.new(0.3, 4.4, 0.3),
+			Offset = CFrame.new(side * 1.2, -0.3, -0.3) * CFrame.Angles(0.25, 0, side * 0.22),
+			Color = dark,
+			Material = M.Slate,
+			Joint = true,
+			Form = "True",
+		})
+		part({
+			Name = "Claw",
+			Shape = Enum.PartType.Wedge,
+			Size = Vector3.new(0.2, 1.2, 0.6),
+			Offset = CFrame.new(side * 1.7, -2.7, -0.9) * CFrame.Angles(0.9, 0, side * 0.2),
+			Color = rgb(200, 196, 186),
+			Material = M.SmoothPlastic,
+			To = arm,
+			Form = "True",
+		})
+	end
+	light("PointLight", slit, seam, 8, 1.2)
+	local _ = body
+end
+
+-- Shows the Mimic's disguise (true) or its true form (false). Safe on any model.
+function AnomalyModels.setDisguised(model: Model, disguised: boolean)
+	for _, d in model:GetDescendants() do
+		if d:IsA("BasePart") then
+			local form = d:GetAttribute("Form")
+			if form == "Disguise" or form == "True" then
+				local base = d:GetAttribute("BaseTransparency") or 0
+				local visible = (form == "Disguise") == disguised
+				d.Transparency = if visible then base else 1
+			end
+		elseif d:IsA("Light") then
+			d.Enabled = not disguised
+		end
+	end
+	model:SetAttribute(Keys.Attributes.Disguised, if disguised then true else nil)
+end
+
+-- A small cluster of red crystal (Shard growth). Anchored scenery: no tag, no
+-- prompt and no value of its own. Containment adds a prompt to remove it.
+function AnomalyModels.crystalGrowth(cf: CFrame, scale: number): Model
+	local model = Instance.new("Model")
+	model.Name = "CrystalGrowth"
+	local main: BasePart? = nil
+	for i, spec in
+		{
+			{ Vector3.new(0.9, 2.6, 0.9), CFrame.new(0, 1.2, 0) * CFrame.Angles(0.1, 0, 0.12) },
+			{ Vector3.new(0.6, 1.7, 0.6), CFrame.new(0.7, 0.75, 0.3) * CFrame.Angles(-0.2, 0.4, -0.5) },
+			{ Vector3.new(0.5, 1.3, 0.5), CFrame.new(-0.6, 0.55, -0.3) * CFrame.Angles(0.3, 0.8, 0.45) },
+		}
+	do
+		local p = Instance.new("Part")
+		p.Name = if i == 1 then "Crystal" else "Splinter"
+		p.Size = spec[1] * scale
+		p.CFrame = cf * CFrame.new(spec[2].Position * scale) * spec[2].Rotation
+		p.Color = if i == 1 then rgb(230, 60, 40) else rgb(255, 120, 70)
+		p.Material = M.Glass
+		p.Transparency = 0.1
+		p.Anchored = true
+		p.CanCollide = false
+		p.CanTouch = false
+		p.CanQuery = i == 1
+		p.CastShadow = false
+		p.Locked = true
+		p.Parent = model
+		if i == 1 then
+			main = p
+		end
+	end
+	model.PrimaryPart = main
+	return model
 end
 
 AnomalyModels.Builders = builders

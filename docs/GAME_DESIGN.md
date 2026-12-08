@@ -122,6 +122,19 @@ One currency, **Research Credits (CR)**, earned only through play. No Robux, gam
 - **Tutorial:** 10 short steps from arriving at the facility to buying the first upgrade; skippable (with a confirmation) and restartable from Settings.
 - **Interface:** industrial terminal style (charcoal, metal, amber, white; red only for danger). HUD at the edges, nothing in the centre of the screen.
 
+## Anomaly expansion (approved for Phase 7A prototype)
+
+| Id | Name | Rarity | Danger | Behaviour | Capturing it | Containment need |
+| --- | --- | --- | --- | --- | --- | --- |
+| CTU-004 | The Shade | Uncommon | Low | Smoke figure; keeps to the dark, creeps up behind you, retreats from scanner light | 4 s within 18 studs; no upgrade needed | Lighting: repair the panel before the lights fail |
+| CTU-005 | The Shard | Rare | High | Crystal quadruped; grows crystals when calm, splinter pulses up close; deep in the zone | 7 s within 16 studs; Improved Scanner | Crystals: remove each growth (3) |
+| CTU-006 | The Mimic | Rare | Moderate | Looks like a facility worker; scan it for 2.5 s to reveal it; then flees and blinks | 6 s; must be revealed first; Improved Scanner | Verification: confirm its identity |
+
+- **Rarity tiers:** Common, Uncommon, Rare, Epic, Legendary, Mythic (weights 70 / 22 / 8 / 3 / 1 / 0.3, shared within a tier). Epic and above have no species yet.
+- **The Mimic never imitates a real player:** no names, text, chat or avatars; its clues are visual (sleeves, head turn) and audio (footsteps while still).
+- **Zones:** Blackwood is open to all. Planned: The Hollow Mines (rank 3, 4 discoveries, Improved Scanner) and Site Zero (rank 5, 6 discoveries, Advanced Scanner).
+- **Archive:** instructions, habitat, encounters / captured / contained, first sighting, required scanner; undiscovered species stay classified.
+
 ## Open questions (TBD)
 
 - Setting, lore and tone of the universe.
@@ -143,6 +156,7 @@ One currency, **Research Credits (CR)**, earned only through play. No Robux, gam
 | Date | Change |
 | --- | --- |
 | 2026-12-07 | Created from the project owner's overview. |
+| 2026-12-08 | Phase 7A: three new anomalies, rarity tiers, zone access, archive statistics. |
 | 2026-12-07 | Added hub world and starting facility (Phase 2 brief). |
 | 2026-12-07 | Added the Blackwood Exclusion Zone, first three anomalies and capture (Phase 3 brief). |
 | 2026-12-07 | Added containment, stability and breaches (Phase 4 brief). |

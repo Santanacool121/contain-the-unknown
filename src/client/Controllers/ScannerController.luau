@@ -46,6 +46,8 @@ local REASONS: { [string]: string } = {
 	InventoryFull = "CONTAINMENT CELLS FULL",
 	Dead = "OPERATOR DOWN",
 	NoPlayer = "CAPTURE FAILED",
+	Unidentified = "TARGET NOT IDENTIFIED: KEEP SCANNING IT",
+	ScannerTooWeak = "NEEDS A BETTER SCANNER",
 }
 
 local ScannerController = {}
@@ -56,6 +58,7 @@ local player = Players.LocalPlayer
 type Entry = { Model: Model, Root: BasePart, Def: AnomalyDefinitions.Definition, Uid: string, Distance: number }
 
 local equippedTool: Tool? = nil
+local analysing: { Uid: string, Since: number }? = nil
 local target: Entry? = nil
 local nearby: { Entry } = {}
 local discovered: { [string]: boolean } = {} -- species the server says this player has discovered
@@ -214,7 +217,21 @@ local function refreshUi(now: number)
 	end
 
 	local t = target
-	if t then
+	local disguised = t ~= nil and t.Model:GetAttribute(Keys.Attributes.Disguised) == true
+	if t and disguised then
+		-- A disguised Mimic reads as a person with odd readings, never by name.
+		if analysing == nil or analysing.Uid ~= t.Uid then
+			analysing = { Uid = t.Uid, Since = now }
+		end
+		local seconds = now - analysing.Since
+		targetLabel.Text = "UNIDENTIFIED // STAFF SIGNAL"
+		targetLabel.TextColor3 = Hud.Colors.Hazard
+		detailLabel.Text = if seconds < 1
+			then "IRREGULAR READINGS. HOLD THE SCANNER ON THEM"
+			else string.format("ANALYSING... %d%%", math.min(99, math.floor(seconds / 2.5 * 100)))
+		detailLabel.TextColor3 = Hud.Colors.Text
+	elseif t then
+		analysing = nil
 		local rarity = AnomalyDefinitions.Rarities[t.Def.Rarity]
 		targetLabel.Text = label(t.Def)
 		targetLabel.TextColor3 = rarity.Color
@@ -227,7 +244,19 @@ local function refreshUi(now: number)
 			if inRange then "IN RANGE" else "MOVE CLOSER"
 		)
 		detailLabel.TextColor3 = if inRange then Hud.Colors.Text else Hud.Colors.Dim
+		local needs = t.Def.Capture.ScannerTier or 0
+		local mine = Equipment.ScannerTiers[equippedTool and equippedTool:GetAttribute("ScannerTier") or "Standard"]
+			or 0
+		if needs > mine then
+			detailLabel.Text = string.format(
+				"%s  //  NEEDS %s",
+				string.upper(t.Def.Rarity),
+				string.upper(Equipment.ScannerTierNames[needs] or "UPGRADE")
+			)
+			detailLabel.TextColor3 = Hud.Colors.Bad
+		end
 	else
+		analysing = nil
 		targetLabel.Text = "NO SIGNAL"
 		targetLabel.TextColor3 = Hud.Colors.Dim
 		detailLabel.Text = string.format("SCAN RANGE %dm", Equipment.Scanner.ScanRange)
@@ -239,7 +268,8 @@ local function refreshUi(now: number)
 		if i > 3 then
 			break
 		end
-		table.insert(others, string.format("%s %dm", e.Def.Id, math.floor(e.Distance)))
+		local name = if e.Model:GetAttribute(Keys.Attributes.Disguised) then "????" else e.Def.Id
+		table.insert(others, string.format("%s %dm", name, math.floor(e.Distance)))
 	end
 	nearbyLabel.Text = if #others > 0 then "SIGNALS: " .. table.concat(others, "   ") else ""
 
@@ -376,9 +406,11 @@ local function scanStep()
 	-- it confirms with EconomyFeedback "Discovered" and the research state.
 	local now = os.clock()
 	for _, e in nearby do
-		if not discovered[e.Def.Id] then
+		-- Each individual is reported (archive encounter statistics); new species
+		-- are retried every few seconds until the server confirms the discovery.
+		if not e.Model:GetAttribute(Keys.Attributes.Disguised) then
 			local last = reported[e.Uid]
-			if last == nil or now - last > 3 then
+			if last == nil or (not discovered[e.Def.Id] and now - last > 3) then
 				reported[e.Uid] = now
 				NetController:Fire("ScanDiscover", e.Uid)
 			end

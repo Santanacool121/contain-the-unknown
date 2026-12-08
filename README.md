@@ -150,6 +150,14 @@ Progress is saved. In Studio (unpublished place) saves go to an in-memory develo
 4. Reconstruction test (Studio command bar, Server view): `game.ServerStorage.CTU_DataDebug:Invoke("Reload", "<player>")` saves, clears and reloads your profile on a different plot. Check credits, upgrades, chambers and the tutorial step came back.
 5. Leaving during a breach: on return the anomaly is back in its chamber at 35 % with maintenance needed, and no rewards.
 
+## Phase 7A playtest: new anomalies
+
+1. Blackwood now also has **The Shade** (dark places; turn your scanner on it and it backs off), **The Shard** (deep in the forest; needs the Improved Scanner, 1,500 CR) and **The Mimic** (at lit outposts, looks like a worker; keep the scanner on it for 2.5 s to reveal it).
+2. Spawn one directly (Studio, Server view): `game.ServerStorage.CTU_AnomalyDebug:Invoke("Spawn", "CTU-006", "BW05")`; list them with `:Invoke("List")`. Stay in the zone or idle anomalies are cleaned up.
+3. In a chamber, the Shard grows 3 crystals (hold **E** on each), the Shade's chamber needs its lighting panel, the Mimic needs the identity scanner. Force a need with `CTU_ContainmentDebug:Invoke("SetStability", 1, "A", 70, true)`.
+4. The terminal's Archive shows field data and instructions; Research lists the exploration zones and what unlocks them.
+5. Before any release, follow `docs/RELEASE_TESTING.md` on a **private** place. Never fill in `DataConfig.ProductionPlaceIds` for testing.
+
 ## Everyday commands
 
 ```powershell

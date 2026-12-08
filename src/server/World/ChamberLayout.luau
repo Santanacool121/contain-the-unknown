@@ -8,12 +8,20 @@ local ChamberLayout = {
 	Cell = table.freeze({ Center = 8, HalfWidth = 7, Front = -2, Height = 10 }),
 
 	-- Devices on the front wall (X along the wall). Accent: Theme style of the screen.
+	-- Phase 7A added LightingPanel (Shade) and IdentityScanner (Mimic); the Shard's
+	-- crystals are removed where they grow, so it needs no wall device.
 	Devices = table.freeze({
-		table.freeze({ Name = "TransferTerminal", X = -8, Accent = "Screen" }),
-		table.freeze({ Name = "FeedingHatch", X = -2.5, Accent = "HazardYellow" }),
-		table.freeze({ Name = "SurveillancePanel", X = 3, Accent = "LightCold" }),
-		table.freeze({ Name = "StabilizerTerminal", X = 8.5, Accent = "VoidResidue" }),
+		table.freeze({ Name = "TransferTerminal", X = -10.5, Accent = "Screen" }),
+		table.freeze({ Name = "FeedingHatch", X = -6.3, Accent = "HazardYellow" }),
+		table.freeze({ Name = "SurveillancePanel", X = -2.1, Accent = "LightCold" }),
+		table.freeze({ Name = "StabilizerTerminal", X = 2.1, Accent = "VoidResidue" }),
+		table.freeze({ Name = "LightingPanel", X = 6.3, Accent = "LightWarm" }),
+		table.freeze({ Name = "IdentityScanner", X = 10.5, Accent = "Screen" }),
 	}),
+
+	-- Shard crystal growths: on the floor in front of the cell (chamber-local X, Z ranges).
+	GrowthArea = table.freeze({ MinX = -8, MaxX = 8, MinZ = -8, MaxZ = -4 }),
+	GrowthName = "CrystalGrowth",
 
 	-- Attribute on each device's body part (same as Keys.Attributes.ChamberDevice).
 	DeviceAttribute = "ChamberDevice",

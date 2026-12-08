@@ -54,10 +54,23 @@ type Profile = {
 	Secure: { [string]: number }, -- chamber key -> current streak (seconds)
 	ResearchCarry: number, -- income credits not yet turned into XP
 	Helped: { [string]: boolean },
+	Stats: { [string]: Stat }, -- anomaly id -> archive statistics (Phase 7A)
+	Encountered: { [string]: boolean }, -- uids already counted this session
+}
+
+-- Archive statistics per species. Counters only: they never pay anything, so
+-- they need no anti-farming beyond counting each encountered anomaly once.
+export type Stat = {
+	Encounters: number, -- different individuals scanned
+	Captures: number, -- wild captures
+	Contained: number, -- times stored in a chamber
+	FirstSeen: number, -- os.time() of the first discovery (0 = unknown)
 }
 
 local Progression = {}
 Progression.__index = Progression
+Progression.StatFields = table.freeze({ "Encounters", "Captures", "Contained" })
+Progression.MaxStat = 1e6
 
 export type Progression = typeof(setmetatable(
 	{} :: {
@@ -92,6 +105,7 @@ export type Saved = {
 	Contracts: { [string]: { Progress: number, Done: boolean, Counted: { string } } },
 	ResearchCarry: number,
 	Helped: { string },
+	Stats: { [string]: Stat }?,
 }
 
 local function toSet(list: { string }?): { [string]: boolean }
@@ -140,7 +154,12 @@ function Progression.Open(self: Progression, key: any, saved: Saved?)
 		Secure = {},
 		ResearchCarry = if saved then saved.ResearchCarry else 0,
 		Helped = toSet(if saved then saved.Helped else nil),
+		Stats = if saved and saved.Stats then table.clone(saved.Stats) else {},
+		Encountered = {},
 	}
+	for id, stat in self._profiles[key].Stats do
+		self._profiles[key].Stats[id] = table.clone(stat)
+	end
 end
 
 -- The saved form of a player's progression, or nil. Secure streaks are not saved:
@@ -164,7 +183,64 @@ function Progression.Export(self: Progression, key: any, helpedLimit: number?): 
 		Contracts = contracts,
 		ResearchCarry = profile.ResearchCarry,
 		Helped = toList(profile.Helped, helpedLimit),
+		Stats = (function()
+			local out = {}
+			for id, stat in profile.Stats do
+				out[id] = table.clone(stat)
+			end
+			return out
+		end)(),
 	}
+end
+
+local function statOf(profile: Profile, anomalyId: string): Stat
+	local stat = profile.Stats[anomalyId]
+	if stat == nil then
+		stat = { Encounters = 0, Captures = 0, Contained = 0, FirstSeen = 0 }
+		profile.Stats[anomalyId] = stat
+	end
+	return stat
+end
+
+-- Counts an archive statistic. `uid` (for Encounters) makes each individual count
+-- once per session. `wallTime` (os.time) records the first sighting.
+function Progression.RecordStat(
+	self: Progression,
+	key: any,
+	anomalyId: string,
+	field: string,
+	uid: string?,
+	wallTime: number?
+): boolean
+	local profile = self._profiles[key]
+	if profile == nil or not table.find(Progression.StatFields, field) then
+		return false
+	end
+	if uid then
+		local seenKey = field .. ":" .. uid
+		if profile.Encountered[seenKey] then
+			return false
+		end
+		profile.Encountered[seenKey] = true
+	end
+	local stat = statOf(profile, anomalyId)
+	local current: number = (stat :: any)[field];
+	(stat :: any)[field] = math.min(current + 1, Progression.MaxStat)
+	if stat.FirstSeen == 0 and wallTime then
+		stat.FirstSeen = math.floor(wallTime)
+	end
+	return true
+end
+
+function Progression.Stats(self: Progression, key: any): { [string]: Stat }
+	local profile = self._profiles[key]
+	local out = {}
+	if profile then
+		for id, stat in profile.Stats do
+			out[id] = table.clone(stat)
+		end
+	end
+	return out
 end
 
 function Progression.Close(self: Progression, key: any)

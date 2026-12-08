@@ -181,7 +181,7 @@ local function encode(state: { [string]: any }): string
 		tostring(state.Earned),
 		tostring(state.IncomePerMinute),
 		table.concat(state.Owned, ","),
-		if r then `{r.Xp}|{table.concat(r.Discovered, ",")}` else "",
+		if r then `{r.Xp}|{table.concat(r.Discovered, ",")}|{r.StatsKey or ""}` else "",
 		table.concat(contracts, ","),
 	}, ";")
 end

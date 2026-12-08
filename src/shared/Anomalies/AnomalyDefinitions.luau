@@ -3,12 +3,16 @@
 -- capture anomalies; clients read them to show names, rarity and danger on the scanner.
 -- Everything here is visible to clients, so nothing secret belongs here.
 --
--- Adding an anomaly: add a definition below, a behaviour module in
--- Server/Anomalies/Behaviors (named by `Behavior`) and a model builder in
--- Server/Anomalies/AnomalyModels (named by `Model.Builder`). Tests check that all
--- three exist and that every field is valid.
+-- Adding an anomaly (Phase 7A: one definition plus two modules, no other code):
+--   1. a definition below (ids are permanent: they are saved in player profiles,
+--      so never rename or reuse one)
+--   2. a behaviour module in Server/Anomalies/Behaviors (named by `Behavior`)
+--   3. a model builder in Server/Anomalies/AnomalyModels (named by `Model.Builder`)
+--   4. its numbers in the config tables keyed by Key: EconomyConfig.Income and
+--      Experience.Capture, ContainmentConfig.Requirements and Damage.Amount
+-- Tests check that all of these exist and that every field is valid.
 
-export type Rarity = "Common" | "Uncommon" | "Rare"
+export type Rarity = "Common" | "Uncommon" | "Rare" | "Epic" | "Legendary" | "Mythic"
 export type State = "Idle" | "Roaming" | "Alerted" | "Fleeing" | "Hostile" | "Stunned" | "Captured"
 
 export type SpawnConditions = {
@@ -17,6 +21,15 @@ export type SpawnConditions = {
 	MaxActive: number, -- at most this many alive at once (per zone)
 	RespawnCooldown: number, -- seconds before this type can spawn again after one is removed
 	MinPlayerDistance: number, -- never spawn closer than this to a player (spawns stay hidden)
+	-- Optional extra rules on the spawn point (see AnomalySpawner). A point without
+	-- the measured value fails a rule that needs it.
+	Conditions: SpawnRules?,
+}
+
+export type SpawnRules = {
+	MaxLight: number?, -- only at points at most this bright (0 dark - 1 lit)
+	MinLight: number?, -- only at points at least this bright
+	MinDepth: number?, -- only at points at least this far (studs) into the zone
 }
 
 export type CaptureSpec = {
@@ -27,12 +40,20 @@ export type CaptureSpec = {
 	HoldsTarget: boolean, -- the beam stops the anomaly moving
 	SpeedWhileCaptured: number, -- multiplier on MoveSpeed while being captured
 	Difficulty: number, -- 1 (easy) to 5 (very hard); shown on the scanner
+	-- Scanner needed to capture it: 0 standard, 1 Improved, 2 Advanced (see
+	-- Equipment.ScannerTiers). Scanning and discovering never need an upgrade.
+	ScannerTier: number?,
+	-- It hides its nature until a scanner holds on it (the Mimic). It cannot be
+	-- captured or discovered until revealed; see Tuning.Reveal*.
+	RequiresReveal: boolean?,
 }
 
 export type ContainmentRequirements = {
-	-- Not used yet (containment is a later phase); recorded so designs stay in one place.
 	ChamberType: string,
 	Notes: string,
+	-- Shown in the archive once discovered. The rules themselves (which device,
+	-- how often, how fast it drains) are in Server/Containment/ContainmentConfig.
+	Instructions: { string },
 }
 
 export type ModelSpec = {
@@ -58,7 +79,7 @@ export type Definition = {
 	Capture: CaptureSpec,
 	Containment: ContainmentRequirements,
 	Model: ModelSpec,
-	ResearchValue: number, -- for the future research phase; not used yet
+	ResearchValue: number, -- archive "research value" score (income is in EconomyConfig.Income)
 	Tuning: { [string]: number }, -- behaviour-specific numbers (see the behaviour module)
 }
 
@@ -66,11 +87,19 @@ local rgb = Color3.fromRGB
 
 local AnomalyDefinitions = {}
 
+-- Six rarity tiers. Spawn weights per tier are in Server/Anomalies/AnomalyConfig
+-- (shared out among the eligible species of that tier).
 AnomalyDefinitions.Rarities = table.freeze({
-	Common = { Order = 1, Color = rgb(170, 190, 170) },
-	Uncommon = { Order = 2, Color = rgb(110, 190, 230) },
-	Rare = { Order = 3, Color = rgb(190, 120, 255) },
+	Common = { Order = 1, Color = rgb(170, 190, 170), Label = "COMMON" },
+	Uncommon = { Order = 2, Color = rgb(110, 190, 230), Label = "UNCOMMON" },
+	Rare = { Order = 3, Color = rgb(190, 120, 255), Label = "RARE" },
+	Epic = { Order = 4, Color = rgb(255, 150, 60), Label = "EPIC" },
+	Legendary = { Order = 5, Color = rgb(255, 214, 80), Label = "LEGENDARY" },
+	Mythic = { Order = 6, Color = rgb(255, 80, 110), Label = "MYTHIC" },
 })
+
+-- Rarity names in tier order (Common first).
+AnomalyDefinitions.RarityOrder = table.freeze({ "Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic" })
 
 AnomalyDefinitions.DangerLabels = table.freeze({ "MINIMAL", "LOW", "MODERATE", "HIGH", "EXTREME" })
 
@@ -103,7 +132,14 @@ local list: { Definition } = {
 			SpeedWhileCaptured = 0,
 			Difficulty = 1,
 		},
-		Containment = { ChamberType = "Standard", Notes = "Sealed floor drains. Keep humidity high." },
+		Containment = {
+			ChamberType = "Standard",
+			Notes = "Sealed floor drains. Keep humidity high.",
+			Instructions = {
+				"Feed through the FEEDING HATCH when it becomes hungry.",
+				"Stability drains while it is hungry.",
+			},
+		},
 		Model = { Builder = "Blob", HoverHeight = 2, Color = rgb(90, 255, 60), Scale = 1 },
 		ResearchValue = 10,
 		Tuning = {
@@ -143,7 +179,14 @@ local list: { Definition } = {
 			SpeedWhileCaptured = 1,
 			Difficulty = 3,
 		},
-		Containment = { ChamberType = "Observed", Notes = "Requires constant camera coverage." },
+		Containment = {
+			ChamberType = "Observed",
+			Notes = "Requires constant camera coverage.",
+			Instructions = {
+				"Restore the cameras at the SURVEILLANCE PANEL when they fail.",
+				"Unobserved, it hunts. Never turn your back on an escaped Watcher.",
+			},
+		},
 		Model = { Builder = "Watcher", HoverHeight = 4.6, Color = rgb(150, 148, 140), Scale = 1 },
 		ResearchValue = 35,
 		Tuning = {
@@ -184,7 +227,14 @@ local list: { Definition } = {
 			SpeedWhileCaptured = 0.45,
 			Difficulty = 4,
 		},
-		Containment = { ChamberType = "Shielded", Notes = "Electromagnetic shielding; no electronics inside." },
+		Containment = {
+			ChamberType = "Shielded",
+			Notes = "Electromagnetic shielding; no electronics inside.",
+			Instructions = {
+				"Stabilise power at the STABILIZER TERMINAL when it fluctuates.",
+				"Its pulses knock out nearby scanners and chamber equipment.",
+			},
+		},
 		Model = { Builder = "Void", HoverHeight = 5, Color = rgb(150, 70, 255), Scale = 1 },
 		ResearchValue = 80,
 		Tuning = {
@@ -198,6 +248,171 @@ local list: { Definition } = {
 			AlertTime = 0.8,
 			RoamRadius = 45,
 			CalmDistance = 70,
+		},
+	},
+	{
+		Id = "CTU-004",
+		Key = "Shade",
+		DisplayName = "The Shade",
+		Description = "A thin figure of drifting smoke with two pale eyes. Lives in the dark and recoils from strong light.",
+		Rarity = "Uncommon",
+		DangerLevel = 2,
+		Behavior = "Shade",
+		States = { "Idle", "Roaming", "Alerted", "Fleeing", "Stunned", "Captured" },
+		MoveSpeed = 8,
+		DetectionRange = 40,
+		ThinkInterval = 0.25,
+		Spawn = {
+			Zones = { "Blackwood" },
+			SpawnTags = { "Forest" },
+			MaxActive = 2,
+			RespawnCooldown = 40,
+			MinPlayerDistance = 50,
+			Conditions = { MaxLight = 0.3 }, -- only in the dark parts of the forest
+		},
+		Capture = {
+			ChannelTime = 4,
+			MaxRange = 18,
+			RequiresLineOfSight = true,
+			RequiresObservation = false,
+			HoldsTarget = false,
+			SpeedWhileCaptured = 0.35,
+			Difficulty = 2,
+			ScannerTier = 0,
+		},
+		Containment = {
+			ChamberType = "Lit",
+			Notes = "Keep the cell lighting working at all times.",
+			Instructions = {
+				"Repair the cell lights at the LIGHTING PANEL when they fail.",
+				"While the lights are out it grows restless and stability drains.",
+				"Point your scanner light at it to drive it back.",
+			},
+		},
+		Model = { Builder = "Shade", HoverHeight = 3.6, Color = rgb(20, 22, 30), Scale = 1 },
+		ResearchValue = 25,
+		Tuning = {
+			ObserveRange = 34, -- a scanner light this close and aimed at it counts as "lit"
+			ObserveAngle = 22,
+			LightAvoidRadius = 26, -- it never roams this close to a lamp in the zone
+			RetreatDistance = 30, -- studs it backs off when lit
+			RetreatSpeedMultiplier = 2.1,
+			LingerDistance = 14, -- unlit, it creeps up to this distance from a player
+			CreepSpeedMultiplier = 0.55,
+			RoamRadius = 40,
+			IdleChance = 0.3,
+			AlertTime = 0.5,
+		},
+	},
+	{
+		Id = "CTU-005",
+		Key = "Shard",
+		DisplayName = "The Shard",
+		Description = "Hunched creature of red crystal plates. Grows new crystals wherever it rests and fires splinters when threatened.",
+		Rarity = "Rare",
+		DangerLevel = 4,
+		Behavior = "Shard",
+		States = { "Idle", "Roaming", "Alerted", "Hostile", "Stunned", "Captured" },
+		MoveSpeed = 6,
+		DetectionRange = 32,
+		ThinkInterval = 0.3,
+		Spawn = {
+			Zones = { "Blackwood" },
+			SpawnTags = { "Ruins", "Clearing" },
+			MaxActive = 1,
+			RespawnCooldown = 120,
+			MinPlayerDistance = 60,
+			Conditions = { MinDepth = 250 }, -- deep in the zone only
+		},
+		Capture = {
+			ChannelTime = 7,
+			MaxRange = 16,
+			RequiresLineOfSight = true,
+			RequiresObservation = false,
+			HoldsTarget = true,
+			SpeedWhileCaptured = 0,
+			Difficulty = 4,
+			ScannerTier = 1, -- needs the Improved Scanner
+		},
+		Containment = {
+			ChamberType = "Reinforced",
+			Notes = "Crystal growth must be cut back before it cracks the cell.",
+			Instructions = {
+				"It grows crystals on the chamber floor every few minutes.",
+				"Remove every growth (hold E on each) to keep it stable.",
+				"Removed crystal is waste: it has no value and is never collected.",
+			},
+		},
+		Model = { Builder = "Shard", HoverHeight = 3, Color = rgb(230, 60, 40), Scale = 1 },
+		ResearchValue = 60,
+		Tuning = {
+			GrowInterval = 18, -- seconds between crystal growths in the wild
+			MaxGrowths = 3, -- growths alive per Shard at once
+			GrowthLifetime = 45, -- seconds before a wild growth crumbles
+			PulseIntervalMin = 7, -- splinter bursts while threatened
+			PulseIntervalMax = 11,
+			PulseRadius = 18,
+			DisruptDuration = 2,
+			AlertTime = 1.2,
+			RoamRadius = 24,
+			IdleChance = 0.5,
+			CalmDistance = 50,
+		},
+	},
+	{
+		Id = "CTU-006",
+		Key = "Mimic",
+		DisplayName = "The Mimic",
+		Description = "Looks like ordinary research staff until scanned. Small mistakes give it away: a head turned too far, arms a little too long, eyes that catch the light.",
+		Rarity = "Rare",
+		DangerLevel = 3,
+		Behavior = "Mimic",
+		States = { "Idle", "Roaming", "Alerted", "Fleeing", "Hostile", "Stunned", "Captured" },
+		MoveSpeed = 7,
+		DetectionRange = 30,
+		ThinkInterval = 0.25,
+		Spawn = {
+			Zones = { "Blackwood" },
+			SpawnTags = { "Outpost" },
+			MaxActive = 1,
+			RespawnCooldown = 150,
+			MinPlayerDistance = 55,
+			Conditions = { MinLight = 0.6 }, -- near the lit outposts, pretending to work
+		},
+		Capture = {
+			ChannelTime = 6,
+			MaxRange = 18,
+			RequiresLineOfSight = true,
+			RequiresObservation = false,
+			HoldsTarget = false,
+			SpeedWhileCaptured = 0.4,
+			Difficulty = 4,
+			ScannerTier = 1, -- needs the Improved Scanner
+			RequiresReveal = true,
+		},
+		Containment = {
+			ChamberType = "Verified",
+			Notes = "Confirm what is in the cell on a schedule. It will try to look like someone else.",
+			Instructions = {
+				"When the cell shows a person, verify identity at the IDENTITY SCANNER.",
+				"An unverified Mimic loses stability quickly.",
+				"Scan suspicious staff in the zone for a few seconds to reveal a Mimic.",
+			},
+		},
+		Model = { Builder = "Mimic", HoverHeight = 3, Color = rgb(225, 225, 220), Scale = 1 },
+		ResearchValue = 90,
+		Tuning = {
+			ObserveRange = 30, -- a scanner aimed this close counts towards revealing it
+			ObserveAngle = 14,
+			RevealTime = 2.5, -- seconds of continuous scanning to reveal it
+			RevealedFor = 75, -- seconds it stays revealed when nobody is near
+			FleeDistance = 30,
+			FleeSpeedMultiplier = 2.2,
+			BlinkInterval = 9, -- revealed: teleports a short way this often while unobserved
+			BlinkDistance = 18,
+			WanderRadius = 22, -- disguised: walks between nearby spots like a worker
+			IdleChance = 0.55,
+			CalmDistance = 60,
 		},
 	},
 }

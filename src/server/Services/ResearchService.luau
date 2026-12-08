@@ -14,6 +14,10 @@
 --
 -- Contract rewards are paid through the EconomyService ledger with once-only ids.
 -- Progress is saved with the profile (DataService opens it from the save).
+--
+-- Phase 7A: archive statistics per species (encounters, captures, containments,
+-- first sighting; saved, never rewarded) and zone access (Shared/ZoneAccess).
+-- A disguised Mimic is never discovered: the scan only counts once it is revealed.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -23,6 +27,7 @@ local AnomalyDefinitions = require(Shared.Anomalies.AnomalyDefinitions)
 local EconomyConfig = require(Shared.Economy.EconomyConfig)
 local Logger = require(Shared.Logger)
 local Validate = require(Shared.Net.Validate)
+local ZoneAccess = require(Shared.ZoneAccess)
 
 local Server = script.Parent.Parent
 local Progression = require(Server.Economy.Progression)
@@ -80,12 +85,18 @@ local function discover(player: Player, anomalyId: string)
 	end
 end
 
+local function stat(player: Player, anomalyId: string, field: string, uid: string?)
+	if progression:RecordStat(player, anomalyId, field, uid, os.time()) then
+		EconomyService:MarkDirty(player)
+	end
+end
+
 -- Client says its scanner sees anomaly `uid`. Accepted only if the server agrees:
 -- the anomaly exists, is within DiscoveryRange of the character and in line of sight.
 local function onScanDiscover(player: Player, uid: string)
 	local info = AnomalyService:GetCaptureInfo(uid)
-	if info == nil or progression:HasDiscovered(player, info.AnomalyId) then
-		return
+	if info == nil or info.Concealed then
+		return -- a disguised Mimic reads as staff: nothing to discover yet
 	end
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
@@ -99,6 +110,7 @@ local function onScanDiscover(player: Player, uid: string)
 		return
 	end
 	discover(player, info.AnomalyId)
+	stat(player, info.AnomalyId, "Encounters", uid)
 end
 
 function ResearchService:Init(services: { [string]: any })
@@ -160,6 +172,8 @@ function ResearchService:Start()
 
 	CaptureService:OnCaptured(function(player: Player, uid: string, anomalyId: string)
 		discover(player, anomalyId) -- you know what you caught
+		stat(player, anomalyId, "Encounters", uid)
+		stat(player, anomalyId, "Captures", uid)
 		local anomalyKey = keyOf(anomalyId)
 		if anomalyKey then
 			report(player, progression:Captured(player, anomalyKey, uid, os.clock()))
@@ -168,6 +182,7 @@ function ResearchService:Start()
 	ContainmentService:OnStored(function(player: Player, chamber: any)
 		if chamber.AnomalyId then
 			discover(player, chamber.AnomalyId) -- whatever is in your chamber is known to you
+			stat(player, chamber.AnomalyId, "Contained", chamber.Uid)
 		end
 		if chamber.AnomalyKey and chamber.Uid then
 			report(player, progression:Contained(player, chamber.AnomalyKey, chamber.Uid, os.clock()))
@@ -212,8 +227,49 @@ function ResearchService:ForgetPlayer(player: Player)
 	progression:Close(player)
 end
 
-function ResearchService:Snapshot(player: Player): Progression.Snapshot?
-	return progression:Snapshot(player)
+-- Zone access for this player (Shared/ZoneAccess): each zone with what is missing.
+function ResearchService:ZoneProgress(player: Player): ZoneAccess.Progress
+	local snap = progression:Snapshot(player)
+	local owned = {}
+	for _, id in EconomyService:GetUpgrades():Owned(player) do
+		owned[id] = true
+	end
+	return {
+		Rank = if snap then snap.Rank else 1,
+		Discovered = if snap then #snap.Discovered else 0,
+		Owned = owned,
+	}
+end
+
+-- For future zone gates: may `player` enter zone `id` now? Blackwood: always.
+function ResearchService:CanEnterZone(player: Player, id: string): (boolean, string?)
+	return ZoneAccess.canEnter(id, ResearchService:ZoneProgress(player))
+end
+
+function ResearchService:Snapshot(player: Player): any
+	local snap: any = progression:Snapshot(player)
+	if snap == nil then
+		return nil
+	end
+	local stats = progression:Stats(player)
+	local parts = {}
+	for id, s in stats do
+		table.insert(parts, `{id}:{s.Encounters}:{s.Captures}:{s.Contained}`)
+	end
+	table.sort(parts)
+	snap.Stats = stats
+	snap.StatsKey = table.concat(parts, ",")
+	local progress = ResearchService:ZoneProgress(player)
+	local zones = {}
+	for _, zone in ZoneAccess.Zones do
+		local missing = ZoneAccess.missing(zone, progress)
+		table.insert(
+			zones,
+			{ Id = zone.Id, Built = zone.Built, Allowed = zone.Built and #missing == 0, Missing = missing }
+		)
+	end
+	snap.Zones = zones
+	return snap
 end
 
 return ResearchService

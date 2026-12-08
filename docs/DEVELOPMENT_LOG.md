@@ -2,6 +2,40 @@
 
 Newest entries first. Add an entry after each development milestone: what changed, how it was tested, and anything left open.
 
+## 2026-12-08 — Phase 7A: anomaly expansion, zone access, archive statistics
+
+**Done**
+
+- **Anomaly framework:** six rarity tiers (Common → Mythic, with order, colour and label). Spawn weight is per tier and shared by the species in it, so adding a species never changes how often a tier appears. Per-species spawn rules on spawn points: `MaxLight`, `MinLight`, `MinDepth` (points now carry `Light`, from the nearest lamp, and `Depth`, distance into the zone). Capture gates: `ScannerTier` (wild captures only; anyone may help recapture) and `RequiresReveal`. Every definition has archive containment `Instructions`. The header of `AnomalyDefinitions` lists the steps to add a species; no gameplay code is copied per species.
+- **CTU-004 The Shade** (Uncommon, 120 CR/min): smoke figure that keeps to the dark, creeps up to about 14 studs behind players and retreats fast when a scanner lamp (new SpotLight on the scanner) is on it. Spawns only at dark points. Contained, its chamber lights fail when neglected: need **Lighting** (repair panel).
+- **CTU-005 The Shard** (Rare, 300 CR/min): glass quadruped with a pulsing core; grows up to 3 crystal clusters while calm (scenery, removed after 45 s), fires splinter pulses when close. Spawns deep in the zone. Needs the Improved Scanner. Contained, it grows 3 crystals in the chamber: each can be removed once, and only the last removal maintains the chamber (pure `CrystalGrowths` tracker; never gives items or rewards).
+- **CTU-006 The Mimic** (Rare, 450 CR/min): looks like a generic facility worker (no name, no text, no chat, never a player's appearance) with small wrong details: over-long sleeves that sway, a head that turns too far, footsteps when it stands still. Scanners show "UNIDENTIFIED // STAFF SIGNAL"; 2.5 s of continuous scanning reveals the true form, which flees and blinks. It re-disguises after 75 s alone. Cannot be captured or discovered while disguised; needs the Improved Scanner. Contained, it puts the disguise back on when it needs **Verification** (identity scanner).
+- **Models and animation:** original stylised builders with jointed parts (Motor6D). New client `AnomalyAnimationController` animates every species locally (Blob wobble, Watcher head scans and twitches, Void halo spin, Shade drift, Shard core pulse and stepping legs, Mimic clues and true-form arms); only within 140 studs; Reduce Motion makes it smaller and slower and removes twitches. Contained display models now anchor only their root so they animate too.
+- **Audio:** `Shared/Anomalies/AnomalyAudio`, a per-species sound table using only sound files that ship with Roblox (re-pitched). Pulse rings now take the anomaly's colour.
+- **Zone access:** `Shared/ZoneAccess` with rank, discoveries and equipment requirements. Blackwood is open to everyone; The Hollow Mines (rank 3, 4 discoveries, Improved Scanner) and Site Zero (rank 5, 6 discoveries, Advanced Scanner) are defined but **not built**. The Research tab lists them as OPEN / LOCKED / NOT YET SURVEYED with what is missing.
+- **Archive:** numbered containment instructions; FIELD DATA (habitat, encounters, captured, contained, first sighted, required scanner); classified entries show rarity and a redacted habitat. Statistics are saved (`Research.Stats`, additive; schema stays Version 1, unknown species dropped and counters clamped on load).
+- **Balance:** rarer species pay more, take longer to capture and drain faster in containment; Blob, Watcher and Void keep their income; beginners need no scanner upgrade (Blob, Watcher, Shade). New contracts: Lights Out, Cut Glass, Not One of Us.
+- **Release preparation:** `docs/RELEASE_TESTING.md` (private development place, DEV/PROD isolation, live persistence, cross-server lock and multiplayer tutorial test plans). Release blockers KNOWN_ISSUES #32–#34. Nothing was published; `ProductionPlaceIds` stays empty.
+- Studio-only `CTU_AnomalyDebug` hook (`Spawn`, `List`).
+- Decisions: ARCHITECTURE.md decision log #51–#60.
+
+**Tested**
+
+- `stylua src tests`, `selene src` (0 errors, 0 warnings), `rojo build`: pass.
+- `lune run tests/run`: **238 passed, 0 failed** (210 before; 25 new in `anomalies7a.spec`, 3 new model tests generated per definition). One existing test in `containment.spec` was generalised (it listed the three original requirement keys; it now checks every definition), not removed.
+- Built-zone spawn eligibility (printed by the tests): Shade 7 points, Shard 3, Mimic 2.
+- **Studio single player (<player>, memory store):**
+  - Mimic at an outpost: shown as a staff member, scanner "UNIDENTIFIED // STAFF SIGNAL – ANALYSING 82 %", then revealed as CTU-006, "Not One of Us" +900 CR, fled; re-disguised later when left alone.
+  - Shard: discovered; capture refused on the server with `ScannerTooWeak`; grew 2 crystals once the player moved away.
+  - Shade: lingered 14 studs behind the player; when the scanner lamp was turned on it, it retreated to 47 studs within 2.5 s.
+  - Chamber A with a Shard: "Cut Glass" +1800 CR; need started → 3 crystals; held E on each: "2 LEFT", "1 LEFT", then "CHAMBER A STABILISED (74 %)".
+  - Chamber B with a Mimic: shown in true form, disguise back on while "THE MIMIC NEEDS IDENTITY VERIFICATION".
+  - Animation: Shard joint transforms change frame to frame on the client. No errors from project scripts.
+
+**Not tested:** live DataStore, two servers, two players (release blockers #32–#34); Shade Lighting repair and Mimic verification devices were not clicked live (same code path as the existing devices, unit-tested); no phone profiling.
+
+**Open:** KNOWN_ISSUES #32–#38. The Phase 7A brief arrived cut off in section 7 (visual/audio); the rest of that section was not available.
+
 ## 2026-12-08 — Phase 6: saved progress, UI framework and onboarding
 
 **Done**

@@ -215,7 +215,11 @@ return function(ctx)
 			for key, req in Config.Requirements do
 				Test.truthy(req.DecayPerSecond > 0 and req.IntervalMin <= req.IntervalMax, key)
 				Test.truthy(req.HoldDuration > 0 and req.RestoreBonus > 0, key)
-				Test.truthy(Defs.get(({ Blob = BLOB, Watcher = WATCHER, Void = VOID })[key]), key .. " exists")
+				local found = false
+				for _, def in Defs.List do
+					found = found or def.Key == key
+				end
+				Test.truthy(found, key .. " exists")
 			end
 		end)
 	end)

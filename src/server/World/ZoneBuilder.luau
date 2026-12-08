@@ -26,7 +26,14 @@ local ZoneLayout = require(script.Parent.ZoneLayout)
 type Layout = typeof(ZoneLayout)
 type Rect = ZoneLayout.Rect
 
-export type SpawnPoint = { Id: string, Zone: string, Position: Vector3, Tags: { string } }
+export type SpawnPoint = {
+	Id: string,
+	Zone: string,
+	Position: Vector3,
+	Tags: { string },
+	Light: number?, -- 0 dark .. 1 lit: closeness to the nearest lamp (anomaly spawn conditions)
+	Depth: number?, -- studs from the zone entrance
+}
 
 export type BuiltZone = {
 	Name: string,
@@ -35,6 +42,7 @@ export type BuiltZone = {
 	Bounds: Rect,
 	SafeZone: Rect,
 	AnomalyBounds: Rect,
+	Lamps: { Vector3 }, -- positions of the zone's lights (the Shade avoids them)
 }
 
 local S = Theme.Styles
@@ -1284,9 +1292,27 @@ function ZoneBuilder.build(parent: Instance, layout: Layout?): BuiltZone
 	buildFences(model, L)
 	scatter(model, L)
 
+	-- Light at each spawn point: 1 next to a lamp, falling to 0 at LightReach studs.
+	local lamps: { Vector3 } = {}
+	for _, d in model:GetDescendants() do
+		if d:IsA("Light") and d.Enabled and d.Parent and d.Parent:IsA("BasePart") then
+			table.insert(lamps, (d.Parent :: BasePart).CFrame.Position)
+		end
+	end
 	local points: { SpawnPoint } = {}
 	for _, def in L.SpawnPoints do
-		table.insert(points, { Id = def.Id, Zone = L.Name, Position = def.Position, Tags = table.clone(def.Tags) })
+		local nearest = math.huge
+		for _, lamp in lamps do
+			nearest = math.min(nearest, (Vector3.new(lamp.X, 0, lamp.Z) - def.Position).Magnitude)
+		end
+		table.insert(points, {
+			Id = def.Id,
+			Zone = L.Name,
+			Position = def.Position,
+			Tags = table.clone(def.Tags),
+			Light = math.clamp(1 - nearest / L.LightReach, 0, 1),
+			Depth = math.max(0, L.Bounds.MaxZ - def.Position.Z),
+		})
 	end
 
 	model.Parent = parent
@@ -1297,6 +1323,7 @@ function ZoneBuilder.build(parent: Instance, layout: Layout?): BuiltZone
 		Bounds = L.Bounds,
 		SafeZone = L.SafeZone,
 		AnomalyBounds = L.AnomalyBounds,
+		Lamps = lamps,
 	}
 end
 

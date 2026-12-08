@@ -78,6 +78,7 @@ local world: CaptureManager.World = {
 			Position = root.Position,
 			Alive = true,
 			HasScanner = tool ~= nil and tool.Parent == character,
+			ScannerTier = Equipment.ScannerTiers[scannerTier[player] or "Standard"] or 0,
 		}
 	end,
 	getAnomaly = function(uid: string)
