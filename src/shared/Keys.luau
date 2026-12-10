@@ -75,6 +75,11 @@ local Keys = {
 		Alarm = "Alarm", -- true during a breach: emergency lights and siren
 		-- Chamber device part: which device it is (TransferTerminal, FeedingHatch, ...).
 		ChamberDevice = "ChamberDevice",
+		-- Phase 7D, on ReplicatedStorage: true during a Containment Crisis, when anyone
+		-- may maintain anyone's chambers (clients then show those prompts to everyone).
+		CrisisAssist = "CrisisAssist",
+		-- Phase 7D, on ReplicatedStorage: id of the world event in its Active phase ("" when none).
+		WorldEvent = "WorldEvent",
 		-- Containment chamber room: research income it earns now, credits per minute.
 		IncomeRate = "IncomeRate",
 		-- Room model built by an upgrade (expansion chamber).

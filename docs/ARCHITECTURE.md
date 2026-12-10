@@ -484,6 +484,35 @@ No time-based effects: no decay and no income while away. Contained chambers ret
   - Marks (cracks, tears) appear once all steps are done; `ChamberLayout.isMark` gives floor marks their range check from the last mark's position.
 - **Storage modifiers:** `BackupPower` joins `Reinforced`; `Store` refuses with `NeedsBackupPower`. A second console, `EnergyConsole`, stands in front of every cell.
 
+## World events (Phase 7D)
+
+- **Modules:**
+  - `shared/Events/EventDefinitions`: schedule, protection and per-event data (weight, cooldown, duration, minimum players, colour, reward, tuning). `scaled(spec, players)` sizes targets: Base + PerExtraPlayer × (players − 1), capped at Max.
+  - `server/Events/EventScheduler` (pure): `Due`, `Pick` (weighted among eligible events off cooldown), `Begin` (refuses "Busy"), `Advance` (Warning → Active → expired) and `Finish` (sets the cooldown and the next gap of 20–35 min).
+  - `server/Events/EventRun` (pure): objectives, contributions keyed by UserId with per-object tokens, `Rescale` (only lowers, never below progress), `MinScore` (capped at the total target), `Payouts` and `MarkPaid`.
+  - `server/Events/EventRules` (pure): beginner check, eligibility from server facts, surge zone choice, crisis target, strike targets and hit test.
+  - `server/Services/EventService` (Priority 89): ticks once a second; builds and removes event objects in `workspace.WorldEvent`; applies and clears each event's effect; pays through the ledger; debug hook `CTU_EventDebug`.
+  - `client/Controllers/EventController`: event card in the HUD status column, notices, result toast, power-failure dim.
+- **Engine hooks:**
+  - `ContainmentManager:SetPressure(p)` and `GetPressure()`: a drain applied in `Tick` after recovery, to stability above `Floor`, × `BackupPowerMultiplier` with Backup Power, skipping `Exempt` facilities.
+  - `ContainmentManager:BringNeedsForward(facilityId, within, now)` makes needs due sooner (never later).
+  - `World.canAssist(key, facilityId)` lets non-owners `Maintain` and `Step`; `Store` and `Retrieve` stay owner-only. `ContainmentService:SetAssistRule(fn)` installs it during a crisis.
+  - `AnomalySpawner:SetWeightMultipliers` multiplies tier weights inside `Choose` (eligibility, caps and conditions unchanged). It is reached through `AnomalyService:SetZoneWeightMultipliers(zone, mults)`; `AnomalyService:ZoneAt(position)` names the zone a point is in.
+  - `ResearchService:GrantXp(player, amount)` grants XP and reports ranks like any other XP.
+- **Contributions:**
+
+  | Event | What counts |
+  | --- | --- |
+  | Power Failure | A generator prompt (server checks phase, alive and 14 studs) |
+  | Crisis | `OnMaintained`, and `OnRecaptured` (each helper, token per anomaly) |
+  | Surge | `OnCaptured` in the surge zone |
+  | Collapse | Tear and pylon prompts |
+
+- **Networking:**
+  - Remote `WorldEvent` (server → client) carries `State` (sent on change, with server-time `StartsAt`/`EndsAt`, objectives, your score and `MinScore`), `Clear`, `Announce` and `Result`.
+  - ReplicatedStorage attributes: `WorldEvent` (active event id) and `CrisisAssist` (bool).
+- **Studio debug hook:** `ServerStorage.CTU_EventDebug` takes `Start(id, warningSeconds, zone?)`, `Status`, `Interact(playerName, objectName)`, `End(outcome)`, `Expire`, `Next(seconds)` and `Strike`. It is gated like the other hooks (DebugAccess).
+
 ## Coding conventions
 
 - `--!strict` in every file; tabs; 120-column lines (StyLua enforces).
@@ -579,3 +608,11 @@ No time-based effects: no decay and no income while away. Contained chambers ret
 | 82 | 2026-12-10 | Ordered maintenance steps generalise the Colossus integrity check | One path for single and multi-stage needs; the Colossus behaves exactly as before. |
 | 83 | 2026-12-10 | Lift arrivals in one `ZoneService.Arrivals` table | Several zones and hub lifts without per-zone code; the sweep returns players to the right lift. |
 | 84 | 2026-12-10 | Eclipse scanner disruption (2.5 s) kept under `Recapture.ProgressResetAfter` (3 s), breach blackout every 14 s (tested) | A blackout pauses a recapture instead of resetting it; a solo recapture is always possible. |
+| 85 | 2026-12-10 | World events split into pure scheduler, run and rules modules plus one service | Scheduling, rewards and eligibility are unit-tested without the engine; the service only wires them up. |
+| 86 | 2026-12-10 | One major event at a time, per-event cooldowns, 20–35 min gap | No stacking; events stay special. |
+| 87 | 2026-12-10 | Contributions keyed by UserId with per-object tokens; one payout per UserId per run | No double rewards, and a rejoin keeps a player's score. |
+| 88 | 2026-12-10 | Rewards need `MinScore` contributions, capped at the run's total target, and presence at the end | No AFK rewards, while a solo player can always qualify. |
+| 89 | 2026-12-10 | Beginners (rank < 2 or in the tutorial) are exempt from event pressure, and events needing veterans are not picked without them | Events never punish new players. |
+| 90 | 2026-12-10 | Crisis assist covers maintenance only (`canAssist`); storage and transfer stay owner-only | Helping can never remove or take an owned anomaly. |
+| 91 | 2026-12-10 | Surge multiplies tier weights only (Rare, Epic, Legendary); eligibility, caps, zones and scanners unchanged | More rare encounters without bypassing progression or population limits. |
+| 92 | 2026-12-10 | Collapse strikes target players, wait 2.5 s and hit only if the same run is still active | Telegraphed, dodgeable damage that cannot hit after an event ends. |

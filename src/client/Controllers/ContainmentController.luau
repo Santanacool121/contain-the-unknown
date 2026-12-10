@@ -83,10 +83,18 @@ local function trackPrompt(prompt: Instance)
 	local range = prompt.MaxActivationDistance
 	local function refresh()
 		local owner = facility:GetAttribute(Keys.Attributes.OwnerUserId)
-		prompt.MaxActivationDistance = if owner == player.UserId then range else 0
+		-- Phase 7D: during a Containment Crisis maintenance prompts (never the transfer
+		-- terminal) work for everyone; the server checks the same rule.
+		local assist = ReplicatedStorage:GetAttribute(Keys.Attributes.CrisisAssist) == true
+			and prompt:GetAttribute(Keys.Attributes.ChamberDevice) ~= "TransferTerminal"
+		prompt.MaxActivationDistance = if owner == player.UserId or assist then range else 0
 	end
 	refresh()
 	facility:GetAttributeChangedSignal(Keys.Attributes.OwnerUserId):Connect(refresh)
+	local crisis = ReplicatedStorage:GetAttributeChangedSignal(Keys.Attributes.CrisisAssist):Connect(refresh)
+	prompt.Destroying:Connect(function()
+		crisis:Disconnect()
+	end)
 end
 
 ---------------------------------------------------------------------------

@@ -61,6 +61,19 @@ export type World = {
 	keyOf: (anomalyId: string) -> string?,
 	-- random number in [min, max]
 	random: (min: number, max: number) -> number,
+	-- Phase 7D: true when `key` may help maintain facility `facilityId` without owning
+	-- it (a Containment Crisis). Maintenance only: never store or retrieve.
+	canAssist: ((key: any, facilityId: number) -> boolean)?,
+}
+
+-- Phase 7D: a world event's stability pressure (Critical Power Failure). Every
+-- contained chamber outside Exempt loses DrainPerSecond (x BackupPowerMultiplier
+-- with Backup Power) but is never pushed below Floor by it.
+export type Pressure = {
+	DrainPerSecond: number,
+	Floor: number,
+	BackupPowerMultiplier: number,
+	Exempt: { [number]: boolean },
 }
 
 export type Event = {
@@ -81,6 +94,7 @@ export type Manager = typeof(setmetatable(
 		_chambers: { [string]: Chamber },
 		_byUid: { [string]: Chamber },
 		_modifiers: { [number]: Modifiers },
+		_pressure: Pressure?,
 	},
 	ContainmentManager
 ))
@@ -102,6 +116,7 @@ function ContainmentManager.new(world: World, inventory: CaptureInventory.Invent
 		_chambers = {},
 		_byUid = {},
 		_modifiers = {},
+		_pressure = nil,
 	}, ContainmentManager)
 end
 
@@ -243,8 +258,16 @@ local function scheduleNeed(self: Manager, chamber: Chamber, now: number)
 end
 
 -- Shared checks for owner actions. Returns the chamber, or nil and a reason:
--- UnknownChamber, NotOwner, TooFar.
-local function access(self: Manager, key: any, facilityId: any, slot: any, device: string): (Chamber?, string?)
+-- UnknownChamber, NotOwner, TooFar. `assist`: maintenance, which a non-owner may
+-- also do while World.canAssist allows it (Phase 7D crisis).
+local function access(
+	self: Manager,
+	key: any,
+	facilityId: any,
+	slot: any,
+	device: string,
+	assist: boolean?
+): (Chamber?, string?)
 	if typeof(facilityId) ~= "number" or typeof(slot) ~= "string" then
 		return nil, "UnknownChamber"
 	end
@@ -253,7 +276,10 @@ local function access(self: Manager, key: any, facilityId: any, slot: any, devic
 		return nil, "UnknownChamber"
 	end
 	if not self._world.isOwner(key, facilityId) then
-		return nil, "NotOwner"
+		local canAssist = self._world.canAssist
+		if not (assist and canAssist and canAssist(key, facilityId)) then
+			return nil, "NotOwner"
+		end
 	end
 	local distance = self._world.distanceTo(key, facilityId, slot, device)
 	if distance == nil or distance > self.Config.InteractRange then
@@ -403,7 +429,7 @@ function ContainmentManager.Step(
 	if typeof(device) ~= "string" then
 		return nil, "WrongDevice"
 	end
-	local chamber, reason = access(self, key, facilityId, slot, device)
+	local chamber, reason = access(self, key, facilityId, slot, device, true)
 	if chamber == nil then
 		return nil, reason
 	end
@@ -452,7 +478,7 @@ function ContainmentManager.Maintain(
 	if typeof(device) ~= "string" then
 		return nil, "WrongDevice"
 	end
-	local chamber, reason = access(self, key, facilityId, slot, device)
+	local chamber, reason = access(self, key, facilityId, slot, device, true)
 	if chamber == nil then
 		return nil, reason
 	end
@@ -511,6 +537,13 @@ function ContainmentManager.Tick(self: Manager, dt: number, now: number): { Even
 		end
 		if not home then
 			stability = math.max(stability, config.AwayFloor)
+		end
+		local pressure = self._pressure
+		if pressure and not pressure.Exempt[chamber.FacilityId] and stability > pressure.Floor then
+			local mods = self._modifiers[chamber.FacilityId]
+			local drain = pressure.DrainPerSecond
+				* (if mods and mods.BackupPower then pressure.BackupPowerMultiplier else 1)
+			stability = math.max(pressure.Floor, stability - drain * dt)
 		end
 
 		local breach = false
@@ -625,6 +658,38 @@ function ContainmentManager.RequestNeedSoon(self: Manager, facilityId: number, d
 		end
 	end
 	return false
+end
+
+-- Phase 7D: sets (or clears, nil) a world event's stability pressure. See Pressure.
+function ContainmentManager.SetPressure(self: Manager, pressure: Pressure?)
+	self._pressure = pressure
+end
+
+function ContainmentManager.GetPressure(self: Manager): Pressure?
+	return self._pressure
+end
+
+-- Phase 7D (Containment Crisis): every contained chamber of the facility that has a
+-- maintenance requirement gets its next need within `within` seconds (a random
+-- moment, so they do not all start together). Only ever brings needs forward; never
+-- touches breached or empty chambers. Returns how many chambers changed.
+function ContainmentManager.BringNeedsForward(self: Manager, facilityId: number, within: number, now: number): number
+	local changed = 0
+	for _, chamber in self:Chambers() do
+		if
+			chamber.FacilityId == facilityId
+			and chamber.State == "Contained"
+			and not chamber.NeedActive
+			and self:RequirementOf(chamber)
+		then
+			local at = now + self._world.random(0, within)
+			if at < chamber.NextNeedAt then
+				chamber.NextNeedAt = at
+				changed += 1
+			end
+		end
+	end
+	return changed
 end
 
 -- Testing aid (Studio debug hook only): sets a contained chamber's stability and,

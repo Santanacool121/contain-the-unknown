@@ -123,6 +123,16 @@ Release blockers before any public release are unchanged: #32–#34 (docs/RELEAS
 
 Release blockers before any public release are unchanged: #32–#34 (docs/RELEASE_TESTING.md). Phase 7D and monetisation are not started.
 
+## Phase 7D — World events ✅ (2026-12-10)
+
+- [x] Phase 7C finalised: 344 tests, 312-part facility, natural Mythic spawning checked by seeded simulation, co-op recapture of the Eclipse and the Unknown
+- [x] Server-authoritative event system: weights, cooldowns, durations, objectives, rewards; one event at a time; warnings, objective tracking, announcements
+- [x] Critical Power Failure, Containment Crisis, Anomalous Surge, Reality Collapse
+- [x] 20–35 minute interval; beginner protection; no stacking, double rewards or AFK rewards; prices unchanged; event income evaluated
+- [x] Automated tests (382), Studio single-player and two-client checks
+
+Release blockers before any public release are unchanged: #32–#34 (docs/RELEASE_TESTING.md). Phase 7E is not started.
+
 ## Later phases (to be defined)
 
 Placeholders in core-loop order. Scope, order and details are decided by design and approval, not here.

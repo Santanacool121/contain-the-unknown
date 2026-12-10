@@ -1184,6 +1184,22 @@ function AnomalyService:ReleaseToWild(uid: string): boolean
 	return true
 end
 
+-- Phase 7D (Anomalous Surge): rarity weight multipliers for one zone's spawner
+-- (nil clears them). Returns false for an unknown zone.
+function AnomalyService:SetZoneWeightMultipliers(zone: string, multipliers: { [string]: number }?): boolean
+	local zs = zoneByName[zone]
+	if zs == nil then
+		return false
+	end
+	zs.Spawner:SetWeightMultipliers(multipliers)
+	return true
+end
+
+-- Phase 7D: which exploration zone a position is in (nil: hub or a facility).
+function AnomalyService:ZoneAt(position: Vector3): string?
+	return zoneAt(position)
+end
+
 function AnomalyService:GetActiveCount(): number
 	local n = 0
 	for _, record in records do

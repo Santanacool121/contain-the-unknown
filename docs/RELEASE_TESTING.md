@@ -115,6 +115,16 @@ Unknown together, both dodging its telegraphs; only the owner's chamber gets it 
 contract pays once and not again after a rejoin (needs the live store, blocker #32). Store an Unknown,
 rejoin mid-maintenance: the stages restart from stage 1 (KNOWN_ISSUES #48).
 
+## 8. Phase 7D world event checks for the same session
+
+Leave the server running past its first scheduled event (10–20 minutes) without the debug hook: the
+warning, the card and the start should appear on both players' screens. With two veterans, run a
+Containment Crisis: the second player maintains the first player's chamber (counts for both), but cannot
+use the transfer terminal. Run a Power Failure with one beginner (tutorial not finished): the beginner's
+chambers keep their stability. Have one player leave during an event and rejoin before it ends: their
+contribution is kept; leave until the end and they get nothing. Each event reward is paid once, and not
+again after a rejoin (needs the live store, blocker #32).
+
 ## After the tests
 
 - Remove KNOWN_ISSUES #28, #29, #32–#34 only for the tests that passed; log the

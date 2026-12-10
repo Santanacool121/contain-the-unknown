@@ -179,7 +179,16 @@ local function isHome(id: number): boolean
 	return math.abs(p.X) <= half and math.abs(p.Z) <= half
 end
 
+-- Phase 7D: set by EventService during a Containment Crisis (nil otherwise).
+local assistRule: ((player: Player, facilityId: number) -> boolean)? = nil
+
+local function canAssist(key: any, facilityId: number): boolean
+	local rule = assistRule
+	return rule ~= nil and typeof(key) == "Instance" and key:IsA("Player") and rule(key, facilityId)
+end
+
 local world: ContainmentManager.World = {
+	canAssist = canAssist,
 	isOwner = function(key: any, facilityId: number)
 		return typeof(key) == "Instance" and FacilityService:GetOwner(facilityId) == key
 	end,
@@ -567,7 +576,7 @@ local function onRemoveGrowth(player: Player, rig: Rig, id: string)
 	if model == nil or model.PrimaryPart == nil or root == nil then
 		return
 	end
-	if FacilityService:GetOwner(rig.FacilityId) ~= player then
+	if FacilityService:GetOwner(rig.FacilityId) ~= player and not canAssist(player, rig.FacilityId) then
 		refuse(player, "NotOwner")
 		return
 	end
@@ -1146,6 +1155,12 @@ end
 -- Called with (player, chamber) after a successful maintenance interaction.
 function ContainmentService:OnMaintained(listener: (Player, Chamber) -> ())
 	table.insert(maintainedListeners, listener)
+end
+
+-- Phase 7D: lets non-owners maintain a facility while `rule(player, facilityId)` is
+-- true (Containment Crisis); nil turns it off. Store and retrieve stay owner-only.
+function ContainmentService:SetAssistRule(rule: ((player: Player, facilityId: number) -> boolean)?)
+	assistRule = rule
 end
 
 -- The facility's chambers that are built (rigged), in slot order.

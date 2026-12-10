@@ -263,6 +263,13 @@ function ResearchService:ZoneEntered(player: Player, zoneName: string)
 	report(player, progression:EnteredZone(player, zoneName, os.clock()))
 end
 
+-- Phase 7D: XP from a world event reward (rank-ups are announced as usual).
+function ResearchService:GrantXp(player: Player, amount: number)
+	if amount > 0 then
+		report(player, progression:AddXp(player, amount))
+	end
+end
+
 function ResearchService:GetProgression(): Progression.Progression
 	return progression
 end

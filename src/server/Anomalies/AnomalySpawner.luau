@@ -56,6 +56,7 @@ export type Spawner = typeof(setmetatable(
 		_pointReadyAt: { [string]: number },
 		_defReadyAt: { [string]: number },
 		_rng: Rng.Rng,
+		_weightMultipliers: { [string]: number }?,
 	},
 	AnomalySpawner
 ))
@@ -75,6 +76,7 @@ function AnomalySpawner.new(config: Config, defs: { Definition }, points: { Spaw
 		_pointReadyAt = {},
 		_defReadyAt = {},
 		_rng = rng,
+		_weightMultipliers = nil,
 	}, AnomalySpawner)
 end
 
@@ -182,8 +184,9 @@ function AnomalySpawner.Choose(self: Spawner, now: number, state: WorldState): (
 		end
 	end
 	local tierWeights: { [string]: number } = {}
+	local multipliers = self._weightMultipliers
 	for tier in byTier do
-		tierWeights[tier] = self.Config.RarityWeights[tier]
+		tierWeights[tier] = self.Config.RarityWeights[tier] * (if multipliers then multipliers[tier] or 1 else 1)
 	end
 	local tier = self._rng:weighted(tierWeights)
 	if tier == nil then
@@ -191,6 +194,22 @@ function AnomalySpawner.Choose(self: Spawner, now: number, state: WorldState): (
 	end
 	local defId = self._rng:pick(byTier[tier])
 	return findDef(self, defId), self._rng:pick(validPoints[defId])
+end
+
+-- Phase 7D (Anomalous Surge): multiplies rarity tier weights while set (nil clears).
+-- Only the weights change: zones, tags, conditions, cooldowns, MaxActive and the
+-- scanner a capture needs are untouched, so a surge never breaks a spawn rule.
+function AnomalySpawner.SetWeightMultipliers(self: Spawner, multipliers: { [string]: number }?)
+	if multipliers then
+		for tier, m in multipliers do
+			assert(typeof(m) == "number" and m > 0 and m <= 10, `bad multiplier for {tier}`)
+		end
+	end
+	self._weightMultipliers = multipliers
+end
+
+function AnomalySpawner.GetWeightMultipliers(self: Spawner): { [string]: number }?
+	return self._weightMultipliers
 end
 
 -- Record a spawn so the point rests for PointCooldown.

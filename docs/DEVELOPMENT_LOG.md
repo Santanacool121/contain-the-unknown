@@ -2,6 +2,123 @@
 
 Newest entries first. Add an entry after each development milestone: what changed, how it was tested, and anything left open.
 
+## 2026-12-10 — Phase 7D: world events
+
+The Phase 7D brief was received in full, including its closing line ("END OF BRIEF"). Work started from commit be2f857 (Phase 7C, already pushed). Phase 7E was not started.
+
+**Phase 7C finalised**
+
+- Phase 7C closed at **344 tests** and a **312-part** base facility, both re-checked before starting. Commit be2f857 was already on `origin/main`. No existing test was removed or weakened.
+- **Natural Mythic spawning** was checked with seeded simulations of the real `AnomalySpawner` and Site Zero spawn rules: 3 seeds × 10 simulated hours, one solo player staying in Site Zero.
+
+  | Species | Natural rate |
+  | --- | --- |
+  | The Unknown | about 1.9 per hour |
+  | The Eclipse | about 4.8 per hour |
+  | Watcher | about 18.5 per hour |
+  | Shade | about 36 per hour |
+
+  - With nobody in the zone the Unknown never spawned (`MinZonePlayers`).
+  - Both high-tier species are effectively limited by their cooldowns, not by their weights: once the other species are at their caps, Mythic is often the only eligible tier, so the 25 % roll comes up again and again until it passes.
+  - The Unknown therefore appears about every 30 minutes for a player who stays in Site Zero, much more often than the 7C estimate (about 1 in 1,300 rolls). Spawn rules were **not** changed (balance is for a later pass); this is KNOWN_ISSUES #53.
+- **Co-operative recapture** of the Eclipse and the Unknown is covered by new tests with the real `CaptureManager` and `ContainmentConfig.Recapture`: two helpers share one progress bar and finish faster than one, and shared progress survives one helper being disrupted. It was also checked live in Studio (see Tested).
+
+**Done**
+
+- **Event system** (server-authoritative; clients only display):
+  - `EventDefinitions` (shared data) holds, per event, its weight, cooldown, duration, minimum players, objectives, rewards and tuning, plus the global schedule: 20–35 minutes between events, first event 10–20 minutes after start, 30 s warning, 60 s retry when nothing is eligible.
+  - `EventScheduler` (pure) decides when the next event is due and picks one by weight among those that are eligible and off cooldown. It holds **one event at a time** (`Begin` refuses "Busy") and moves it through Warning → Active → Finished.
+  - `EventRun` (pure) tracks objectives and per-player contributions, keyed by UserId. It refuses duplicates (per object token), contributions after the end and unknown objectives. `Payouts()` pays each player once.
+  - `EventRules` (pure) holds eligibility, beginner checks, surge zone choice, crisis targets and strike targeting.
+  - `EventService` builds the objects, wires the events to containment, capture and spawning, pays rewards through the ledger and cleans everything up. Debug hook `CTU_EventDebug` (Studio and allowed testers only).
+  - `EventController` shows an event card under the HUD status panel (name, countdown, objectives, your contribution), coloured notices for warnings, start and end, a result toast, and a slight dim during a power failure (instant with Reduce Motion).
+- **The four events:**
+
+  | Event | Length | What players do | Reward (success) |
+  | --- | --- | --- | --- |
+  | Critical Power Failure | 3 min | Restore 3–6 generators around the hub (hold the prompt, 4 s). Meanwhile contained chambers lose stability (0.8/s, never below 30); Backup Power cuts that to 35 %. | 400 CR + 50 XP, +100 per contribution (max 3) |
+  | Containment Crisis | 5 min | Maintenance needs come early in veterans' facilities. Anyone may maintain any chamber (never transfer), and recaptures count for every helper. | 500 CR + 70 XP, +60 per contribution (max 5) |
+  | Anomalous Surge | 5 min | One exploration zone, chosen among those a player can enter, gets Rare ×2, Epic ×2 and Legendary ×1.5 spawn weights. Capture 3–8 anomalies inside it. | 300 CR + 50 XP, +80 per contribution (max 4) |
+  | Reality Collapse | 8 min, rare | Seal 3–9 reality tears and stabilise 2–5 pylons in Site Zero. Every 9 s up to 3 players outside the safe area get a red ring under them; 2.5 s later it hits anyone still inside (20 damage). | 1,500 CR + 200 XP, +150 per contribution (max 6) |
+
+  - Targets scale with the number of players (base, plus a step per extra player, capped); a solo player can always finish.
+  - Failure pays 25 % to meaningful participants (power failure: nothing). Cancelled events pay nothing.
+  - The Surge only changes weights: scanner tiers, zone access, species caps, zone population limits and spawn conditions are all unchanged, and the Mythic tier is not boosted.
+  - The Collapse never spawns or grants an anomaly; no Mythic is guaranteed.
+  - The Crisis never deletes or moves an owned anomaly: helpers can only maintain, and storage and retrieval stay owner-only.
+- **Beginner protection:**
+  - Players below rank 2, or still in the tutorial, are "beginners".
+  - Their chambers are exempt from power-failure pressure, and the Crisis does not bring their needs forward. They can still join and be rewarded.
+  - An event that needs veterans (power failure, crisis) or a zone nobody can enter is not picked.
+- **Exploits closed:**
+  - **Stacking:** one event at a time; per-event cooldowns of 30–90 minutes.
+  - **Double rewards:** one payout per UserId per run. Each generator, tear or pylon counts once (the object is disabled). Each capture and recapture counts once.
+  - **AFK farming:** rewards need `MinScore` contributions (capped at the run's total target, so a solo player can still earn). Interactions are server-checked (active phase, alive, within 14 studs). Payouts per run are capped.
+  - **Disconnects:** scores are kept by UserId, so a player who rejoins before the end keeps their contribution. A player who is absent when the event ends is not paid. When someone leaves, targets shrink (never below progress made).
+- **Engine changes (small, tested):**
+  - `ContainmentManager` gained `SetPressure` (drain, floor, Backup Power multiplier, exempt facilities), `BringNeedsForward` and an assist rule: `canAssist` allows Maintain and Step, while Store and Retrieve stay owner-only.
+  - `AnomalySpawner` gained tier weight multipliers (each in (0, 10]).
+  - `AnomalyService` gained `SetZoneWeightMultipliers` and `ZoneAt`.
+  - `ResearchService` gained `GrantXp`.
+  - `ContainmentService` gained `SetAssistRule`.
+  - Clients enable other players' maintenance prompts while the `CrisisAssist` attribute is set (never the transfer terminal); the server checks the same rule.
+- **Decisions:** ARCHITECTURE.md decision log #85–#92.
+
+**Balance and inflation**
+
+- **Schedule:** a simulated 24 hours gave 45 events (1.9 per hour): Power Failure 17, Containment Crisis 13, Anomalous Surge 10 and Reality Collapse 5.
+- **Surge effect:** in a seeded run of Blackwood spawns, the Rare share rose from 8.2 % to 15.1 % during a surge, with species and zone caps still respected.
+- **Event income ceiling:**
+  - A player who completes every event at the maximum contribution would earn about **7,000 CR per hour**. The best single run is 2,400 CR (Reality Collapse).
+  - For comparison, one contained Blob earns 3,600 CR per hour and one Unknown 300,000 CR per hour.
+  - Events are a modest bonus that helps mid-game players most; they do not add meaningfully to the high-tier inflation in KNOWN_ISSUES #50.
+- **No existing price changed** (checked by a test snapshot of all upgrade prices).
+
+**Tested**
+
+- `stylua --check src tests`, `selene src tests` (0 errors; the 4 existing `_G` warnings in `loader.spec`) and `rojo build` all pass.
+- `lune run tests/run`: **382 passed, 0 failed** (344 before).
+  - 38 new tests in `phase7d.spec`:
+    - the natural Mythic simulation and co-op recaptures;
+    - definitions, the scheduler (including a 24 h run), runs and rewards;
+    - rules, pressure, assist, surge weights and limits;
+    - balance and the price snapshot.
+  - No existing test was changed.
+- **Studio, single player (<player>, in-memory store):**
+  - **Power Failure:**
+    - The warning came, then the event started with 3 generators.
+    - While the player was still in the tutorial, their chamber stayed at 100 (beginner exemption). After skipping the tutorial it drained to 89.8.
+    - A far-away interaction was refused (TooFar).
+    - Restoring all 3 generators gave Success and "+700 CR, 50 XP", paid once. A repeated interaction was refused.
+    - The folder was emptied and the attribute cleared; the next event was scheduled about 21 minutes later.
+  - **Containment Crisis (solo):** the Blob's need came early. Holding **F** on the real Feed prompt counted, then Success. This found a bug (below); after the fix the payout was 560 CR + 70 XP.
+  - **Anomalous Surge in Blackwood:** Void and Shard spawned during the surge. A capture with the scanner equipped counted (1/3); a capture without it was refused (NoScanner, so scanner rules hold). On expiry it failed and paid the 25 % share (95 CR, 12 XP).
+  - **Reality Collapse in Site Zero:**
+    - The solo targets were 3 tears and 2 pylons.
+    - A strike ring appeared; standing still cost 20 HP, and moving out of the ring took no damage.
+    - Sealing every object gave Success, "+2,250 CR, 200 XP". Nothing was left in the event folder (0 objects).
+  - **Event card:** after the second fix (below) it shows the name, "STARTS IN 0:15", then "2:56 REMAINING", the objective and the contribution line, and clears when the event ends.
+- **Studio, two clients (Server & Clients):**
+  - **Co-op recapture:**
+    - Player1's Eclipse breached and Player1 and Player2 recaptured it together in 24.5 s. Blackouts interrupted both players and they resumed.
+    - The Unknown was recaptured together in 20.3 s.
+    - Both helpers were credited ("recaptured … by Player1, Player2") and both anomalies went back to their chamber.
+  - **Crisis with fresh players:** both new players were still in the tutorial, so the crisis treated them as beginners. Target 1, no needs were forced. This is the beginner protection working.
+  - **Crisis with veterans:** after both skipped the tutorial, the target scaled to 3 and needs came early in both facilities.
+    - Player1 held Player2's real Feed prompt; the server logged "Player1 maintained 2:A during the crisis" and Player1 scored 1.
+    - On Player1's client, Player2's transfer terminal stayed unusable (activation distance 0).
+- **Bugs found in Studio and fixed:**
+  - **A solo Containment Crisis could never pay.** One chamber gives a target of 1, but `MinScore` was 2. `EventRun:MinScore()` now caps the requirement at the run's total target. The same value is used in the payout and on the card. A regression test was added.
+  - **The event card was a tall empty panel.** Its list layout also stacked the panel's full-height stripe, pushing the text out of view. The text now sits in its own Content frame.
+
+**Not tested:**
+- Live DataStore and two live servers (release blockers #32–#34, unchanged).
+- A naturally scheduled event in a long live session: the schedule was tested in simulation, and events were started with the debug hook.
+- Two players at once in a Power Failure, Surge or Collapse: tested with several simulated players in Lune.
+- Phone profiling (#9).
+
+**Open:** KNOWN_ISSUES #32–#34 (release blockers), #37–#41, #43, #44, #46, #48–#58. #47 is updated. Phase 7E was not started.
+
 ## 2026-12-10 — Phase 7C: Site Zero, CTU-009 The Eclipse, CTU-010 The Unknown
 
 The Phase 7C brief was received in full, including its closing line ("END OF BRIEF"). Work started from commit b3a9f48. Phase 7D and monetisation were not started.

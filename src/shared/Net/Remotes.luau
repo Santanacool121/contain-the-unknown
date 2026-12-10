@@ -152,6 +152,15 @@ local Remotes = {
 		ZoneFeedback = {
 			Direction = "ServerToClient",
 		} :: EventSpec,
+
+		-- Phase 7D: world events: (kind: string, data: table).
+		-- Kinds: State { Id, Name, Description, Color, Phase, StartsAt, EndsAt, Zone,
+		-- ZoneName, Objectives = { { Label, Progress, Target } }, Score, MinScore }
+		-- (times are workspace:GetServerTimeNow() values), Clear {}, Announce { Text, Color },
+		-- Result { Name, Outcome, Credits, Xp, Score, Color }.
+		WorldEvent = {
+			Direction = "ServerToClient",
+		} :: EventSpec,
 	},
 }
 

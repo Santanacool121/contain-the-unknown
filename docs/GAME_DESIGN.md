@@ -192,6 +192,23 @@ One currency, **Research Credits (CR)**, earned only through play. No Robux, gam
   - Income needs a contained, stable chamber with hands-on maintenance, and nothing accrues offline.
 - **Prices are unchanged** (as briefed). Credits will pile up for owners of these species because the most expensive item is 15,000 CR. A balance pass before release must add sinks or scale high-tier income (KNOWN_ISSUES #50).
 
+## World events (approved for Phase 7D prototype)
+
+- **Rhythm:** one server-wide event every 20–35 minutes (the first after 10–20 minutes), never two at once, with a 30 s warning. Each event has its own cooldown, and an event is only picked when it makes sense for the players present.
+- **Taking part:** the event card under the status panel shows the event, the time left, the objectives and your contribution. A reward needs a meaningful contribution and being present at the end. Each player is paid once per event.
+
+| Event | Length | Where | Goal | Twist |
+| --- | --- | --- | --- | --- |
+| Critical Power Failure | 3 min | Hub | Restore the emergency generators | Contained chambers slowly lose stability (never below 30); Backup Power softens it |
+| Containment Crisis | 5 min | Facilities | Maintain chambers and recapture breaches | Needs come early; anyone may maintain anyone's chambers (never transfer) |
+| Anomalous Surge | 5 min | One exploration zone | Capture anomalies there | Rare, Epic and Legendary species are more common; all requirements unchanged |
+| Reality Collapse | 8 min, rare | Site Zero | Seal reality tears and stabilise pylons | Red rings mark strikes 2.5 s ahead; step out |
+
+- **Fair to newcomers:** players below rank 2 or still in the tutorial are never pressured by an event, and their chambers are left alone.
+- **Scales with the group:** targets grow with the number of players and stay finishable solo.
+- **Rewards:** 300–1,500 CR plus XP, more for larger contributions (capped). A failed event pays a quarter, a cancelled one nothing.
+- **Endgame inflation:** a player who joins every event earns at most about 7,000 CR per hour from them, small next to high-tier income (KNOWN_ISSUES #50). Prices are unchanged.
+
 ## Open questions (TBD)
 
 - Setting, lore and tone of the universe.
@@ -217,6 +234,7 @@ One currency, **Research Credits (CR)**, earned only through play. No Robux, gam
 | 2026-12-08 | Phase 7B: The Hollow Mines and CTU-007 The Echo. |
 | 2026-12-09 | Phase 7B completed: Echo breach signals, CTU-008 The Colossus, mine contracts. |
 | 2026-12-10 | Phase 7C: Site Zero, CTU-009 The Eclipse, CTU-010 The Unknown, high-tier income. |
+| 2026-12-10 | Phase 7D: world events (Power Failure, Containment Crisis, Anomalous Surge, Reality Collapse). |
 | 2026-12-07 | Added hub world and starting facility (Phase 2 brief). |
 | 2026-12-07 | Added the Blackwood Exclusion Zone, first three anomalies and capture (Phase 3 brief). |
 | 2026-12-07 | Added containment, stability and breaches (Phase 4 brief). |

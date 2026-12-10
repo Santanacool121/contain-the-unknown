@@ -176,6 +176,16 @@ Progress is saved. In Studio (unpublished place) saves go to an in-memory develo
 4. **The Unknown** (CTU-010) is extremely rare naturally; spawn it with `CTU_AnomalyDebug:Invoke("Spawn", "CTU-010", "SZ07")` or give one with `CTU_ContainmentDebug:Invoke("Give", "<player>", "CTU-010")`. Step out of every red circle or lane before it strikes. Storing it needs Reinforced Containment and Backup Power. Maintenance is three stages in order: Integrity Panel (**F**), Energy Console (**F**), then seal three reality tears (**E**).
 5. Force a need or a breach with `CTU_ContainmentDebug:Invoke("SetStability", 1, "B", 60, true)` / `(…, 0, true, true)`.
 
+## Phase 7D playtest: world events
+
+1. Events start on their own 10–20 minutes after the server starts, then every 20–35 minutes. To start one now (Server view): `game.ServerStorage.CTU_EventDebug:Invoke("Start", "PowerFailure", 10)`. The last number is the warning in seconds. The other events are `"ContainmentCrisis"`, `"AnomalousSurge"` (optionally followed by a zone, e.g. `"Blackwood"`) and `"RealityCollapse"` (stand inside Site Zero).
+2. **Power Failure:** hold the prompt on each red generator around the hub. Chambers lose stability until it ends, unless you are still a beginner.
+3. **Containment Crisis:** needs come early; anyone may hold the maintenance prompts in anyone's chambers (the transfer terminal stays owner-only).
+4. **Anomalous Surge:** capture anomalies in the named zone.
+5. **Reality Collapse:** seal the purple tears and stabilise the pylons; step out of red rings.
+6. Inspect or control a run: `Invoke("Status")`, `Invoke("Interact", "<player>", "Generator1")`, `Invoke("Strike")`, `Invoke("Expire")`, `Invoke("End", "Cancelled")`, `Invoke("Next", 60)`.
+7. A new Studio player is still in the tutorial and counts as a beginner: skip the tutorial to feel event pressure.
+
 ## Everyday commands
 
 ```powershell
