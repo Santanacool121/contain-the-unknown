@@ -21,6 +21,9 @@ return table.freeze({
 	-- Saving
 	AutosaveInterval = 120, -- seconds between saves of each player's profile
 	AutosaveSpread = 4, -- seconds between consecutive players in one autosave round
+	-- Phase 7F: early saves after irreversible actions (Transfer to the Archive).
+	-- See Data/PrioritySave for the budget reasoning.
+	PrioritySave = table.freeze({ Delay = 5, MinInterval = 30, MinBudget = 20 }),
 
 	-- Session lock: a profile is owned by one server session at a time. A lock that
 	-- has not been refreshed for LockTimeout seconds is stale (that server crashed).

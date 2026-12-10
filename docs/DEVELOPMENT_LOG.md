@@ -2,6 +2,32 @@
 
 Newest entries first. Add an entry after each development milestone: what changed, how it was tested, and anything left open.
 
+## 2026-12-10 — Phase 7F: private alpha testing (preparation)
+
+The Phase 7F brief was received in full, including its closing line ("END OF BRIEF"). Work started from commit 21e542c. The Phase 7E balance is provisionally accepted pending real play. Phase 8, monetisation and visual plugins were not started, and nothing was published.
+
+**Done**
+
+- **Alpha safety audit:**
+  - Every debug hook (six services) is created only behind `DebugAccess.enabled()`, which needs `RunService:IsStudio()`, and no remote exposes one.
+  - Live servers choose the ALPHA store unless their place id is listed in `ProductionPlaceIds`, which is empty.
+  - A new spec (`phase7f.spec`) checks all three rules.
+  - A live server now logs a warning if Max Players is not 8.
+- **Archive durability (#66):**
+  - New pure `Data/PrioritySave`. An archive transfer asks for an early save about 5 s later, at most one per player per 30 s, and only while the UpdateAsync budget is 20 or more. Worst case for a full server: 16 extra writes a minute, against a budget of 140.
+  - A failed early save is re-queued, and the autosave still covers it.
+  - Saves of one profile are now serialised (a `Saving` flag), so an older snapshot can never land after a newer one.
+- **Persistence tests:** round trips through the profile store for an archive transfer (specimen gone, count and discovery kept), a crash before the save (rollback, no credits either way), and chambers E/F with the new upgrades and Applied Research.
+- **Playtest preparation:**
+  - Owner's fresh-player session plan with six ratings (docs/PLAYTEST_CHECKLIST.md).
+  - Phase 7F live test order (docs/RELEASE_TESTING.md).
+  - New test P8 for an interrupted save after an archive.
+
+**Tested**
+
+- `lune run tests/run`: **428 passed** (416 before + 9 in `phase7f.spec` + 3 in `data.spec`). `stylua --check`, `selene src` (0/0) and `rojo build` are clean.
+- **Not verified live:** everything in docs/RELEASE_TESTING.md. Blockers #32–#34, #63, mobile (#9, #39, #49) and #66 stay open.
+
 ## 2026-12-10 — Phase 7E Part 2: approved balance pass
 
 The Part 2 brief was received in full, including its closing line ("END OF BRIEF"). Work started from commit 4d4a5e2. Phase 8 and monetisation were not started, and nothing was published. Values and simulation results are in docs/BALANCE_REPORT.md, section "Part 2".

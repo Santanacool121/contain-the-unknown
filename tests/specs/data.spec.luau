@@ -492,6 +492,83 @@ return function(ctx)
 			Test.eq(items[1].Uid, "W1")
 		end)
 
+		Test.it("Phase 7F: keeps an archive transfer after save and rejoin, never the specimen", function()
+			local server, p, data = playedProfile()
+			Test.truthy(server.Parts.Inventory:Archive(p, "W1"), "archived")
+			Test.truthy(server.Parts.Progression:RecordStat(p, WATCHER, "Archived"))
+			local saved = leave(server, p, data, 1)
+			local store = newStore()
+			store:Load(1, "S1")
+			store:Save(1, "S1", saved, true)
+			local loaded = store:Load(1, "S2")
+			Test.eq(#loaded.Inventory.Items, 0, "the archived specimen is not saved")
+			Test.eq(loaded.Research.Stats[WATCHER].Archived, 1, "archive count saved")
+			Test.truthy(table.find(loaded.Research.Discovered, WATCHER), "discovery kept")
+			local other = newServer()
+			join(other, p, loaded, 2)
+			Test.eq(#other.Parts.Inventory:Get(p), 0)
+			Test.eq(other.Parts.Progression:Stats(p)[WATCHER].Archived, 1)
+		end)
+
+		Test.it("Phase 7F: a crash before the save restores the specimen, but pays nothing", function()
+			-- The last write before the archive is what a crashed server leaves behind.
+			local server, p, data = playedProfile()
+			local before = Sections.export(server.Parts, p, data, 1)
+			local balance = server.Parts.Ledger:Balance(p)
+			Test.truthy(server.Parts.Inventory:Archive(p, "W1"))
+			Test.eq(server.Parts.Ledger:Balance(p), balance, "archive pays nothing")
+			local clean = Schema.reconcile(before, catalog)
+			Test.eq(#clean.Inventory.Items, 1, "rolled back to the last save (KNOWN_ISSUES #66)")
+			Test.eq(clean.Economy.Balance, balance, "no credits gained either way")
+		end)
+
+		Test.it("Phase 7F: keeps chambers E and F, the new upgrades and Applied Research", function()
+			local server = newServer()
+			server.Parts.Containment:AddFacility(4, { "A", "B", "C", "D", "E", "F" })
+			local p = { Name = "P", UserId = 4 }
+			local data = Schema.default()
+			join(server, p, data, 4)
+			local parts = server.Parts
+			parts.Ledger:Credit(p, 1e7, "Test", 0)
+			for _, id in
+				{
+					"ThirdChamber",
+					"FourthChamber",
+					"FifthChamber",
+					"SixthChamber",
+					"InventoryExpansion",
+					"InventoryExpansion2",
+					"ImprovedScanner",
+					"AdvancedScanner",
+					"QuantumScanner",
+					"AppliedResearch1",
+					"AppliedResearch2",
+				}
+			do
+				Test.truthy(parts.Upgrades:Buy(p, id, AT_HOME, 0), id)
+			end
+			parts.Inventory:SetCapacity(p, parts.Upgrades:Effects(p).Capacity)
+			Test.truthy(parts.Inventory:Add(p, { Uid = "E1", AnomalyId = BLOB, CapturedAt = 1 }))
+			Test.truthy(parts.Inventory:Add(p, { Uid = "F1", AnomalyId = BLOB, CapturedAt = 2 }))
+			Test.truthy(parts.Containment:Store(p, 4, "E", "E1", 0))
+			Test.truthy(parts.Containment:Store(p, 4, "F", "F1", 0))
+			local saved = leave(server, p, data, 4)
+			local store = newStore()
+			store:Load(4, "S1")
+			store:Save(4, "S1", saved, true)
+			local loaded = store:Load(4, "S2")
+			Test.eq(loaded.Chambers.E.Uid, "E1")
+			Test.eq(loaded.Chambers.F.Uid, "F1")
+			for _, id in { "SixthChamber", "QuantumScanner", "InventoryExpansion2", "AppliedResearch2" } do
+				Test.truthy(table.find(loaded.Economy.Owned, id), id .. " saved")
+			end
+			local other = newServer()
+			other.Parts.Containment:AddFacility(5, { "A", "B", "C", "D", "E", "F" })
+			join(other, p, loaded, 5)
+			Test.truthy(other.Parts.Upgrades:Owns(p, "AppliedResearch2"))
+			Test.eq(other.Parts.Upgrades:Effects(p).Capacity, 12)
+		end)
+
 		Test.it("never pays a completed contract twice after rejoining", function()
 			local server, p, data = playedProfile()
 			Test.truthy(server.Parts.Ledger:HasReceived(p, "Contract:CaptureBlobs"))

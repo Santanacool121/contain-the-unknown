@@ -15,6 +15,33 @@ The organiser fills in the "Balance check" column from the balance simulation
 (docs/BALANCE_REPORT.md). It is the time an efficient simulated player needed. Real
 players taking 2–3× longer is expected; much longer means a pacing problem.
 
+## Owner's fresh-player session (Phase 7F)
+
+The project owner plays first, before any tester and before any new progression system is built.
+
+**Ground rules (so the session is real play):**
+- Play the **published alpha** in the normal Roblox client, not Studio. Studio has debug hooks; live servers do not.
+- Your account's ALPHA profile is new on its first join (Studio sessions used a different store), so you start from 500 CR and the tutorial.
+- No command bar, no F9 commands, no granted credits, no skipping the tutorial. F9 may be opened only to read the log.
+- Keep a stopwatch running from the moment you spawn, and note the times asked for below.
+
+**Plan:**
+1. **Session A (about 60 min):** sections 1–5 below: tutorial, first captures, storing and maintaining, the shop, entering the Hollow Mines.
+2. Leave, and come back on another day for **Session B (30–60 min)**. Check that everything is back (U6), then continue with sections 4, 5 and 7.
+3. On a phone, if you have one: 10 minutes in each zone you have reached (section 8).
+4. Afterwards, fill in section 9 and the six ratings below, then send them. **Nothing new gets built until this feedback is in.**
+
+**Six ratings (1 = poor, 5 = great), with one sentence each:**
+
+| Area | Rating | Why |
+| --- | --- | --- |
+| Tutorial clarity | | |
+| Capturing and containing anomalies | | |
+| Facility management (chambers, needs, shop, cells, archive) | | |
+| Exploration and navigation (finding your way, lifts, zones) | | |
+| Progression pacing (too slow, too fast, waiting?) | | |
+| Genuinely enjoyable? Would you play again unprompted? | | |
+
 ## 1. Onboarding (first 10 minutes)
 
 | # | Check | Balance check |

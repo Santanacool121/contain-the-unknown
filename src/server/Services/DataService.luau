@@ -40,6 +40,7 @@ local MemoryStore = require(Server.Data.MemoryStore)
 local ProfileSchema = require(Server.Data.ProfileSchema)
 local ProfileSections = require(Server.Data.ProfileSections)
 local ProfileStore = require(Server.Data.ProfileStore)
+local PrioritySave = require(Server.Data.PrioritySave)
 local DebugAccess = require(Server.Util.DebugAccess)
 
 local log = Logger.new("DataService")
@@ -59,6 +60,7 @@ type Profile = {
 	Leaving: boolean,
 	Released: boolean,
 	Attempt: number,
+	Saving: boolean?, -- a save of this profile is in flight (saves never overlap)
 }
 
 local NetService: any
@@ -77,6 +79,7 @@ local profiles: { [Player]: Profile } = {}
 local releasing: { [number]: boolean } = {} -- userId -> a leave save is in flight
 local loadedListeners: { (Player, { [string]: any }) -> () } = {}
 local closing = false
+local early = PrioritySave.new(DataConfig.PrioritySave)
 
 local MESSAGES = {
 	Loading = "Loading your facility records...",
@@ -267,11 +270,26 @@ local function snapshot(profile: Profile, facilityId: number?): { [string]: any 
 end
 
 local function save(profile: Profile, release: boolean): boolean
+	-- One save per profile at a time, so an older snapshot never lands after a newer
+	-- one (a release waits for an autosave or early save in flight).
+	local waited = os.clock()
+	while profile.Saving and os.clock() - waited < DataConfig.ShutdownTimeout do
+		task.wait(0.1)
+	end
 	local data = if release then profile.Final else snapshot(profile)
 	if data == nil then
 		return false
 	end
-	local ok, status = store:Save(profile.UserId, profile.Session, data, release)
+	profile.Saving = true
+	local okCall, okSave, saveStatus = pcall(store.Save, store, profile.UserId, profile.Session, data, release)
+	profile.Saving = false
+	if not okCall then
+		error(okSave)
+	end
+	local ok, status = okSave, saveStatus
+	if ok then
+		early:Saved(profile.Player)
+	end
 	if ok then
 		-- profile.Data stays the live table (Tutorial / Settings are edited in place).
 		profile.Data.SaveCount = (profile.Data.SaveCount or 0) + 1
@@ -339,6 +357,7 @@ local function onPlayerRemoving(player: Player)
 	end
 	DataService:Capture(player)
 	releaseProfile(profile)
+	early:Forget(player)
 	profiles[player] = nil
 end
 
@@ -352,6 +371,36 @@ local function autosave()
 					log:Error(`Autosave for {player.Name} errored: {err}`)
 				end
 				task.wait(DataConfig.AutosaveSpread)
+			end
+		end
+	end
+end
+
+-- Phase 7F: serves early-save requests (DataService:RequestSave) within budget.
+local function earlySaves()
+	while true do
+		task.wait(1)
+		if closing then
+			continue
+		end
+		for _, player in early:Due(os.clock(), budget()) do
+			local profile = profiles[player]
+			if profile == nil or profile.Status ~= "Loaded" or profile.Leaving then
+				early:Forget(player) -- the leave save covers it
+			elseif profile.Saving then
+				early:Request(player, os.clock()) -- try again after the save in flight
+			else
+				task.spawn(function()
+					local ok, result = pcall(save, profile, false)
+					if ok and result then
+						log:Info(`{player.Name}: early save done`)
+					else
+						log:Warn(`{player.Name}: early save failed; retrying (the autosave also covers it)`)
+						if profile.Status == "Loaded" and not profile.Leaving then
+							early:Request(player, os.clock())
+						end
+					end
+				end)
 			end
 		end
 	end
@@ -569,6 +618,7 @@ function DataService:Start()
 	end)
 	game:BindToClose(onClose)
 	task.spawn(autosave)
+	task.spawn(earlySaves)
 end
 
 ---------------------------------------------------------------------------
@@ -600,6 +650,19 @@ function DataService:Capture(player: Player, facilityId: number?)
 	else
 		log:Error(`{player.Name}: leave snapshot failed: {result}`)
 	end
+end
+
+-- Phase 7F: asks for an early save of the player's profile after an irreversible
+-- action (Transfer to the Archive), a few seconds later and within the DataStore
+-- budget (Data/PrioritySave). Returns false when there is nothing to save.
+function DataService:RequestSave(player: Player, reason: string): boolean
+	local profile = profiles[player]
+	if profile == nil or profile.Status ~= "Loaded" or profile.Leaving or closing then
+		return false
+	end
+	early:Request(player, os.clock())
+	log:Debug(`{player.Name}: early save requested ({reason})`)
+	return true
 end
 
 -- The loaded profile's tutorial / settings tables (mutable, saved with the profile).

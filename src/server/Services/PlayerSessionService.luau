@@ -5,6 +5,7 @@
 -- will hang off once those systems are designed.
 
 local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
@@ -57,6 +58,13 @@ function PlayerSessionService:Init(registry: { [string]: any })
 end
 
 function PlayerSessionService:Start()
+	-- Phase 7F: the server size comes from the experience settings (Max Players);
+	-- say so loudly on a live server if it does not match the design value.
+	if not RunService:IsStudio() and Players.MaxPlayers ~= Config.MAX_PLAYERS then
+		log:Warn(
+			`Server size is {Players.MaxPlayers}, designed for {Config.MAX_PLAYERS}: set Max Players to {Config.MAX_PLAYERS} in Game Settings`
+		)
+	end
 	Players.PlayerAdded:Connect(onPlayerAdded)
 	Players.PlayerRemoving:Connect(onPlayerRemoving)
 	-- Players who joined before this service started (common in Studio).

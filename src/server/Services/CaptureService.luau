@@ -230,6 +230,9 @@ function CaptureService:ArchiveSpecimen(player: Player, uid: string, anomalyId: 
 	if ResearchService then
 		ResearchService:RecordArchived(player, item.AnomalyId)
 	end
+	if DataService and DataService.RequestSave then
+		DataService:RequestSave(player, "Archive") -- Phase 7F: do not wait for the autosave
+	end
 	sendInventory(player)
 	log:Info(`{player.Name} transferred {item.AnomalyId} {nameOf(item.AnomalyId)} ({item.Uid}) to the archive`)
 	return true

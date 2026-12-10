@@ -13,6 +13,21 @@ Hard rules for every step here:
 - Nothing here costs Robux or needs a paid service. Do not add Developer Products,
   Game Passes or paid access.
 
+## Phase 7F: test order and what each needs
+
+Run in this order; each later test leans on saves working. Never mark a blocker resolved from the Lune tests or simulations alone: these need the live alpha.
+
+| Order | Blocker | Tests | Needs |
+| --- | --- | --- | --- |
+| 1 | Real DataStore persistence (#32) | P1–P8 | the published alpha, one account |
+| 2 | Archive, research and chambers E/F persistence (#32, #66, #70) | P7, P8 | as above; credits come from real play, so P7 is done at the end of the alpha or by a tester who has reached it |
+| 3 | Cross-server session locking (#33) | L1–L3 | one account on two devices (PC + phone), or two servers |
+| 4 | Multiplayer tutorial and economy (#34) | M1–M5 | two accounts, both with Play access |
+| 5 | Live world event scheduling (#63) | "After the tests" | two live servers left running for an hour |
+| 6 | Mobile compatibility and performance (#9, #39, #49) | checklist U1–U3, a phone in each zone | a phone; Developer Console (F9 / chat `/console`) → Memory and frame rate |
+
+Crashes and disconnects: force-closing the client (P2, P8) is a disconnect; **Shut down all servers** (P5, L3) is a graceful shutdown. A real server crash cannot be caused safely on a live server; the stale-lock tests in `tests/specs/data.spec.luau` cover it (L4).
+
 ## How the stores stay apart (Phase 7E)
 
 `Data/StoreChoice.name` picks the store (unit-tested):
@@ -103,6 +118,8 @@ API access on (DEV store) to check both namespaces.
 | P5 | Shut down the server (Creator Dashboard → Shut down all servers) while playing. Rejoin. | Saved progress is back: BindToClose saved everyone. |
 | P6 | Change a setting (Reduce Motion, hints). Rejoin. | Settings kept. |
 | P7 | (Phase 7E Part 2) Buy Inventory Expansion II and Applied Research 1; store two of the same species; transfer a third specimen to the archive; wait for one autosave (2 min). Leave. Rejoin. | Both upgrades, both chambers (the second showing ×0.50), the archived specimen gone and its "archived" count kept, discovery record intact. The archived specimen never comes back. |
+
+| P8 | (Phase 7F) Interrupted save after an archive. Hold at least one captured specimen. Open F9 → Server log. Transfer one specimen to the archive, wait until the log shows `early save done` (about 5 s), then force-close the Roblox client. Rejoin. Then repeat, but force-close **within 2 s** of the transfer. | Both times: the archived specimen is gone and its "archived" count is kept. The second case relies on the leave save, not the early save. If the specimen ever comes back, note how many seconds passed (KNOWN_ISSUES #66). |
 
 Record the date, place version and result of each test in DEVELOPMENT_LOG.md.
 

@@ -156,6 +156,16 @@ Not started: Phase 8 and monetisation.
 
 Still open before release: live blockers #32–#34, #63 and mobile performance (#9, #39, #49); ranks 7–10 and other sinks await design.
 
+## Phase 7F — Private alpha testing (in progress, 2026-12-10)
+
+- [x] Alpha safety re-checked and tested: debug hooks Studio-only, live servers on the ALPHA store, production store unreachable, server-size warning
+- [x] Archive transfers saved about 5 s later (early save within the DataStore budget)
+- [x] Persistence round-trip tests for archive transfers, chambers E/F and the new upgrades
+- [x] Owner's fresh-player session plan (docs/PLAYTEST_CHECKLIST.md) and Phase 7F live test order (docs/RELEASE_TESTING.md)
+- [ ] Publish the private alpha (owner, step by step)
+- [ ] Live tests: persistence (P1–P8), session locking (L1–L3), multiplayer (M1–M5), events, mobile
+- [ ] Owner playtest and feedback, before any new progression system
+
 ## Later phases (to be defined)
 
 Placeholders in core-loop order. Scope, order and details are decided by design and approval, not here.
