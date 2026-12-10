@@ -67,9 +67,12 @@ Do these steps yourself in Roblox Studio; Claude does not publish anything.
    - **Allow HTTP Requests: Off.** **Allow Third Party Sales / Teleports: Off.**
 5. **Game Settings → Places → CTU Private Alpha → ⋯ → Edit / Configure Place:**
    **Max Players 8** (KNOWN_ISSUES #4). Server fill: Roblox optimised. Save.
-6. **Workspace properties** (Explorer → Workspace): `StreamingEnabled` **true**.
-   **Lighting**: `Technology` = **Future** (the zones were tuned for it). If you change
-   either, **File → Publish to Roblox** again.
+6. **Workspace properties** (Explorer → Workspace): `StreamingEnabled` **true**
+   (WorldService warns in the log if it is off). **Lighting:** current Studio no
+   longer shows `Lighting.Technology`; it has `LightingStyle` and
+   `PrioritizeLightingQuality` instead. Leave them as they are (checked 2026-12-10:
+   Soft, on); the zones were tuned under these defaults. If you change anything,
+   **File → Publish to Roblox** again.
 7. **Do not edit** `src/server/Data/DataConfig.luau`. `ProductionPlaceIds` stays `{}`.
 8. **Monetisation stays off:** Game Settings → Monetization: no passes, no products,
    paid access off. Do not set a price.
