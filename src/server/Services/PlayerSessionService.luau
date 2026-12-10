@@ -30,7 +30,8 @@ local function onPlayerAdded(player: Player)
 		return
 	end
 	sessions[player] = { JoinedAt = os.clock(), ClientReady = false }
-	log:Info(`{player.Name} joined ({#Players:GetPlayers()}/{Config.MAX_PLAYERS})`)
+	-- Players.MaxPlayers is the live cap Roblox applied to this server (Phase 7F).
+	log:Info(`{player.Name} joined ({#Players:GetPlayers()}/{Players.MaxPlayers}, designed {Config.MAX_PLAYERS})`)
 end
 
 local function onPlayerRemoving(player: Player)
@@ -58,12 +59,22 @@ function PlayerSessionService:Init(registry: { [string]: any })
 end
 
 function PlayerSessionService:Start()
-	-- Phase 7F: the server size comes from the experience settings (Max Players);
-	-- say so loudly on a live server if it does not match the design value.
-	if not RunService:IsStudio() and Players.MaxPlayers ~= Config.MAX_PLAYERS then
-		log:Warn(
-			`Server size is {Players.MaxPlayers}, designed for {Config.MAX_PLAYERS}: set Max Players to {Config.MAX_PLAYERS} in Game Settings`
-		)
+	-- Phase 7F: the server size comes from the experience settings (Maximum Visitor
+	-- Count on the Creator Dashboard). Checked at start and again after 15 s, because a
+	-- live server can start before its place settings arrive; only a value that is
+	-- still wrong at the second check is a real misconfiguration.
+	if not RunService:IsStudio() then
+		local first = Players.MaxPlayers
+		task.delay(15, function()
+			local now = Players.MaxPlayers
+			if now ~= Config.MAX_PLAYERS then
+				log:Warn(
+					`Server size is {now} (at start {first}), designed for {Config.MAX_PLAYERS}: set Maximum Visitor Count to {Config.MAX_PLAYERS} on the Creator Dashboard, then shut down old servers`
+				)
+			else
+				log:Info(`Server size {now} (at start {first})`)
+			end
+		end)
 	end
 	Players.PlayerAdded:Connect(onPlayerAdded)
 	Players.PlayerRemoving:Connect(onPlayerRemoving)
