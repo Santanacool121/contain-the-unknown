@@ -23,6 +23,9 @@ export type Effects = {
 	NeedIntervalMultiplier: { [string]: number },
 	NeedDecayMultiplier: { [string]: number },
 	DisruptionMultiplier: number,
+	ResearchBonus: number, -- Phase 7E: summed Applied Research levels (Income caps it)
+	RangeMultiplier: number, -- Phase 7E: capture range x this for RangeRarities
+	RangeRarities: { string },
 	Slots: { string },
 	Owned: { [string]: boolean },
 }
@@ -128,6 +131,9 @@ function Upgrades.Effects(self: Upgrades, key: any): Effects
 		NeedIntervalMultiplier = {},
 		NeedDecayMultiplier = {},
 		DisruptionMultiplier = 1,
+		ResearchBonus = 0,
+		RangeMultiplier = 1,
+		RangeRarities = {},
 		Slots = {},
 		Owned = {},
 	}
@@ -153,6 +159,16 @@ function Upgrades.Effects(self: Upgrades, key: any): Effects
 		end
 		for anomalyKey, m in upgrade.NeedDecayMultiplier or {} do
 			effects.NeedDecayMultiplier[anomalyKey] = (effects.NeedDecayMultiplier[anomalyKey] or 1) * m
+		end
+		if upgrade.NeedIntervalAll then
+			effects.NeedIntervalMultiplier["*"] = (effects.NeedIntervalMultiplier["*"] or 1) * upgrade.NeedIntervalAll
+		end
+		if upgrade.ResearchBonus then
+			effects.ResearchBonus += upgrade.ResearchBonus
+		end
+		if upgrade.RangeMultiplier and upgrade.RangeMultiplier > effects.RangeMultiplier then
+			effects.RangeMultiplier = upgrade.RangeMultiplier
+			effects.RangeRarities = table.clone(upgrade.RangeRarities or {})
 		end
 		if upgrade.Slot then
 			table.insert(effects.Slots, upgrade.Slot)

@@ -76,7 +76,7 @@ local ContainmentService = {
 
 -- A and B are built with every facility; C and D are bought (Phase 5 upgrades) and
 -- built in the rear expansion bay.
-local SLOTS = { "A", "B", "C", "D" }
+local SLOTS = { "A", "B", "C", "D", "E", "F" }
 local BASE_SLOTS = { "A", "B" }
 local NEED_STATUS = {
 	Feeding = { Security = "Nominal", Power = "Online" },
@@ -132,6 +132,7 @@ type FacilityUpgrades = {
 	DisruptionMultiplier: number,
 	Reinforced: boolean,
 	Feeder: boolean,
+	ResearchBonus: number?,
 }
 local facilityUpgrades: { [number]: FacilityUpgrades } = {}
 
@@ -400,6 +401,20 @@ local function updatePrompts(rig: Rig, chamber: Chamber, now: number)
 	end
 end
 
+-- Phase 7E: this chamber's research income within its facility (duplicate research
+-- and the owner's Applied Research bonus, the same rule EconomyService pays by).
+local function incomeOf(chamber: Chamber): Income.Rate
+	local list = ContainmentService:GetChambers(chamber.FacilityId)
+	local upgrades = facilityUpgrades[chamber.FacilityId]
+	local rates = Income.rates(list, EconomyConfig, if upgrades then upgrades.ResearchBonus else 0)
+	for i, c in list do
+		if c == chamber then
+			return rates[i]
+		end
+	end
+	return { Base = 0, Multiplier = 0, Duplicate = 1, Rate = 0 }
+end
+
 -- Writes the chamber's state to its room model (read by the dashboard and effects).
 local function publish(rig: Rig, chamber: Chamber, now: number)
 	local room = rig.Room
@@ -420,7 +435,9 @@ local function publish(rig: Rig, chamber: Chamber, now: number)
 		power = "Disrupted"
 	end
 	setIfChanged(room, A.PowerStatus, power)
-	setIfChanged(room, A.IncomeRate, math.floor(Income.ratePerMinute(chamber, EconomyConfig) + 0.5))
+	local rate = incomeOf(chamber)
+	setIfChanged(room, A.IncomeRate, math.floor(rate.Rate + 0.5))
+	setIfChanged(room, A.IncomeMultiplier, math.floor(rate.Duplicate * 100 + 0.5) / 100)
 	updateSign(rig, chamber)
 	updatePrompts(rig, chamber, now)
 end
@@ -870,6 +887,7 @@ local function snapshot(facilityId: number): { [string]: any }
 				Security = room:GetAttribute(A.SecurityStatus) or "Nominal",
 				Power = if now < rig.DisruptedUntil then "Disrupted" else room:GetAttribute(A.PowerStatus) or "Online",
 				Income = room:GetAttribute(A.IncomeRate) or 0,
+				Duplicate = room:GetAttribute(A.IncomeMultiplier) or 1,
 			})
 		end
 	end
@@ -877,7 +895,9 @@ local function snapshot(facilityId: number): { [string]: any }
 	for _, c in chambers do
 		total += c.Income
 	end
-	return { FacilityId = facilityId, Chambers = chambers, IncomePerMinute = total }
+	local upgrades = facilityUpgrades[facilityId]
+	local bonus = Income.bonusOf(if upgrades then upgrades.ResearchBonus else 0, EconomyConfig)
+	return { FacilityId = facilityId, Chambers = chambers, IncomePerMinute = total, ResearchBonus = bonus }
 end
 
 local function encode(data: { [string]: any }): string
@@ -885,10 +905,11 @@ local function encode(data: { [string]: any }): string
 	for _, c in data.Chambers do
 		table.insert(
 			parts,
-			`{c.Slot}|{c.State}|{c.AnomalyId}|{c.Stability}|{c.Status}|{c.Need}|{c.NeedActive}|{c.Security}|{c.Power}|{c.Income}`
+			`{c.Slot}|{c.State}|{c.AnomalyId}|{c.Stability}|{c.Status}|{c.Need}|{c.NeedActive}|{c.Security}|{c.Power}|{c.Income}|{c.Duplicate}`
 		)
 	end
-	return table.concat(parts, ";")
+	-- Phase 7E: the research bonus too, so buying Applied Research refreshes the label.
+	return table.concat(parts, ";") .. `;R{data.ResearchBonus or 0}`
 end
 
 local function sendDashboards(force: boolean?)
@@ -1206,6 +1227,7 @@ function ContainmentService:SetFacilityUpgrades(facilityId: number, effects: any
 		DisruptionMultiplier = effects.DisruptionMultiplier,
 		Reinforced = effects.Owned.ReinforcedContainment == true,
 		Feeder = effects.Owned.AutomaticFeeder == true,
+		ResearchBonus = effects.ResearchBonus or 0,
 	}
 	local facility = FacilityService:GetFacilityModel(facilityId)
 	if facility and effects.Owned.BackupPower then

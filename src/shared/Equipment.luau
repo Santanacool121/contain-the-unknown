@@ -21,8 +21,13 @@ local Equipment = {
 
 	-- Scanner tiers by name (the ScannerTier attribute on the tool) -> level.
 	-- AnomalyDefinitions Capture.ScannerTier is compared with this level.
-	ScannerTiers = table.freeze({ Standard = 0, Improved = 1, Advanced = 2 }),
-	ScannerTierNames = table.freeze({ [0] = "Standard Scanner", [1] = "Improved Scanner", [2] = "Advanced Scanner" }),
+	ScannerTiers = table.freeze({ Standard = 0, Improved = 1, Advanced = 2, Quantum = 3 }),
+	ScannerTierNames = table.freeze({
+		[0] = "Standard Scanner",
+		[1] = "Improved Scanner",
+		[2] = "Advanced Scanner",
+		[3] = "Quantum Scanner",
+	}),
 
 	Inventory = table.freeze({
 		Capacity = 5, -- captured anomalies a player can carry (not saved between sessions yet)

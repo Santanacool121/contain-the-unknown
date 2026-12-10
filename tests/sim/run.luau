@@ -1,10 +1,10 @@
 --!nonstrict
 -- Phase 7E balance simulations. From the repository root:
 --   lune run tests/sim/run rarity        spawn and encounter rates, 1 and 8 players
---   lune run tests/sim/run progression   fresh-player progression to 25 hours
+--   lune run tests/sim/run progression   fresh-player progression to 50 hours, 1 and 8 players
 --   lune run tests/sim/run all
--- Read-only: uses the game's real modules and data, changes nothing. Proposed
--- values are evaluated through overrides (tests/sim/Proposal.luau).
+--   lune run tests/sim/scaling           Site Zero Legendary/Mythic intervals, 1-8 players
+-- Read-only: uses the game's real modules and live (Phase 7E approved) data.
 
 local process = require("@lune/process")
 local roblox = require("@lune/roblox")
@@ -12,7 +12,6 @@ local roblox = require("@lune/roblox")
 local Runtime = require("../harness/Runtime")
 local Rarity = require("./Rarity")
 local ProgressionSim = require("./Progression")
-local Proposal = require("./Proposal")
 
 local what = process.args[1] or "all"
 local SERVER = "ServerScriptService.Server"
@@ -31,6 +30,7 @@ local env = {
 	Ledger = rt:require(SERVER .. ".Economy.Ledger"),
 	Progression = rt:require(SERVER .. ".Economy.Progression"),
 	Upgrades = rt:require(SERVER .. ".Economy.Upgrades"),
+	Income = rt:require(SERVER .. ".Economy.Income"),
 	Rng = rt:require(SERVER .. ".Util.Rng"),
 }
 
@@ -92,21 +92,15 @@ local function rarity()
 	local out = {}
 	for _, zone in { "Blackwood", "HollowMines", "SiteZero" } do
 		for _, players in { 1, 8 } do
-			local hours = if players == 1 then 10 else 4
+			local hours = if zone == "SiteZero" then 30 elseif players == 1 then 10 else 4
 			local opts = { Zone = zone, Points = points[zone], Players = players, Hours = hours }
-			out[`{zone}:{players}:current`] =
-				rarityTable(`{zone}, {players} player(s), current rules`, Rarity.average(env, opts, seeds))
-			if Proposal.SpawnOverrides[zone] then
-				opts.Overrides = Proposal.SpawnOverrides[zone]
-				out[`{zone}:{players}:proposed`] =
-					rarityTable(`{zone}, {players} player(s), proposed rules`, Rarity.average(env, opts, seeds))
-			end
+			out[`{zone}:{players}`] = rarityTable(`{zone}, {players} player(s)`, Rarity.average(env, opts, seeds))
 		end
 	end
 	-- Sensitivity: players who capture everything they meet (no skipped Commons).
 	local all = { Common = 1, Uncommon = 1, Rare = 1, Epic = 1, Legendary = 1, Mythic = 1 }
 	out["Blackwood:1:captureAll"] = rarityTable(
-		"Blackwood, 1 player, current rules, every anomaly captured",
+		"Blackwood, 1 player, every anomaly captured",
 		Rarity.average(
 			env,
 			{ Zone = "Blackwood", Points = points.Blackwood, Players = 1, Hours = 10, CaptureChance = all },
@@ -121,5 +115,5 @@ if what == "rarity" or what == "all" then
 end
 if what == "progression" or what == "all" then
 	local points = zonePoints()
-	ProgressionSim.report(env, points, Rarity, Proposal)
+	ProgressionSim.report(env, points, Rarity)
 end

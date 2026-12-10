@@ -83,7 +83,15 @@ function LayoutValidator.check(world: any, facility: any, expectedPlots: number?
 		bays[slot.Name] = slot
 	end
 	local built = {}
-	for slotId, room in facility.ExpansionChambers or {} do
+	for slotId, def in facility.ExpansionChambers or {} do
+		-- Footprint in plot space: a room turned a quarter (Turn odd) swaps its size.
+		local turned = (def.Turn or 0) % 2 == 1
+		local room = {
+			Name = def.Name,
+			Bay = def.Bay,
+			Center = def.Center,
+			Size = if turned then Vector2.new(def.Size.Y, def.Size.X) else def.Size,
+		}
 		local bay = bays[room.Bay]
 		if bay == nil then
 			problem(`expansion chamber {slotId} uses unknown bay {tostring(room.Bay)}`)

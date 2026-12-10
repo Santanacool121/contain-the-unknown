@@ -551,7 +551,9 @@ local list: { Definition } = {
 			Zones = { "SiteZero" },
 			SpawnTags = { "Reactor", "Chamber" },
 			MaxActive = 1,
-			RespawnCooldown = 600,
+			-- Phase 7E (R1): one hour of eligible exploration time for one player,
+			-- shorter with more players (AnomalyConfig.ActiveCooldown). Was 600.
+			RespawnCooldown = 3600,
 			MinPlayerDistance = 60,
 			Conditions = { MinDepth = 120 }, -- never near the entrance
 		},
@@ -614,11 +616,15 @@ local list: { Definition } = {
 			Zones = { "SiteZero" },
 			SpawnTags = { "Sealed", "Reactor" },
 			MaxActive = 1,
-			RespawnCooldown = 1800, -- half an hour before another can appear
+			-- Phase 7E (R2): three hours of eligible exploration time for one player,
+			-- shorter with more players (AnomalyConfig.ActiveCooldown). Was 1,800.
+			RespawnCooldown = 10800,
 			MinPlayerDistance = 70,
-			-- Extremely rare: Mythic tier weight, and even then only on Chance of the
-			-- spawn checks, deep inside, with someone in the zone. Tune here.
-			Conditions = { Chance = 0.25, MinDepth = 150, MinZonePlayers = 1 },
+			-- Extremely rare: Mythic tier weight, deep inside, with someone in the zone,
+			-- and the long active cooldown above. Phase 7E: Chance 0.25 -> 0.75, since the
+			-- cooldown now sets the rate (a low chance delay made 8-player servers
+			-- miss the 3-6 hour target). Tune here and with tests/sim/scaling.
+			Conditions = { Chance = 0.75, MinDepth = 150, MinZonePlayers = 1 },
 		},
 		Capture = {
 			ChannelTime = 12,

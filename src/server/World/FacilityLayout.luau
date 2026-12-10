@@ -46,6 +46,7 @@ export type ExpansionSlotDef = {
 	Name: string,
 	Center: Vector2,
 	Size: Vector2,
+	SignOffset: Vector2?, -- slot-local position of its "reserved" sign (default: front edge)
 }
 
 local v2 = Vector2.new
@@ -150,12 +151,17 @@ local FacilityLayout = {
 	-- Reserved ground for future expansions (marked, empty). Must stay inside the plot.
 	ExpansionSlots = {
 		{ Name = "RearBay", Center = v2(0, 44), Size = v2(100, 24) },
-		{ Name = "EastWing", Center = v2(50, -4), Size = v2(14, 60) },
+		-- Phase 7E: widened to the side yard between the building and the plot edge for
+		-- chambers E and F; the sign stands in the gap between them.
+		{ Name = "EastWing", Center = v2(50, -4), Size = v2(20, 60), SignOffset = v2(0, 0) },
 	} :: { ExpansionSlotDef },
 
 	-- Containment chambers built in an expansion bay when bought (Phase 5 upgrades
-	-- ThirdChamber / FourthChamber). Same fixtures as A and B; the door opens onto the
-	-- side yard. Must stay inside their bay (LayoutValidator).
+	-- ThirdChamber / FourthChamber; Phase 7E FifthChamber / SixthChamber). Same
+	-- fixtures as A and B; the door opens onto the yard. Must stay inside their bay
+	-- (LayoutValidator). Turn: quarter turns about the vertical axis (1 = the room's
+	-- front faces -X, the building); Size stays in the room's own frame (X = width
+	-- along the device wall, Y = depth), so its footprint is Size swapped.
 	ExpansionChambers = {
 		C = {
 			Name = "ContainmentChamberC",
@@ -181,7 +187,35 @@ local FacilityLayout = {
 			ColdLights = true,
 			ExteriorDoors = { { Side = "Right", Offset = -5, Width = 6 } },
 		},
-	} :: { [string]: RoomDef & { Bay: string } },
+		-- Phase 7E: the east wing, turned so the device wall backs onto chamber B and
+		-- the door opens to the open yard at each end (E south, F north).
+		E = {
+			Name = "ContainmentChamberE",
+			Type = "Containment",
+			Label = "CONTAINMENT E",
+			Bay = "EastWing",
+			Center = v2(50, -20),
+			Size = v2(26, 20),
+			Turn = 1,
+			WallStyle = "ReinforcedConcrete",
+			Lights = 1,
+			ColdLights = true,
+			ExteriorDoors = { { Side = "Right", Offset = -2, Width = 6 } },
+		},
+		F = {
+			Name = "ContainmentChamberF",
+			Type = "Containment",
+			Label = "CONTAINMENT F",
+			Bay = "EastWing",
+			Center = v2(50, 12),
+			Size = v2(26, 20),
+			Turn = 1,
+			WallStyle = "ReinforcedConcrete",
+			Lights = 1,
+			ColdLights = true,
+			ExteriorDoors = { { Side = "Left", Offset = -2, Width = 6 } },
+		},
+	} :: { [string]: RoomDef & { Bay: string, Turn: number? } },
 
 	-- Owner sign in the front yard, facing the avenue.
 	Sign = { Center = v2(-22, -54), Width = 18, Height = 5, Post = 3 },

@@ -2,6 +2,49 @@
 
 Newest entries first. Add an entry after each development milestone: what changed, how it was tested, and anything left open.
 
+## 2026-12-10 — Phase 7E Part 2: approved balance pass
+
+The Part 2 brief was received in full, including its closing line ("END OF BRIEF"). Work started from commit 4d4a5e2. Phase 8 and monetisation were not started, and nothing was published. Values and simulation results are in docs/BALANCE_REPORT.md, section "Part 2".
+
+**Done**
+
+- **Transfer to the Archive (E1, fixes #59):**
+  - `CaptureInventory.Archive` retires the uid on the server; Add, Restore, RestoreSaved and Claim refuse it.
+  - New `ArchiveSpecimen(uid, anomalyId)` remote, rate-limited. `CaptureService:ArchiveSpecimen` checks: profile loaded, specimen held, confirmed id matches, no capture running, player on their own plot (`FacilityService:IsAtOwnFacility`).
+  - Pays nothing. Records a new optional `Archived` statistic, keeps the discovery, and sends the inventory.
+  - Inventory window: a TRANSFER TO ARCHIVE… button and a danger dialog naming the specimen, id and rarity.
+- **Economy (E2–E5):**
+  - Income: Echo 600, Colossus 750, Eclipse 1,200, Unknown 2,000 CR/min.
+  - Duplicate research ×0.5 per extra specimen (`Income.rates`). Each dashboard card shows the multiplier; the header shows the research bonus.
+  - Six upgrades: Inventory Expansion II, Quantum Scanner (new tier 3, longer Legendary/Mythic range), Containment Grade II/III (Grade III uses a new "every species" need multiplier), Fifth and Sixth Chamber.
+  - 15 Applied Research levels, shown as one shop row. The bonus is capped at +30 %.
+- **Facility:**
+  - Chambers E and F in the east wing (rooms can be turned 90°; the validator knows the turned footprint). Save slots already allowed A–F.
+  - One-strip hazard border and no brace bolts: base facility 296 parts (was 312); six chambers with every upgrade 502–514 of 520.
+- **Rarity (R1–R5, fixes #53, #60, #61):**
+  - Eclipse cooldown 3,600 s; Unknown 10,800 s with a 0.75 roll.
+  - Active cooldowns in `AnomalySpawner` (eligible time only, ≤ 10 s per check, a new server starts 50–100 % through, +0–20 % jitter).
+  - Linear player scaling capped at ×8.
+  - `ZonePresence` decides who is eligible (30 s in the zone, 24 studs moved in 120 s).
+  - Fixed tier shares per zone.
+  - Studio-only `CTU_AnomalyDebug:Invoke("Cooldowns")` shows the remaining cooldowns.
+- **Simulations:** the sim-only `Proposal` module was removed (now applied). Progression runs 50 h for 1 and 8 players with live values (archive, duplicates, research bonus, effects from `Upgrades:Effects`). `scaling.luau` sweeps the live rules.
+- **Docs:** BALANCE_REPORT Part 2, KNOWN_ISSUES (closed #50, #53, #59, #60, #61; #62 narrowed to ranks; new #66–#70), ARCHITECTURE decisions #95–#101, GAME_DESIGN, ROADMAP, README, RELEASE_TESTING, PLAYTEST_CHECKLIST.
+
+**Tested**
+
+- `stylua --check src tests`, `selene src` (0/0), `rojo build`: clean.
+- `lune run tests/run`: **416 passed** (389 before + 27 in `phase7e2.spec`). Existing tests that pinned the old income rates, the Unknown cooldown and "proposals not applied" now assert the approved values. The Phase 7D event-income ceiling check was loosened from 5 % to 10 % of one Unknown's income (the event payout is unchanged; the Unknown's income fell). The spawner's fill helper now retries before deciding the zone is full, because fixed tier shares mean a check can spawn nothing.
+- Simulations: Eclipse every 73–82 min and the Unknown every 3.6–5.1 h per player for 1–8 players. Over 50 h, income levels off near 7,700 CR/min, 2–3 research levels are still unbought, and the inventory never locks up.
+- **Studio** (Place1, single player, debug hooks):
+  - Bought the six upgrades and Applied Research 1–3 at the listed prices.
+  - Chambers E and F built.
+  - Blobs in A and E: E shows "DUPLICATE ×0.50 INCOME"; income 95.4 CR/min.
+  - Archive dialog and toast work, and no credits were paid.
+  - Cooldowns start part-way on a new server.
+  - Found and fixed in Studio: the dashboard header did not refresh after buying Applied Research (the bonus is now part of its change key), and the header text was cut off.
+- **Not verified:** persistence across a Studio restart. Studio saves go to an in-memory store, so this is covered by tests only and stays under release blocker #32. No multiplayer or phone run.
+
 ## 2026-12-10 — Phase 7E: economy balancing and private alpha preparation
 
 The Phase 7E brief was received in full, including its closing line ("END OF BRIEF"). Work started from commit b257e98 (Phase 7D). Phase 8 and monetisation were not started. **No balance change was applied:** every income rate, price and spawn rule is unchanged, and the proposals await approval.

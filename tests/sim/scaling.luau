@@ -1,7 +1,10 @@
 --!nonstrict
--- Phase 7E: proposed Site Zero cooldowns with player-count scaling, 1-8 players.
--- From the repository root:  lune run tests/sim/scaling
--- Proposal: cooldown / min(4, 1 + 0.5 x (players in the zone - 1)); "cap 1" = no scaling.
+-- Phase 7E: Legendary and Mythic encounter intervals in Site Zero with the live
+-- active-cooldown rules (AnomalyConfig.ActiveCooldown), 1-8 players.
+-- From the repository root:  lune run tests/sim/scaling [hours]
+-- Targets (approved brief): Legendary every 45-120 eligible minutes and Mythic every
+-- 3-6 eligible hours, for each player.
+local process = require("@lune/process")
 local roblox = require("@lune/roblox")
 local Runtime = require("../harness/Runtime")
 local Rarity = require("./Rarity")
@@ -14,28 +17,22 @@ local env = {
 	AnomalyConfig = rt:require(SERVER .. ".Anomalies.AnomalyConfig"),
 	Rng = rt:require(SERVER .. ".Util.Rng"),
 }
+local hours = tonumber(process.args[1]) or 40
 local points = rt:require(SERVER .. ".World.SiteZeroBuilder").build(roblox.Instance.new("Folder")).SpawnPoints
-local function scaled(players, cap)
-	local f = math.min(cap, 1 + 0.5 * (players - 1))
-	return { Eclipse = { RespawnCooldown = 3600 / f }, Unknown = { RespawnCooldown = 14400 / f } }
-end
+print(
+	"| Players | Eclipse spawns: zone every | Eclipse: each player every | Unknown spawns: zone every | Unknown: each player every |"
+)
+print("| --- | --- | --- | --- | --- |")
 for _, n in { 1, 2, 4, 8 } do
-	for _, cap in { 1, 4 } do
-		local r = Rarity.average(
-			env,
-			{ Zone = "SiteZero", Points = points, Players = n, Hours = 40, Overrides = scaled(n, cap) },
-			{ 1, 2, 3 }
+	local r = Rarity.average(env, { Zone = "SiteZero", Points = points, Players = n, Hours = hours }, { 1, 2, 3 })
+	print(
+		string.format(
+			"| %d | %.0f min | %.0f min | %.1f h | %.1f h |",
+			n,
+			60 / r.Eclipse.SpawnsPerHour,
+			60 / r.Eclipse.PerPlayerPerHour,
+			1 / r.Unknown.SpawnsPerHour,
+			1 / r.Unknown.PerPlayerPerHour
 		)
-		print(
-			string.format(
-				"players %d cap %d: Eclipse zone every %.0f min, per player every %.1f h | Unknown zone every %.1f h, per player every %.1f h",
-				n,
-				cap,
-				60 / r.Eclipse.SpawnsPerHour,
-				1 / r.Eclipse.PerPlayerPerHour,
-				1 / r.Unknown.SpawnsPerHour,
-				1 / r.Unknown.PerPlayerPerHour
-			)
-		)
-	end
+	)
 end

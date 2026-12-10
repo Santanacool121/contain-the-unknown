@@ -96,17 +96,23 @@ local function incomePerMinute(player: Player): number
 	if id == nil or FacilityService:GetOwner(id) ~= player then
 		return 0
 	end
-	return Income.totalPerMinute(ContainmentService:GetChambers(id), EconomyConfig)
+	return Income.totalPerMinute(
+		ContainmentService:GetChambers(id),
+		EconomyConfig,
+		upgrades:Effects(player).ResearchBonus
+	)
 end
 
 -- Applies everything the player owns to their scanner, inventory and facility.
 local function applyEffects(player: Player)
 	local effects = upgrades:Effects(player)
-	local tier = if effects.Owned.AdvancedScanner
-		then "Advanced"
+	local tier = if effects.Owned.QuantumScanner
+		then "Quantum"
+		elseif effects.Owned.AdvancedScanner then "Advanced"
 		elseif effects.Owned.ImprovedScanner then "Improved"
 		else nil
 	CaptureService:SetScanner(player, effects.ChannelMultiplier, tier)
+	CaptureService:SetRange(player, effects.RangeMultiplier, effects.RangeRarities)
 	if effects.Capacity then
 		CaptureService:SetCapacity(player, effects.Capacity)
 	end
@@ -144,7 +150,7 @@ local function payIncome(dt: number)
 			continue
 		end
 		local chambers = ContainmentService:GetChambers(id)
-		local rate = Income.totalPerMinute(chambers, EconomyConfig)
+		local rate = Income.totalPerMinute(chambers, EconomyConfig, upgrades:Effects(owner).ResearchBonus)
 		local paid = accumulator:Accrue(owner, rate, dt)
 		if paid > 0 then
 			ledger:Credit(owner, paid, "ResearchIncome", os.clock())

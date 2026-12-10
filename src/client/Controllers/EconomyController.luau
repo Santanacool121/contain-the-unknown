@@ -249,10 +249,60 @@ local function benefitsOf(upgrade: any): { string }
 			table.insert(out, `{key} need drain {math.floor((1 - m) * 100 + 0.5)}% slower`)
 		end
 	end
+	if upgrade.NeedIntervalAll then
+		table.insert(
+			out,
+			`Every anomaly needs maintenance {math.floor((1 - 1 / upgrade.NeedIntervalAll) * 100 + 0.5)}% less often`
+		)
+	end
+	if upgrade.RangeMultiplier then
+		table.insert(
+			out,
+			`Capture range +{math.floor((upgrade.RangeMultiplier - 1) * 100 + 0.5)}% for {table.concat(
+				upgrade.RangeRarities or {},
+				" and "
+			)} anomalies`
+		)
+	end
+	if upgrade.ResearchBonus then
+		table.insert(
+			out,
+			`Research income +{math.floor(upgrade.ResearchBonus * 100 + 0.5)}% (level {upgrade.Level} of {upgrade.Levels})`
+		)
+		table.insert(
+			out,
+			`Total with this level: +{math.floor(upgrade.ResearchBonus * upgrade.Level * 100 + 0.5)}% (at most +{math.floor(
+				EconomyConfig.MaxResearchBonus * 100 + 0.5
+			)}%)`
+		)
+	end
 	if upgrade.Slot then
 		table.insert(out, `Builds containment chamber {upgrade.Slot}`)
 	end
 	return out
+end
+
+-- Phase 7E: a series (Applied Research) is one shop row that shows its next level.
+-- rowId is the upgrade id, or the series name for a series.
+local function rowIdOf(upgrade: any): string
+	return upgrade.Series or upgrade.Id
+end
+
+local function rowUpgrade(rowId: string): any
+	local single = EconomyConfig.upgrade(rowId)
+	if single then
+		return single
+	end
+	local last
+	for _, upgrade in EconomyConfig.Upgrades do
+		if upgrade.Series == rowId then
+			last = upgrade
+			if not owns(upgrade.Id) then
+				return upgrade
+			end
+		end
+	end
+	return last
 end
 
 local function buildShop(page: Frame)
@@ -306,20 +356,21 @@ local function buildShop(page: Frame)
 	note.Name = "Note"
 
 	local order = 0
-	for _, category in { "Equipment", "Facility" } do
+	for _, category in { "Equipment", "Facility", "Research" } do
 		order += 1
 		local header = section(list, string.upper(category), order)
 		header.Size = UDim2.new(1, 0, 0, 22)
 		for _, upgrade in EconomyConfig.Upgrades do
-			if upgrade.Category ~= category then
+			local rowId = rowIdOf(upgrade)
+			if upgrade.Category ~= category or rows[rowId] then
 				continue
 			end
 			order += 1
 			local row = listRow(list, order)
-			row.Title.Text = upgrade.Name
-			rows[upgrade.Id] = row
+			row.Title.Text = if upgrade.Series then "Applied Research" else upgrade.Name
+			rows[rowId] = row
 			row.Button.Activated:Connect(function()
-				selected = upgrade.Id
+				selected = rowId
 				updaters.Shop()
 			end)
 		end
@@ -329,7 +380,7 @@ local function buildShop(page: Frame)
 		NetController:Fire("PurchaseUpgrade", upgrade.Id)
 	end
 	buy.Activated:Connect(function()
-		local upgrade = EconomyConfig.upgrade(selected)
+		local upgrade = rowUpgrade(selected)
 		if upgrade == nil or owns(upgrade.Id) then
 			return
 		end
@@ -358,9 +409,13 @@ local function buildShop(page: Frame)
 	end)
 
 	updaters.Shop = function()
-		for id, row in rows do
-			local upgrade = EconomyConfig.upgrade(id)
+		for rowId, row in rows do
+			local upgrade = rowUpgrade(rowId)
+			local id = upgrade.Id
 			local locked = upgrade.Requires and not owns(upgrade.Requires)
+			if upgrade.Series then
+				setIf(row.Title, "Text", if owns(id) then "Applied Research (complete)" else upgrade.Name)
+			end
 			if owns(id) then
 				setIf(row.Value, "Text", "INSTALLED")
 				setIf(row.Value, "TextColor3", C.Good)
@@ -377,7 +432,7 @@ local function buildShop(page: Frame)
 		end
 		selectRow(rows, selected)
 
-		local upgrade = EconomyConfig.upgrade(selected)
+		local upgrade = rowUpgrade(selected)
 		local isOwned = owns(upgrade.Id)
 		local locked = upgrade.Requires ~= nil and not owns(upgrade.Requires)
 		setIf(name, "Text", upgrade.Name)

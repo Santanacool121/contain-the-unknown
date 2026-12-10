@@ -1,12 +1,11 @@
 --!nonstrict
 -- Phase 7E: private alpha store isolation, and smoke tests for the balance
 -- simulations in tests/sim (they must keep running against the real modules).
--- The balance proposals themselves are not applied (docs/BALANCE_REPORT.md).
+-- Part 2 applied the approved balance pass (docs/BALANCE_REPORT.md).
 
 local roblox = require("@lune/roblox")
 local Rarity = require("../sim/Rarity")
 local ProgressionSim = require("../sim/Progression")
-local Proposal = require("../sim/Proposal")
 
 local SERVER = "ServerScriptService.Server"
 
@@ -26,6 +25,7 @@ return function(ctx)
 		Ledger = rt:require(SERVER .. ".Economy.Ledger"),
 		Progression = rt:require(SERVER .. ".Economy.Progression"),
 		Upgrades = rt:require(SERVER .. ".Economy.Upgrades"),
+		Income = rt:require(SERVER .. ".Economy.Income"),
 		Rng = rt:require(SERVER .. ".Util.Rng"),
 	}
 
@@ -62,7 +62,7 @@ return function(ctx)
 			Test.truthy(r.BySpecies.Void.Spawns > 0, "other species spawn")
 		end)
 
-		Test.it("rarity: applies proposal overrides without changing the game data", function()
+		Test.it("rarity: applies spawn overrides without changing the game data", function()
 			local before = env.Defs.get("CTU-009").Spawn.RespawnCooldown
 			local r = Rarity.run(env, {
 				Zone = "SiteZero",
@@ -70,9 +70,9 @@ return function(ctx)
 				Players = 1,
 				Hours = 2,
 				Seed = 5,
-				Overrides = Proposal.SpawnOverrides.SiteZero,
+				Overrides = { Eclipse = { RespawnCooldown = 7200 } },
 			})
-			Test.lessOrEqual(r.BySpecies.Eclipse.Spawns, 2, "one-hour cooldown")
+			Test.lessOrEqual(r.BySpecies.Eclipse.Spawns, 1, "two-hour cooldown")
 			Test.eq(env.Defs.get("CTU-009").Spawn.RespawnCooldown, before, "definitions untouched")
 		end)
 
@@ -86,12 +86,17 @@ return function(ctx)
 			Test.eq(r.Purchases[1].Id, "ImprovedScanner")
 		end)
 
-		Test.it("the proposals are not applied to the game", function()
+		Test.it("the approved balance values are applied to the game", function()
 			local income = env.EconomyConfig.Income
-			Test.eq(income.Eclipse, 2500)
-			Test.eq(income.Unknown, 5000)
-			Test.eq(env.Defs.get("CTU-010").Spawn.RespawnCooldown, 1800)
-			Test.eq(env.EconomyConfig.upgrade("QuantumScanner"), nil)
+			Test.eq(income.Echo, 600)
+			Test.eq(income.Colossus, 750)
+			Test.eq(income.Eclipse, 1200)
+			Test.eq(income.Unknown, 2000)
+			Test.eq(env.EconomyConfig.DuplicateFactor, 0.5)
+			Test.eq(env.Defs.get("CTU-009").Spawn.RespawnCooldown, 3600)
+			Test.eq(env.Defs.get("CTU-010").Spawn.RespawnCooldown, 10800)
+			Test.truthy(env.EconomyConfig.upgrade("QuantumScanner") ~= nil, "Quantum Scanner on sale")
+			Test.truthy(env.AnomalyConfig.ActiveCooldown ~= nil, "active cooldowns on")
 		end)
 	end)
 end

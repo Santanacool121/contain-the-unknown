@@ -6,6 +6,10 @@
 -- A window with the cell list on the left and the selected anomaly on the right:
 -- name, rarity, danger, containment need, research value and income, and where to
 -- store it. Toggle: the HUD menu or the B key. Rows are reused, never rebuilt.
+--
+-- Phase 7E: TRANSFER TO ARCHIVE permanently removes the selected specimen (so a full
+-- inventory never locks up). A confirmation dialog names the specimen and its
+-- rarity and says it cannot be undone; the server re-checks everything.
 
 local ContextActionService = game:GetService("ContextActionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -119,6 +123,33 @@ local function buildWindow()
 		Order = 5,
 		Size = UDim2.fromScale(1, 0),
 	})
+	detail.Archive = Components.button(stack, {
+		Name = "ArchiveButton",
+		Text = "TRANSFER TO ARCHIVE...",
+		Variant = "Danger",
+		Order = 6,
+		Size = UDim2.new(1, 0, 0, Theme.TouchTarget),
+		TextSize = Theme.TextSize.Small,
+	})
+	detail.Archive.Activated:Connect(function()
+		local item = items[selected]
+		local def = if item then AnomalyDefinitions.get(item.AnomalyId) else nil
+		if item == nil or def == nil then
+			return
+		end
+		local uid, anomalyId = item.Uid, item.AnomalyId
+		Components.confirm(Hud.screen(), {
+			Title = "TRANSFER TO THE ARCHIVE",
+			Text = `Transfer {def.Id} {string.upper(def.DisplayName)} ({string.upper(def.Rarity)}) to the archive?\n\n`
+				.. "This PERMANENTLY removes this specimen from your cells. It cannot be undone and pays no credits. "
+				.. "Your discovery record and archive statistics are kept.",
+			ConfirmText = "TRANSFER PERMANENTLY",
+			Danger = true,
+			Height = 260,
+		}, function()
+			NetController:Fire("ArchiveSpecimen", uid, anomalyId)
+		end)
+	end)
 	window.OnOpened = function()
 		InventoryController:Refresh()
 	end
@@ -150,6 +181,7 @@ function InventoryController:Refresh()
 	local item = items[selected]
 	local def = if item then AnomalyDefinitions.get(item.AnomalyId) else nil
 	setIf(detail.Chips, "Visible", def ~= nil)
+	setIf(detail.Archive.Instance, "Visible", def ~= nil)
 	if def == nil then
 		setIf(detail.Name, "Text", "NO SPECIMEN")
 		setIf(detail.Name, "TextColor3", C.Faint)
@@ -171,7 +203,14 @@ function InventoryController:Refresh()
 		"Text",
 		`RESEARCH VALUE {def.ResearchValue}\nINCOME +{EconomyConfig.Income[def.Key] or 0} CR/MIN WHEN CONTAINED`
 	)
-	setIf(detail.Hint, "Text", "Store it at a chamber's transfer terminal in your facility. " .. def.Containment.Notes)
+	setIf(
+		detail.Hint,
+		"Text",
+		"Store it at a chamber's transfer terminal in your facility. "
+			.. def.Containment.Notes
+			.. "\nA second specimen of a species already in your chambers earns x0.5 income, a third x0.25. "
+			.. "Cells full? Transfer a specimen you do not need to the archive (at your facility)."
+	)
 end
 
 function InventoryController:Toggle()
@@ -190,6 +229,22 @@ function InventoryController:Start()
 		end
 		return Enum.ContextActionResult.Pass
 	end, false, Enum.KeyCode.B)
+
+	NetController:On("CaptureFeedback", function(kind: any, data: any)
+		if typeof(data) ~= "table" then
+			return
+		end
+		if kind == "Archived" then
+			local def = AnomalyDefinitions.get(tostring(data.AnomalyId))
+			Hud.toast(
+				`{if def then string.upper(def.DisplayName) else "SPECIMEN"} TRANSFERRED TO THE ARCHIVE`,
+				C.Good,
+				3
+			)
+		elseif kind == "ArchiveRefused" then
+			Hud.toast(string.upper(tostring(data.Text or "Transfer refused")), C.Warn, 3)
+		end
+	end)
 
 	NetController:On("InventoryUpdate", function(data: any)
 		if typeof(data) ~= "table" or typeof(data.Items) ~= "table" then

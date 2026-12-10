@@ -484,7 +484,7 @@ end
 -- Modal yes / no dialog. Calls onConfirm only if the player confirms.
 function Components.confirm(
 	screen: Instance,
-	props: { Title: string, Text: string, ConfirmText: string?, Danger: boolean? },
+	props: { Title: string, Text: string, ConfirmText: string?, Danger: boolean?, Height: number? },
 	onConfirm: () -> ()
 )
 	local old = screen:FindFirstChild("ConfirmDialog")
@@ -505,13 +505,13 @@ function Components.confirm(
 		Name = "Box",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.new(0.9, 0, 0, 190),
+		Size = UDim2.new(0.9, 0, 0, props.Height or 190),
 		BackgroundColor3 = C.Surface,
 		BorderSizePixel = 0,
 		ZIndex = 21,
 		Parent = shade,
 	})
-	make("UISizeConstraint", { MaxSize = Vector2.new(420, 220), Parent = box })
+	make("UISizeConstraint", { MaxSize = Vector2.new(420, (props.Height or 190) + 30), Parent = box })
 	Components.corner(box)
 	Components.stroke(box, if props.Danger then C.Danger else C.Amber)
 	Components.padding(box, Theme.Space.L)

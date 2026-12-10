@@ -143,7 +143,18 @@ Release blockers before any public release are unchanged: #32–#34 (docs/RELEAS
 - [x] Release blockers prioritised (KNOWN_ISSUES): persistence, session locking, multiplayer tutorial and economy, mobile performance, live event scheduling
 - [x] Automated tests (389)
 
-Not started: Phase 8, monetisation, and every balance change (each needs approval).
+Not started: Phase 8 and monetisation.
+
+### Part 2 — approved balance pass ✅ (2026-12-10)
+
+- [x] Transfer to the Archive (fixes the inventory lock-up), with a confirmation naming specimen and rarity; no credits; discovery kept
+- [x] Income Echo 600, Colossus 750, Eclipse 1,200, Unknown 2,000 CR/min; duplicate research ×0.5 per extra specimen, shown on the dashboard
+- [x] Six upgrades and 15 Applied Research levels (bonus capped at +30 %); chambers E and F in the east wing within the 520-part budget
+- [x] Rarity R1–R5: active Legendary/Mythic cooldowns, linear eligible-player scaling, anti-hopping start, fixed tier shares
+- [x] 50-hour simulations with 1 and 8 players (docs/BALANCE_REPORT.md "Part 2")
+- [x] Automated tests (416), Studio single-player check
+
+Still open before release: live blockers #32–#34, #63 and mobile performance (#9, #39, #49); ranks 7–10 and other sinks await design.
 
 ## Later phases (to be defined)
 

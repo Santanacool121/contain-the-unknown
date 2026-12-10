@@ -404,7 +404,7 @@ return function(ctx)
 			Test.eq(#ECLIPSE.Spawn.Zones, 1)
 			Test.eq(ECLIPSE.Spawn.Zones[1], "SiteZero")
 			Test.eq(ECLIPSE.Capture.ScannerTier, 2)
-			Test.eq(EconomyConfig.Income.Eclipse, 2500)
+			Test.eq(EconomyConfig.Income.Eclipse, 1200) -- Phase 7E approved rate (was 2,500)
 			Test.truthy(ECLIPSE.Model.HoverHeight >= 4, "floats")
 		end)
 
@@ -478,7 +478,7 @@ return function(ctx)
 			Test.eq(#UNKNOWN.Spawn.Zones, 1)
 			Test.eq(UNKNOWN.Spawn.Zones[1], "SiteZero")
 			Test.eq(UNKNOWN.Capture.ScannerTier, 2)
-			Test.eq(EconomyConfig.Income.Unknown, 5000)
+			Test.eq(EconomyConfig.Income.Unknown, 2000) -- Phase 7E approved rate (was 5,000)
 		end)
 
 		Test.it("has three distinct attacks, each telegraphed and walkable out of", function()
@@ -813,8 +813,8 @@ return function(ctx)
 				Shade = 120,
 				Shard = 300,
 				Mimic = 450,
-				Echo = 750,
-				Colossus = 1000,
+				Echo = 600, -- Phase 7E approved rate (was 750)
+				Colossus = 750, -- Phase 7E approved rate (was 1,000)
 			}
 			for key, rate in income do
 				Test.eq(EconomyConfig.Income[key], rate, key)

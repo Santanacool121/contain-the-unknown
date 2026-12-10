@@ -172,7 +172,11 @@ Fixtures.Containment = function(model, cf, size, def)
 	local cell = ChamberLayout.Cell
 	local back = d / 2 - 1 -- inner face of the back wall
 	local cellDepth = back - cell.Front
-	Hazard.floorBorder(model, cf * CFrame.new(0, FLOOR, cell.Center), cell.HalfWidth * 2 + 4, cellDepth + 3, 1.2, 4.5) -- wide stripes (Phase 7C part budget)
+	-- Painted outline around the cell, from 1.5 studs in front of the glass to the back
+	-- wall (Phase 7E: a solid line instead of stripes saves 6 parts per chamber, so six
+	-- chambers fit the facility part budget; it also stays inside short rooms).
+	local borderDepth = back - cell.Front + 1.5
+	Hazard.lineBorder(model, cf * CFrame.new(0, FLOOR, back - borderDepth / 2), cell.HalfWidth * 2 + 4, borderDepth, 1)
 	local drain = Parts.block({
 		Name = "Drain",
 		Shape = Enum.PartType.Cylinder,

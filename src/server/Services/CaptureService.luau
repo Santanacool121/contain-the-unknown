@@ -43,6 +43,8 @@ local CaptureService = {
 local NetService: any
 local AnomalyService: any
 local DataService: any
+local FacilityService: any
+local ResearchService: any
 local inventory: CaptureInventory.Inventory
 local manager: CaptureManager.Manager
 local scanners: { [Player]: Tool } = {}
@@ -188,6 +190,65 @@ local function onCaptureStart(player: Player, uid: string)
 	end
 end
 
+-- Phase 7E: Transfer to the Archive. The client confirmed in a dialog naming the
+-- specimen and its rarity; the server re-checks everything. Nothing is paid, the
+-- discovery record and archive statistics stay, and the uid can never come back.
+local ARCHIVE_REFUSALS = {
+	NotReady = "Your profile is still loading",
+	NotHeld = "That specimen is not in your cells",
+	Mismatch = "That specimen is not the one you confirmed",
+	Capturing = "Finish or cancel your capture first",
+	NotAtFacility = "Return to your facility to transfer specimens",
+}
+
+function CaptureService:ArchiveSpecimen(player: Player, uid: string, anomalyId: string): (boolean, string?)
+	if DataService and not DataService:IsLoaded(player) then
+		return false, "NotReady"
+	end
+	local held
+	for _, item in inventory:Get(player) do
+		if item.Uid == uid then
+			held = item
+		end
+	end
+	if held == nil then
+		return false, "NotHeld"
+	end
+	if held.AnomalyId ~= anomalyId then
+		return false, "Mismatch"
+	end
+	if manager:GetSession(player) then
+		return false, "Capturing"
+	end
+	if FacilityService and not FacilityService:IsAtOwnFacility(player) then
+		return false, "NotAtFacility"
+	end
+	local item = inventory:Archive(player, uid)
+	if item == nil then
+		return false, "NotHeld"
+	end
+	if ResearchService then
+		ResearchService:RecordArchived(player, item.AnomalyId)
+	end
+	sendInventory(player)
+	log:Info(`{player.Name} transferred {item.AnomalyId} {nameOf(item.AnomalyId)} ({item.Uid}) to the archive`)
+	return true
+end
+
+local function onArchive(player: Player, uid: string, anomalyId: string)
+	local ok, reason = CaptureService:ArchiveSpecimen(player, uid, anomalyId)
+	if ok then
+		feedback(player, "Archived", { Uid = uid, AnomalyId = anomalyId })
+	else
+		feedback(player, "ArchiveRefused", {
+			Uid = uid,
+			AnomalyId = anomalyId,
+			Reason = reason,
+			Text = ARCHIVE_REFUSALS[reason or ""] or "Not possible",
+		})
+	end
+end
+
 local function onCaptureStop(player: Player)
 	local event = manager:Stop(player, os.clock(), "Released")
 	if event then
@@ -224,6 +285,8 @@ function CaptureService:Init(services: { [string]: any })
 	NetService = services.NetService
 	AnomalyService = services.AnomalyService
 	DataService = services.DataService
+	FacilityService = services.FacilityService
+	ResearchService = services.ResearchService
 	assert(NetService and AnomalyService, "CaptureService needs NetService and AnomalyService")
 
 	inventory = CaptureInventory.new(Equipment.Inventory.Capacity)
@@ -231,6 +294,7 @@ function CaptureService:Init(services: { [string]: any })
 
 	NetService:Connect("CaptureStart", Validate.Args(Validate.String(32)), onCaptureStart)
 	NetService:Connect("CaptureStop", Validate.NoArgs, onCaptureStop)
+	NetService:Connect("ArchiveSpecimen", Validate.Args(Validate.String(32), Validate.String(16)), onArchive)
 end
 
 function CaptureService:Start()
@@ -367,6 +431,11 @@ function CaptureService:SetScanner(player: Player, multiplier: number, tier: str
 	if tool and tool.Parent then
 		ScannerTool.applyTier(tool, tier)
 	end
+end
+
+-- Quantum Scanner (Phase 7E): longer capture range for some rarities.
+function CaptureService:SetRange(player: Player, multiplier: number, rarities: { string })
+	manager:SetRangeMultiplier(player, multiplier, rarities)
 end
 
 -- Inventory Expansion (Phase 5).

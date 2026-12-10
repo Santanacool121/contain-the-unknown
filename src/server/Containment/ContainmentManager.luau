@@ -246,7 +246,11 @@ local function perKey(mods: Modifiers?, field: string, anomalyKey: string?): num
 		return 1
 	end
 	local map = (mods :: any)[field]
-	return if map and map[anomalyKey] then map[anomalyKey] else 1
+	if map == nil then
+		return 1
+	end
+	-- "*" applies to every species (Phase 7E: Containment Grade III).
+	return (map[anomalyKey] or 1) * (map["*"] or 1)
 end
 
 local function scheduleNeed(self: Manager, chamber: Chamber, now: number)

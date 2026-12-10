@@ -102,6 +102,7 @@ API access on (DEV store) to check both namespaces.
 | P4 | Leave during a breach. Rejoin. | The anomaly is back in its chamber at the recovery stability with its need active (KNOWN_ISSUES #30). |
 | P5 | Shut down the server (Creator Dashboard → Shut down all servers) while playing. Rejoin. | Saved progress is back: BindToClose saved everyone. |
 | P6 | Change a setting (Reduce Motion, hints). Rejoin. | Settings kept. |
+| P7 | (Phase 7E Part 2) Buy Inventory Expansion II and Applied Research 1; store two of the same species; transfer a third specimen to the archive; wait for one autosave (2 min). Leave. Rejoin. | Both upgrades, both chambers (the second showing ×0.50), the archived specimen gone and its "archived" count kept, discovery record intact. The archived specimen never comes back. |
 
 Record the date, place version and result of each test in DEVELOPMENT_LOG.md.
 
@@ -167,6 +168,10 @@ use the transfer terminal. Run a Power Failure with one beginner (tutorial not f
 chambers keep their stability. Have one player leave during an event and rejoin before it ends: their
 contribution is kept; leave until the end and they get nothing. Each event reward is paid once, and not
 again after a rejoin (needs the live store, blocker #32).
+
+## 9. Phase 7E Part 2 checks for the same session
+
+With two players: a player away from their own facility gets "Return to your facility" when trying to transfer to the archive. A full inventory (12 cells) can be emptied one specimen at a time and capturing works again. Both players stay in Site Zero for an hour, moving: run `CTU_AnomalyDebug:Invoke("Cooldowns")` (Studio) or watch for natural spawns. Eclipse and Unknown cooldowns go down only while someone eligible is inside, and faster with two. On a fresh server neither is ready at once.
 
 ## After the tests
 

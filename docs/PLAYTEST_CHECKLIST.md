@@ -61,8 +61,10 @@ players taking 2–3× longer is expected; much longer means a pacing problem.
 | P4 | A contract completed. Time: ____ Which: ______ | |
 | P5 | Reinforced Containment / Inventory Expansion bought. Times: ____ | 15–25 min |
 | P6 | Fourth chamber bought. Time: ____ | 1.4–1.8 h |
-| P7 | All upgrades bought. Time: ____ What did you do with credits after that? | about 1.5 h |
-| P8 | Credits ever felt pointless (nothing to buy)? Time: ____ | from about 1.5 h (#62) |
+| P7 | All fixed upgrades bought (14, up to Chamber F). Time: ____ What did you do with credits after that? | about 5–6 h (Phase 7E) |
+| P8 | Credits ever felt pointless (nothing to buy)? Time: ____ | should not happen before 50 h (Applied Research) |
+| P8a | Inventory full: did "Transfer to Archive" make clear it is permanent and pays nothing? | |
+| P8b | Second specimen of a species stored: did the ×0.50 label explain why it earns less? | |
 | P9 | Rank 6 reached. Time: ____ | about 3 h |
 
 ## 5. Exploration
@@ -72,10 +74,10 @@ players taking 2–3× longer is expected; much longer means a pacing problem.
 | E1 | The requirements for the Hollow Mines were clear before you met them. Opened at: ____ | 15–30 min |
 | E2 | You found the way into the mines without help. | |
 | E3 | Mines: lighting is dark but readable; you did not get lost for more than a minute. | |
-| E4 | First Epic (Echo or Colossus). Time: ____ | 45 min solo |
+| E4 | First Epic (Echo or Colossus). Time: ____ | 1.2–1.9 h solo (Phase 7E) |
 | E5 | Site Zero requirements clear. Opened at: ____ | 1–3 h |
-| E6 | First Eclipse (Legendary) met. Time: ____ How many in your session? ____ | every 14 min today (#53) |
-| E7 | First Unknown (Mythic) met. Time: ____ How many? ____ | every 35 min today (#53) |
+| E6 | First Eclipse (Legendary) met. Time: ____ How many in your session? ____ | every 75–80 min in Site Zero (Phase 7E) |
+| E7 | First Unknown (Mythic) met. Time: ____ How many? ____ | every 4–5 h in Site Zero (Phase 7E) |
 | E8 | Any spot where you fell through the world, got stuck, or the camera clipped. Where: ____ | |
 
 ## 6. Cooperative play (2+ players)

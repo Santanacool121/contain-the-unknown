@@ -53,7 +53,7 @@ local Remotes = {
 		} :: EventSpec,
 
 		-- Server tells one player about their capture: (kind: string, data: table).
-		-- Kinds: Started, Interrupted, Success, Rejected, Disrupted.
+		-- Kinds: Started, Interrupted, Success, Rejected, Disrupted, Archived, ArchiveRefused.
 		CaptureFeedback = {
 			Direction = "ServerToClient",
 		} :: EventSpec,
@@ -61,6 +61,16 @@ local Remotes = {
 		-- Server sends a player their captured anomalies: ({ Capacity, Items = { { Uid, AnomalyId } } }).
 		InventoryUpdate = {
 			Direction = "ServerToClient",
+		} :: EventSpec,
+
+		-- Phase 7E: Transfer to the Archive: (anomalyUid: string, anomalyId: string).
+		-- Permanently removes one captured anomaly from the sender's inventory, after
+		-- the client's confirmation dialog. The id must match the held specimen (the
+		-- confirmation named it), the sender must be at their own facility, and nothing
+		-- is paid. Replies with CaptureFeedback "Archived" or "ArchiveRefused".
+		ArchiveSpecimen = {
+			Direction = "ClientToServer",
+			RateLimit = { Max = 4, Window = 5 },
 		} :: EventSpec,
 
 		-- Server asks the owner which captured anomaly to put in a chamber, after they used

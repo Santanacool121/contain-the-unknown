@@ -103,6 +103,17 @@ One currency, **Research Credits (CR)**, earned only through play. No Robux, gam
 | Backup Power | 7,500 | Void pulses disrupt equipment 60 % shorter; Void power drain 25 % slower (the Void stays dangerous) |
 | Containment Chamber C | 10,000 | Third chamber in the rear expansion bay |
 | Containment Chamber D | 25,000 | Fourth chamber (needs C) |
+| Inventory Expansion II | 20,000 | 8 → 12 cells (Phase 7E) |
+| Quantum Scanner | 40,000 | Captures 40 % faster; 25 % longer capture range for Legendary and Mythic (needs Advanced) |
+| Containment Grade II | 30,000 | Stability drains a further 20 % slower (needs Reinforced) |
+| Containment Grade III | 80,000 | Every species' needs come 25 % less often (needs Grade II) |
+| Containment Chamber E | 60,000 | Fifth chamber, east wing (needs D) |
+| Containment Chamber F | 120,000 | Sixth chamber, east wing (needs E) |
+| Applied Research 1–15 | 20,000 × 1.6 per level | +2 % research income each (needs D), capped at +30 % in total |
+
+**Duplicate research (Phase 7E).** A second specimen of a species already contained earns ×0.5, a third ×0.25, and so on. The dashboard shows the multiplier on each chamber card.
+
+**Transfer to the Archive (Phase 7E).** At their own facility, a player may permanently remove a captured anomaly from their cells after a confirmation that names it and its rarity. It pays nothing; the discovery and archive statistics stay, and an "archived" count is added. A full inventory can never lock up.
 
 **Ranks** (XP from discoveries, captures, first containment of a species, helping recaptures, contracts, and 1 XP per 50 CR researched; nothing essential is locked behind rank): Research Assistant 0, Junior Researcher 200, Field Investigator 600, Containment Specialist 1,500, Senior Researcher 3,500, Facility Director 8,000.
 
@@ -146,7 +157,7 @@ One currency, **Research Credits (CR)**, earned only through play. No Robux, gam
 | CTU-007 | The Echo | Epic | Moderate | Floating spectral figure in a ring. Projects up to 2 false signals elsewhere that call out with directional sound. Scanning a false signal for 2 s dissolves it; scanning the real one verifies it and collapses its decoys. When escaped it keeps throwing false signals around itself | Must be verified first; Advanced Scanner | Acoustics: recalibrate the sound suppressor in its dampened chamber |
 | CTU-008 | The Colossus | Epic | Extreme | Huge stone creature with glowing cracks, in the cavern. Slow; when you come within 13 studs it raises its arms for 1.8 s over a ring on the ground, then slams: the ring disrupts equipment and knocks you back (escaped: 20 damage). Always avoidable by leaving the ring | 9 s within 24 studs, from outside its reach; Advanced Scanner | Needs Reinforced Containment to be stored. Integrity: run the integrity check at the panel, then repair the 2 marked cracks |
 
-- **Income:** Echo 750 CR/min, Colossus 1,000 CR/min.
+- **Income:** Echo 600 CR/min, Colossus 750 CR/min (Phase 7E; were 750 and 1,000).
 - **False signals are never rewarding:** they cannot be captured, discovered or stored, and pay nothing.
 
 | Contract | Goal | Reward |
@@ -169,9 +180,9 @@ One currency, **Research Credits (CR)**, earned only through play. No Robux, gam
 | Id | Name | Rarity | Danger | Behaviour | Capturing it | Containment |
 | --- | --- | --- | --- | --- | --- | --- |
 | CTU-009 | The Eclipse | Legendary | High | A floating black disc in a burning corona. Hovers at a distance. Warns 1.2 s, then a blackout (26 studs): lights out, scanners down for 2.5 s. Too close (12 studs) and it winds up a flare ring for 1.6 s; the flare is its only damaging attack (breaches only) | 10 s within 26 studs, between blackouts; Advanced Scanner | Needs Backup Power to be stored. Energy: recalibrate at the Energy Console |
-| CTU-010 | The Unknown | Mythic | Extreme | A dark core in a flickering rim, fragments of reality drifting around it. Three telegraphed attacks, never the same twice in a row: Rift (circle under you), Fold (three lanes from its body), Collapse (circle around itself, only when you are close). Extremely rare (25 % roll on top of Mythic weight, deep only, someone in the zone, 30 min cooldown) | 12 s within 28 studs while dodging; it holds still while being captured; Advanced Scanner | Needs Reinforced Containment and Backup Power. Three stages in order: integrity check, energy recalibration, seal 3 reality tears |
+| CTU-010 | The Unknown | Mythic | Extreme | A dark core in a flickering rim, fragments of reality drifting around it. Three telegraphed attacks, never the same twice in a row: Rift (circle under you), Fold (three lanes from its body), Collapse (circle around itself, only when you are close). Extremely rare (Mythic weight, 75 % roll, deep only, an eligible explorer in the zone, 3 h active cooldown) | 12 s within 28 studs while dodging; it holds still while being captured; Advanced Scanner | Needs Reinforced Containment and Backup Power. Three stages in order: integrity check, energy recalibration, seal 3 reality tears |
 
-- **Income:** Eclipse 2,500 CR/min, Unknown 5,000 CR/min.
+- **Income:** Eclipse 1,200 CR/min, Unknown 2,000 CR/min (Phase 7E; were 2,500 and 5,000).
 
 | Contract | Goal | Reward |
 | --- | --- | --- |
@@ -184,13 +195,11 @@ One currency, **Research Credits (CR)**, earned only through play. No Robux, gam
 
 ### High-tier income
 
-- **Income compared:** Echo 750, Colossus 1,000, Eclipse 2,500 and Unknown 5,000 CR/min. One of each Site Zero species is 7,500 CR/min.
+- **Income compared (Phase 7E):** Echo 600, Colossus 750, Eclipse 1,200 and Unknown 2,000 CR/min. One of each Site Zero species is 3,200 CR/min.
 - **The way there costs** about 26,000 CR of upgrades (Advanced Scanner 15,000, Reinforced Containment 3,500, Backup Power 7,500), rank 5 and 6 species.
-- **Rarity and upkeep keep supply low:**
-  - Legendary is about 1 % of Site Zero spawns.
-  - Mythic is about 1 in 1,300 spawn rolls, with a 30 min cooldown.
-  - Income needs a contained, stable chamber with hands-on maintenance, and nothing accrues offline.
-- **Prices are unchanged** (as briefed). Credits will pile up for owners of these species because the most expensive item is 15,000 CR. A balance pass before release must add sinks or scale high-tier income (KNOWN_ISSUES #50).
+- **Rarity (Phase 7E):** Legendary and Mythic cooldowns count only eligible exploration time (in the zone 30 s or more and moving), run faster with more eligible explorers, and start part-way on a new server. Each player meets the Eclipse about every 75–80 minutes and the Unknown about every 4–5 hours, in a server of any size.
+- **Upkeep:** income needs a contained, stable chamber with hands-on maintenance, and nothing accrues offline.
+- **Sinks (Phase 7E):** six upgrades up to 120,000 CR and 15 Applied Research levels (up to 14.4 million CR). Duplicates earn less, and the research bonus is capped at +30 %, so endgame income levels off near 7,700 CR/min (docs/BALANCE_REPORT.md).
 
 ## World events (approved for Phase 7D prototype)
 
@@ -207,7 +216,7 @@ One currency, **Research Credits (CR)**, earned only through play. No Robux, gam
 - **Fair to newcomers:** players below rank 2 or still in the tutorial are never pressured by an event, and their chambers are left alone.
 - **Scales with the group:** targets grow with the number of players and stay finishable solo.
 - **Rewards:** 300–1,500 CR plus XP, more for larger contributions (capped). A failed event pays a quarter, a cancelled one nothing.
-- **Endgame inflation:** a player who joins every event earns at most about 7,000 CR per hour from them, small next to high-tier income (KNOWN_ISSUES #50). Prices are unchanged.
+- **Endgame inflation:** a player who joins every event earns at most about 7,000 CR per hour from them, about 6 % of one Unknown's income since Phase 7E.
 
 ## Open questions (TBD)
 
@@ -217,7 +226,7 @@ One currency, **Research Credits (CR)**, earned only through play. No Robux, gam
 - Capture mechanics and equipment.
 - Transport mechanics (carrying, vehicles, risk during transport).
 - Containment requirements and how they are met.
-- Long-term economy beyond Phase 5 (more upgrades, sinks, what carries over between sessions).
+- Long-term goals beyond Applied Research (ranks 7–10, other sinks; BALANCE_REPORT E6).
 - Co-operation and competition between players in the same server.
 - What further expansions exist and how they are unlocked.
 - Whether players may enter other players' facilities (currently anyone can walk in; only modification is owner-only).
@@ -236,6 +245,7 @@ One currency, **Research Credits (CR)**, earned only through play. No Robux, gam
 | 2026-12-10 | Phase 7C: Site Zero, CTU-009 The Eclipse, CTU-010 The Unknown, high-tier income. |
 | 2026-12-10 | Phase 7D: world events (Power Failure, Containment Crisis, Anomalous Surge, Reality Collapse). |
 | 2026-12-10 | Phase 7E: balance measured; proposals in docs/BALANCE_REPORT.md (not applied). No design values changed. |
+| 2026-12-10 | Phase 7E Part 2: approved balance applied: Transfer to the Archive, new income rates, duplicate research, six upgrades, Applied Research, chambers E/F, active Legendary/Mythic cooldowns, fixed tier shares. |
 | 2026-12-07 | Added hub world and starting facility (Phase 2 brief). |
 | 2026-12-07 | Added the Blackwood Exclusion Zone, first three anomalies and capture (Phase 3 brief). |
 | 2026-12-07 | Added containment, stability and breaches (Phase 4 brief). |

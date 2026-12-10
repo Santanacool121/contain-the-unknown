@@ -412,6 +412,9 @@ local function buildCard(slot: string, order: number)
 	c.Name = line("Anomaly", 18, Theme.TextSize.Body + 2, Theme.Fonts.Strong)
 	c.Class = line("Class", 40, Theme.TextSize.Small)
 	c.Class.TextColor3 = C.Dim
+	c.Duplicate = line("Duplicate", 40, Theme.TextSize.Small, Theme.Fonts.Strong)
+	c.Duplicate.TextXAlignment = Enum.TextXAlignment.Right
+	c.Duplicate.TextColor3 = C.Warn
 	c.Bar = Components.progressBar(card, UDim2.new(1, 0, 0, 10), UDim2.fromOffset(0, 62))
 	c.Stability = line("Stability", 76, Theme.TextSize.Label, Theme.Fonts.Mono)
 	c.Income = line("Income", 76, Theme.TextSize.Label, Theme.Fonts.Mono)
@@ -453,12 +456,19 @@ local function renderDashboard()
 		end
 	end
 	for slot, c in cards do
-		if bySlot[slot] == nil and slot ~= "A" and slot ~= "B" then
+		if bySlot[slot] == nil and slot ~= "A" and slot ~= "B" then -- expansion chambers C-F
 			c.Frame:Destroy() -- facility changed
 			cards[slot] = nil
 		end
 	end
-	setIf(totalLabel, "Text", `RESEARCH INCOME  +{tonumber(latest and latest.IncomePerMinute) or 0} CR/MIN`)
+	local bonus = math.floor((tonumber(latest and latest.ResearchBonus) or 0) * 100 + 0.5)
+	setIf(
+		totalLabel,
+		"Text",
+		`RESEARCH INCOME  +{tonumber(latest and latest.IncomePerMinute) or 0} CR/MIN{if bonus > 0
+			then `  (+{bonus}% RESEARCH)`
+			else ""}`
+	)
 
 	local breaches, critical, needs = 0, 0, 0
 	for slot, c in cards do
@@ -468,6 +478,7 @@ local function renderDashboard()
 		local color = Theme.Status[status] or Theme.Status.Empty
 		c.Need = nil
 		if data.State == "Empty" or def == nil then
+			setIf(c.Duplicate, "Text", "")
 			setIf(c.Name, "Text", "EMPTY")
 			setIf(c.Name, "TextColor3", C.Faint)
 			setIf(c.Class, "Text", "Store a captured anomaly at the transfer terminal")
@@ -489,6 +500,14 @@ local function renderDashboard()
 			"Text",
 			`{string.upper(def.Rarity)}  /  DANGER {AnomalyDefinitions.dangerLabel(def.DangerLevel)}`
 		)
+		-- Phase 7E: duplicate research. The second specimen of a species earns x0.5,
+		-- the third x0.25; shown on the card so the lower income is never a surprise.
+		local duplicate = tonumber(data.Duplicate) or 1
+		if duplicate < 0.999 and data.State == "Contained" then
+			setIf(c.Duplicate, "Text", string.format("DUPLICATE  x%.2f INCOME", duplicate))
+		else
+			setIf(c.Duplicate, "Text", "")
+		end
 		local stability = math.clamp(tonumber(data.Stability) or 0, 0, 100)
 		c.Bar:Set(stability / 100, color)
 		setIf(c.Stability, "Text", `{stability}%  {string.upper(status)}`)

@@ -111,6 +111,7 @@ end
 local TIERS = {
 	Improved = { Stripe = rgb(80, 200, 255), Tip = "Improved Scanner" },
 	Advanced = { Stripe = rgb(190, 100, 255), Tip = "Advanced Scanner" },
+	Quantum = { Stripe = rgb(255, 215, 90), Tip = "Quantum Scanner" },
 }
 
 function ScannerTool.applyTier(tool: Tool, tier: string?)

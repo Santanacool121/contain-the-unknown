@@ -188,7 +188,7 @@ Progress is saved. In Studio (unpublished place) saves go to an in-memory develo
 
 ## Phase 7E: balance simulations and private alpha
 
-- Balance report and proposals: `docs/BALANCE_REPORT.md`. Re-run the simulations from the repository root (each takes a few minutes):
+- Balance report: `docs/BALANCE_REPORT.md` (Part 2 has the applied values and results). Re-run the simulations from the repository root (each takes a few minutes):
 
   ```powershell
   lune run tests/sim/run rarity
@@ -202,6 +202,7 @@ Progress is saved. In Studio (unpublished place) saves go to an in-memory develo
   lune run tests/sim/scaling
   ```
 
+- Part 2 Studio checks (debug hooks, server command bar): `CTU_EconomyDebug:Invoke("Buy", "<player>", "SixthChamber")` buys as the shop would; `CTU_ContainmentDebug:Invoke("Give", "<player>", "CTU-001")` adds a specimen to try **Transfer to Archive** in the cells window; `CTU_AnomalyDebug:Invoke("Cooldowns")` lists eligible explorers and the Legendary/Mythic cooldowns left.
 - Private alpha publishing steps: `docs/RELEASE_TESTING.md` section 1. Playtest checklist for testers: `docs/PLAYTEST_CHECKLIST.md`.
 
 ## Everyday commands

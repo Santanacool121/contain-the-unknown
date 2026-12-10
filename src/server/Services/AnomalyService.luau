@@ -52,6 +52,7 @@ local AnomaliesFolder = Server.Anomalies
 local AnomalyConfig = require(AnomaliesFolder.AnomalyConfig)
 local AnomalyModels = require(AnomaliesFolder.AnomalyModels)
 local AnomalySpawner = require(AnomaliesFolder.AnomalySpawner)
+local ZonePresence = require(AnomaliesFolder.ZonePresence)
 local AnomalyStateMachine = require(AnomaliesFolder.AnomalyStateMachine)
 local Common = require(AnomaliesFolder.Behaviors.Common)
 local Observation = require(AnomaliesFolder.Observation)
@@ -143,6 +144,7 @@ local zoneStates: { ZoneState } = {}
 local zoneByName: { [string]: ZoneState } = {}
 local folder: Folder
 local rng = Rng.new()
+local presence = ZonePresence.new(AnomalyConfig.Presence)
 local nextUid = 0
 local looks: { [Player]: Observation.LookReport } = {}
 local snapshots: { PlayerSnapshot } = {}
@@ -547,6 +549,7 @@ local function trySpawn(zs: ZoneState, now: number)
 		OccupiedPoints = occupied,
 		PlayerPositions = positions,
 		ZonePlayers = inZone,
+		EligiblePlayers = presence:Count(zs.Built.Name, now),
 	}
 	local def, point = spawner:Choose(now, state)
 	if def and point then
@@ -814,6 +817,11 @@ end
 
 local function tick(now: number)
 	snapshotPlayers()
+	local present = {}
+	for _, snap in snapshots do
+		table.insert(present, { Key = snap.Player, Zone = snap.Zone, Position = snap.Root })
+	end
+	presence:Sync(present, now)
 
 	for _, zs in zoneStates do
 		local occupied = false
@@ -871,6 +879,7 @@ function AnomalyService:Init(services: { [string]: any })
 				MaxActive = AnomalyConfig.ZoneMaxActive[built.Name] or AnomalyConfig.MaxActive,
 				RarityWeights = AnomalyConfig.RarityWeights,
 				PointCooldown = AnomalyConfig.PointCooldown,
+				ActiveCooldown = AnomalyConfig.ActiveCooldown,
 			}, defs, built.SpawnPoints, rng),
 			LastPlayerAt = -math.huge,
 			NextSpawnCheck = 0,
@@ -918,6 +927,24 @@ local function createDebugHook()
 			end
 			spawnAnomaly(def, point, os.clock(), pointZone)
 			return "ok"
+		elseif command == "Cooldowns" then
+			-- Phase 7E: active (eligible-time) cooldowns and eligible players per zone.
+			local out = {}
+			local now = os.clock()
+			for _, zs in zoneStates do
+				local parts = {}
+				for _, def in AnomalyDefinitions.List do
+					local left = zs.Spawner:ActiveCooldownLeft(def.Id)
+					if left > 0 then
+						table.insert(parts, string.format("%s %.0fs", def.Key, left))
+					end
+				end
+				table.insert(
+					out,
+					`{zs.Built.Name}: eligible {presence:Count(zs.Built.Name, now)}; {table.concat(parts, ", ")}`
+				)
+			end
+			return table.concat(out, "\n")
 		elseif command == "List" then
 			local out = {}
 			for uid, r in records do

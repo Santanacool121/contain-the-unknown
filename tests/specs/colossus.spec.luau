@@ -56,7 +56,7 @@ return function(ctx)
 			Test.eq(#COLOSSUS.Spawn.Zones, 1)
 			Test.eq(COLOSSUS.Spawn.Zones[1], "HollowMines")
 			Test.eq(COLOSSUS.Capture.ScannerTier, 2)
-			Test.eq(EconomyConfig.Income.Colossus, 1000)
+			Test.eq(EconomyConfig.Income.Colossus, 750) -- Phase 7E approved rate (was 1,000)
 			Test.truthy(COLOSSUS.MoveSpeed * t.ChaseSpeed < WALK_SPEED * 0.5, "slower than half a walking player")
 		end)
 
@@ -279,8 +279,8 @@ return function(ctx)
 	Test.describe("The Echo, final part", function()
 		local et = ECHO.Tuning
 
-		Test.it("earns 750 CR/min", function()
-			Test.eq(EconomyConfig.Income.Echo, 750)
+		Test.it("earns 600 CR/min (Phase 7E approved rate, was 750)", function()
+			Test.eq(EconomyConfig.Income.Echo, 600)
 		end)
 
 		Test.it("escaped, it keeps throwing false signals and never hides again", function()

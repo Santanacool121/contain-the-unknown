@@ -25,7 +25,9 @@
 --     event with Recapture = true and the service returns it to its owner's chamber
 --   * progress is kept for ProgressResetAfter seconds after everyone lets go
 
-local Equipment = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared").Equipment)
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local AnomalyDefinitions = require(Shared.Anomalies.AnomalyDefinitions)
+local Equipment = require(Shared.Equipment)
 local CaptureInventory = require(script.Parent.CaptureInventory)
 
 type ScannerConfig = typeof(Equipment.Scanner)
@@ -108,6 +110,7 @@ export type Manager = typeof(setmetatable(
 		_cooldownUntil: { [any]: number },
 		_disruptedUntil: { [any]: number },
 		_channelMultiplier: { [any]: number },
+		_rangeBonus: { [any]: { Multiplier: number, Rarities: { [string]: boolean } } },
 	},
 	CaptureManager
 ))
@@ -130,11 +133,36 @@ function CaptureManager.new(
 		_cooldownUntil = {},
 		_disruptedUntil = {},
 		_channelMultiplier = {},
+		_rangeBonus = {},
 	}, CaptureManager)
 end
 
-local function inRange(self: Manager, player: PlayerInfo, anomaly: AnomalyInfo): boolean
-	return (player.Position - anomaly.Position).Magnitude <= anomaly.Capture.MaxRange + self.Scanner.RangeTolerance
+local function inRange(self: Manager, key: any, player: PlayerInfo, anomaly: AnomalyInfo): boolean
+	local range = anomaly.Capture.MaxRange
+	-- Phase 7E (Quantum Scanner): a longer reach for some rarities, own scanner only.
+	local bonus = self._rangeBonus[key]
+	if bonus and not anomaly.Recapture then
+		local def = AnomalyDefinitions.get(anomaly.AnomalyId)
+		if def and bonus.Rarities[def.Rarity] then
+			range *= bonus.Multiplier
+		end
+	end
+	return (player.Position - anomaly.Position).Magnitude <= range + self.Scanner.RangeTolerance
+end
+
+-- Phase 7E: capture range x `multiplier` for anomalies of `rarities` (Quantum
+-- Scanner). Multiplier 1 (or no rarities) clears it.
+function CaptureManager.SetRangeMultiplier(self: Manager, key: any, multiplier: number, rarities: { string })
+	assert(multiplier >= 1 and multiplier <= 2, "range multiplier must be in [1, 2]")
+	if multiplier == 1 or #rarities == 0 then
+		self._rangeBonus[key] = nil
+		return
+	end
+	local set = {}
+	for _, r in rarities do
+		set[r] = true
+	end
+	self._rangeBonus[key] = { Multiplier = multiplier, Rarities = set }
 end
 
 -- Capture time multiplier for one player (scanner upgrades, 0 < m <= 1).
@@ -238,7 +266,7 @@ function CaptureManager.CanStart(self: Manager, key: any, uid: string, now: numb
 			return false, "InventoryFull"
 		end
 	end
-	if not inRange(self, player, anomaly) then
+	if not inRange(self, key, player, anomaly) then
 		return false, "OutOfRange"
 	end
 	if anomaly.Capture.RequiresLineOfSight and not self._world.hasLineOfSight(key, uid) then
@@ -349,7 +377,7 @@ local function failureReason(self: Manager, session: Session, now: number): stri
 	if anomaly == nil or not anomaly.Capturable or self._claimed[session.Uid] then
 		return "Unavailable"
 	end
-	if not inRange(self, player, anomaly) then
+	if not inRange(self, session.Key, player, anomaly) then
 		return "OutOfRange"
 	end
 	local grace = self.Scanner.SightGrace
@@ -498,6 +526,7 @@ function CaptureManager.RemovePlayer(self: Manager, key: any)
 	self._cooldownUntil[key] = nil
 	self._disruptedUntil[key] = nil
 	self._channelMultiplier[key] = nil
+	self._rangeBonus[key] = nil
 	self.Inventory:Clear(key)
 end
 

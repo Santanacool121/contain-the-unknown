@@ -28,6 +28,26 @@ local AnomalyConfig = {
 	RarityWeights = { Common = 70, Uncommon = 22, Rare = 8, Epic = 3, Legendary = 1, Mythic = 0.3 },
 	PointCooldown = 30, -- seconds a spawn point rests after use
 
+	-- Phase 7E (approved R3/R4, docs/BALANCE_REPORT.md): Legendary and Mythic respawn
+	-- cooldowns count only eligible exploration time (ZonePresence below), run faster
+	-- with more eligible players in the zone, and start part-way on a new server.
+	ActiveCooldown = table.freeze({
+		Tiers = table.freeze({ Legendary = true, Mythic = true }),
+		PerExtraPlayer = 1,
+		MaxScale = 8,
+		Jitter = 0.2,
+		InitialMin = 0.5,
+		InitialMax = 1.0,
+		MaxStep = 10,
+	}),
+	-- Who counts as an eligible explorer (Anomalies/ZonePresence).
+	Presence = table.freeze({
+		MinDwell = 30,
+		ActivityWindow = 120,
+		MinTravel = 24,
+		SampleEvery = 5,
+	}),
+
 	-- Cleanup.
 	IdleDespawnAfter = 120, -- dormant this long -> removed (frees the slot for a fresh spawn)
 	EmptyZoneDespawnAfter = 60, -- zone empty of players this long -> every anomaly removed

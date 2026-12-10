@@ -69,12 +69,13 @@ export type Stat = {
 	Encounters: number, -- different individuals scanned
 	Captures: number, -- wild captures
 	Contained: number, -- times stored in a chamber
+	Archived: number?, -- Phase 7E: specimens transferred to the archive
 	FirstSeen: number, -- os.time() of the first discovery (0 = unknown)
 }
 
 local Progression = {}
 Progression.__index = Progression
-Progression.StatFields = table.freeze({ "Encounters", "Captures", "Contained" })
+Progression.StatFields = table.freeze({ "Encounters", "Captures", "Contained", "Archived" })
 Progression.MaxStat = 1e6
 
 export type Progression = typeof(setmetatable(
@@ -209,7 +210,7 @@ end
 local function statOf(profile: Profile, anomalyId: string): Stat
 	local stat = profile.Stats[anomalyId]
 	if stat == nil then
-		stat = { Encounters = 0, Captures = 0, Contained = 0, FirstSeen = 0 }
+		stat = { Encounters = 0, Captures = 0, Contained = 0, Archived = 0, FirstSeen = 0 }
 		profile.Stats[anomalyId] = stat
 	end
 	return stat
@@ -237,7 +238,7 @@ function Progression.RecordStat(
 		profile.Encountered[seenKey] = true
 	end
 	local stat = statOf(profile, anomalyId)
-	local current: number = (stat :: any)[field];
+	local current: number = (stat :: any)[field] or 0
 	(stat :: any)[field] = math.min(current + 1, Progression.MaxStat)
 	if stat.FirstSeen == 0 and wallTime then
 		stat.FirstSeen = math.floor(wallTime)

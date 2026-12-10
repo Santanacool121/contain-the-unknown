@@ -9,9 +9,21 @@
 --   * the spawn point is in the type's zone, shares a tag with it, is not occupied,
 --     its own cooldown has passed, and no player is within the type's MinPlayerDistance
 --   * the point meets the type's Spawn.Conditions (light level, depth into the zone)
--- Choose picks a rarity tier by weight among tiers with an eligible type, then a type
--- of that tier (evenly), then a random valid point. Sharing a tier's weight between
--- its types keeps Commons as common when more Uncommon or Rare species are added.
+-- Choose picks a rarity tier by weight among the tiers the zone has species of, then
+-- a type of that tier (evenly), then a random valid point. Sharing a tier's weight
+-- between its types keeps Commons as common when more Uncommon or Rare species are
+-- added.
+--
+-- Phase 7E (approved balance pass, docs/BALANCE_REPORT.md):
+--   * Tier weights are fixed per zone. A tier whose species are all capped or on
+--     cooldown keeps its share: that check spawns nothing, instead of handing the
+--     roll to the rarer tiers (which made Blackwood 35 % Rare against an 8 % weight).
+--   * Active cooldowns (Config.ActiveCooldown, Legendary and Mythic): the respawn
+--     cooldown runs only while eligible players are in the zone (state.EligiblePlayers,
+--     see ZonePresence), faster with more of them (x min(MaxScale, 1 + PerExtraPlayer
+--     x (players - 1))), with a random upward Jitter, and a fresh server starts it
+--     part-way (InitialMin..InitialMax), so hopping servers or waiting outside the
+--     zone never makes these species come sooner.
 
 local AnomalyDefinitions =
 	require(game:GetService("ReplicatedStorage"):WaitForChild("Shared").Anomalies.AnomalyDefinitions)
@@ -28,11 +40,22 @@ export type SpawnPoint = {
 	Depth: number?, -- studs from the zone entrance
 }
 
+export type ActiveCooldownConfig = {
+	Tiers: { [string]: boolean }, -- rarities whose cooldown is an active cooldown
+	PerExtraPlayer: number, -- speed-up per eligible player beyond the first
+	MaxScale: number, -- never faster than this
+	Jitter: number, -- a cooldown is RespawnCooldown x (1 + random 0..Jitter)
+	InitialMin: number, -- a new server starts with RespawnCooldown x random(InitialMin, InitialMax) left
+	InitialMax: number,
+	MaxStep: number, -- seconds counted at most between two checks (gaps are not eligible time)
+}
+
 export type Config = {
 	Zone: string,
 	MaxActive: number,
 	RarityWeights: { [string]: number },
 	PointCooldown: number, -- seconds a point stays unused after a spawn there
+	ActiveCooldown: ActiveCooldownConfig?, -- Phase 7E (nil: plain wall-clock cooldowns)
 }
 
 -- What is alive right now, supplied by the caller each time.
@@ -42,6 +65,7 @@ export type WorldState = {
 	OccupiedPoints: { [string]: boolean },
 	PlayerPositions: { Vector3 },
 	ZonePlayers: number?, -- Phase 7C: players inside this zone right now (MinZonePlayers)
+	EligiblePlayers: number?, -- Phase 7E: active players in the zone (ZonePresence); default ZonePlayers
 }
 
 local AnomalySpawner = {}
@@ -57,6 +81,9 @@ export type Spawner = typeof(setmetatable(
 		_defReadyAt: { [string]: number },
 		_rng: Rng.Rng,
 		_weightMultipliers: { [string]: number }?,
+		_zoneTiers: { [string]: boolean },
+		_activeLeft: { [string]: number },
+		_lastAdvance: number?,
 	},
 	AnomalySpawner
 ))
@@ -68,6 +95,18 @@ function AnomalySpawner.new(config: Config, defs: { Definition }, points: { Spaw
 		assert(byId[point.Id] == nil, `duplicate spawn point {point.Id}`)
 		byId[point.Id] = point
 	end
+	-- Tiers the zone has species of (their weight is always in the roll).
+	local zoneTiers = {}
+	local activeLeft = {}
+	local active = config.ActiveCooldown
+	for _, def in defs do
+		if table.find(def.Spawn.Zones, config.Zone) then
+			zoneTiers[def.Rarity] = true
+			if active and active.Tiers[def.Rarity] then
+				activeLeft[def.Id] = def.Spawn.RespawnCooldown * rng:range(active.InitialMin, active.InitialMax)
+			end
+		end
+	end
 	return setmetatable({
 		Config = config,
 		_defs = defs,
@@ -77,7 +116,47 @@ function AnomalySpawner.new(config: Config, defs: { Definition }, points: { Spaw
 		_defReadyAt = {},
 		_rng = rng,
 		_weightMultipliers = nil,
+		_zoneTiers = zoneTiers,
+		_activeLeft = activeLeft,
+		_lastAdvance = nil,
 	}, AnomalySpawner)
+end
+
+-- Phase 7E: how much faster active cooldowns run with `players` eligible players.
+function AnomalySpawner.scaleFor(active: ActiveCooldownConfig, players: number): number
+	if players <= 0 then
+		return 0
+	end
+	return math.min(active.MaxScale, 1 + active.PerExtraPlayer * (players - 1))
+end
+
+local function isActive(self: Spawner, def: Definition): boolean
+	local active = self.Config.ActiveCooldown
+	return active ~= nil and active.Tiers[def.Rarity] == true
+end
+
+-- Runs active cooldowns forward to `now` (called once per spawn check, from Choose).
+function AnomalySpawner.Advance(self: Spawner, now: number, state: WorldState)
+	local active = self.Config.ActiveCooldown
+	local last = self._lastAdvance
+	self._lastAdvance = now
+	if active == nil or last == nil then
+		return
+	end
+	local dt = math.clamp(now - last, 0, active.MaxStep)
+	local players = state.EligiblePlayers or state.ZonePlayers or 0
+	local step = dt * AnomalySpawner.scaleFor(active, players)
+	if step <= 0 then
+		return
+	end
+	for id, left in self._activeLeft do
+		self._activeLeft[id] = math.max(0, left - step)
+	end
+end
+
+-- Seconds of eligible single-player time left on an active cooldown (0 = ready).
+function AnomalySpawner.ActiveCooldownLeft(self: Spawner, defId: string): number
+	return self._activeLeft[defId] or 0
 end
 
 local function hasAny(list: { string }, wanted: { string }): boolean
@@ -125,6 +204,9 @@ function AnomalySpawner.Validate(
 	if now < (self._defReadyAt[defId] or -math.huge) then
 		return false, "type on cooldown"
 	end
+	if (self._activeLeft[defId] or 0) > 0 then
+		return false, "type on cooldown"
+	end
 	if point.Zone ~= self.Config.Zone or not table.find(def.Spawn.Zones, point.Zone) then
 		return false, "wrong zone"
 	end
@@ -162,6 +244,7 @@ end
 
 -- Picks a type and a point, or nil if nothing may spawn now.
 function AnomalySpawner.Choose(self: Spawner, now: number, state: WorldState): (Definition?, SpawnPoint?)
+	self:Advance(now, state)
 	local validPoints: { [string]: { SpawnPoint } } = {}
 	local byTier: { [string]: { string } } = {}
 	for _, def in self._defs do
@@ -183,13 +266,18 @@ function AnomalySpawner.Choose(self: Spawner, now: number, state: WorldState): (
 			table.insert(byTier[def.Rarity], def.Id)
 		end
 	end
+	-- Phase 7E: every tier the zone has keeps its weight; a roll that lands on a tier
+	-- with nothing eligible right now spawns nothing this check.
 	local tierWeights: { [string]: number } = {}
 	local multipliers = self._weightMultipliers
-	for tier in byTier do
-		tierWeights[tier] = self.Config.RarityWeights[tier] * (if multipliers then multipliers[tier] or 1 else 1)
+	for tier in self._zoneTiers do
+		local weight = (self.Config.RarityWeights[tier] or 0) * (if multipliers then multipliers[tier] or 1 else 1)
+		if weight > 0 then
+			tierWeights[tier] = weight
+		end
 	end
 	local tier = self._rng:weighted(tierWeights)
-	if tier == nil then
+	if tier == nil or byTier[tier] == nil then
 		return nil, nil
 	end
 	local defId = self._rng:pick(byTier[tier])
@@ -220,7 +308,14 @@ end
 -- Record that an anomaly of this type left the world (captured or cleaned up).
 function AnomalySpawner.MarkRemoved(self: Spawner, defId: string, now: number)
 	local def = findDef(self, defId)
-	if def then
+	if def == nil then
+		return
+	end
+	local active = self.Config.ActiveCooldown
+	if active and isActive(self, def) then
+		-- Eligible time, never shorter than RespawnCooldown for one player.
+		self._activeLeft[defId] = def.Spawn.RespawnCooldown * (1 + self._rng:next() * active.Jitter)
+	else
 		self._defReadyAt[defId] = now + def.Spawn.RespawnCooldown
 	end
 end

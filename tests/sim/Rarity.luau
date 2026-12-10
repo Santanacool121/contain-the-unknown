@@ -61,6 +61,11 @@ function Rarity.run(env, opts)
 		MaxActive = AnomalyConfig.ZoneMaxActive[zone] or AnomalyConfig.MaxActive,
 		RarityWeights = opts.RarityWeights or AnomalyConfig.RarityWeights,
 		PointCooldown = AnomalyConfig.PointCooldown,
+		-- Phase 7E active cooldowns (opts.ActiveCooldown = false turns them off). The
+		-- simulated players keep walking, so every one of them is eligible.
+		ActiveCooldown = if opts.ActiveCooldown == false
+			then nil
+			else opts.ActiveCooldown or AnomalyConfig.ActiveCooldown,
 	}, defs, points, Rng.new(opts.Seed + 7919))
 	local defById = {}
 	for _, d in defs do
@@ -164,6 +169,7 @@ function Rarity.run(env, opts)
 				OccupiedPoints = occupied,
 				PlayerPositions = positions,
 				ZonePlayers = #players,
+				EligiblePlayers = #players,
 			}
 			local d, point = spawner:Choose(t, state)
 			if d then

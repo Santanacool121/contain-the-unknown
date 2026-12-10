@@ -40,13 +40,20 @@ return function(ctx)
 	end
 
 	-- Keeps spawning until Choose refuses, recording each spawn like AnomalyService does.
+	-- Phase 7E: a check whose rarity roll lands on a tier with nothing eligible spawns
+	-- nothing (fixed tier shares), so "refuses" means 60 refusals in a row.
 	local function fill(spawner, state, now)
-		local spawned = 0
-		for _ = 1, 100 do
+		local spawned, refusals = 0, 0
+		for _ = 1, 1000 do
 			local def, point = spawner:Choose(now, state)
 			if def == nil then
-				break
+				refusals += 1
+				if refusals >= 60 then
+					break
+				end
+				continue
 			end
+			refusals = 0
 			Test.truthy(spawner:Validate(def.Id, point.Id, now, state), "choice passes validation")
 			spawner:MarkSpawned(point.Id, now)
 			state.ActiveByDef[def.Id] = (state.ActiveByDef[def.Id] or 0) + 1

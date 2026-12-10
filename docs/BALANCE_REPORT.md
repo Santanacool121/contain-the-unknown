@@ -1,14 +1,83 @@
 # Balance Report — Phase 7E (2026-12-10)
 
-Economy and rarity analysis for the private alpha. **Everything under "Proposal" is a proposal only: no price, income rate or spawn rule in the game has changed.** Each numbered item needs the project owner's approval before it is implemented (see "Approval list" at the end).
+Economy and rarity analysis for the private alpha.
+
+**Status (Part 2, 2026-12-10):** E1–E5 and R1–R4 were approved and are now in the game, together with the R5 fix. The section below gives the applied values and the new simulation results. Sections 1–3 further down are the Part 1 analysis of the old rules, kept for comparison; their "Proposal" headings describe what was proposed then.
 
 The figures come from two simulations that run the game's real modules and data:
 
 - `lune run tests/sim/run rarity`: spawns and meetings per zone, 1 and 8 players.
-- `lune run tests/sim/run progression`: a fresh player over 25 hours of play.
-- `lune run tests/sim/scaling`: proposed Site Zero cooldowns with 1–8 players.
+- `lune run tests/sim/run progression`: a fresh player over 50 hours of play, 1 and 8 players (Part 1: 25 hours).
+- `lune run tests/sim/scaling [hours]`: Site Zero Legendary/Mythic intervals with 1–8 players, live rules.
 
-`tests/specs/phase7e.spec` keeps the simulations working.
+`tests/specs/phase7e.spec` keeps the simulations working; `tests/specs/phase7e2.spec` tests the applied rules.
+
+## Part 2 — approved values, applied and re-simulated
+
+### What is in the game now
+
+| # | Item | Applied |
+| --- | --- | --- |
+| E1 | Transfer to the Archive | Inventory window → **TRANSFER TO ARCHIVE…** → confirmation naming the specimen, its id and rarity, stating it is permanent, pays nothing and keeps the discovery record. Server checks: profile loaded, specimen held in the inventory (not a chamber), confirmed id matches, no capture in progress, player on their own facility plot. The uid is retired on the server, so it cannot be re-added, restored or claimed. Adds 1 to the species' `Archived` statistic. |
+| E2 | Income | Echo **600**, Colossus **750**, Eclipse **1,200**, Unknown **2,000** CR/min. |
+| E3 | Duplicate research | The n-th specimen of a species earns ×0.5^(n−1). The most stable specimen gets the full rate. Each dashboard card shows "DUPLICATE ×0.50 INCOME". |
+| E4 | Six upgrades | Inventory Expansion II 20,000 (12 cells), Quantum Scanner 40,000 (channel ×0.60, capture range ×1.25 for Legendary/Mythic), Containment Grade II 30,000 (drain ×0.80), Fifth Chamber 60,000, Containment Grade III 80,000 (every need interval ×1.25), Sixth Chamber 120,000. |
+| E5 | Applied Research | 15 levels, +2 % research income each. Level 1 needs the Fourth Chamber and costs 20,000; each level costs ×1.6 the last (14.4 million for level 15, 38.4 million for all). The total bonus is **capped at +30 %** (`MaxResearchBonus`), so levels never compound beyond that. |
+| — | Facility space | Chambers E and F in the east wing (turned 90°). Two other changes keep a six-chamber facility at 502–514 parts, inside the existing 520 budget: the cell hazard border is now one strip, and the decorative brace bolts are gone. The base facility dropped from 312 to 296 parts. Saves already listed slots A–F as valid, so no migration is needed. |
+| R1 | Eclipse cooldown | **3,600 s** of eligible exploration time. |
+| R2 | Unknown cooldown | **10,800 s** of eligible time, spawn roll **0.75** (proposed: 14,400 s, roll 0.25 unchanged). See "Changes from the proposal". |
+| R3 | Active cooldowns | Legendary and Mythic cooldowns advance only while eligible players are in the zone. They count at most 10 s between two spawn checks, so a server pause or an empty zone never counts. A new server starts each at 50–100 % of its cooldown, so server hopping finds nothing ready. Each new cooldown is ×1.0–1.2 (random) of the base. |
+| R4 | Player scaling | Cooldowns run ×(1 + 1 × (eligible players − 1)), capped at ×8 (proposed: +0.5 per player, cap ×4). Eligible means 30 s in the zone and 24 studs of movement in the last 120 s (`ZonePresence`), so idle or parked players and zone hoppers do not count. |
+| R5 | Tier shares | Each zone's tier weights stay fixed. A roll on a tier whose species are all capped or cooling spawns nothing that check, instead of passing the roll to rarer tiers. |
+
+### Changes from the proposal (please review)
+
+- **R4 is linear, not capped at ×4.** In the agent model each spawn is met by about one player, so a player's encounter rate is roughly the zone rate ÷ players. With the proposed scaling, 8 players each met the Eclipse every 2.5 h and the Unknown every 15 h, outside the targets. Linear scaling keeps each player's rate the same in a server of any size. It is also what stops alts paying off: an extra account speeds up the zone but not its owner's own encounters.
+- **R2 is 3 h with a 0.75 roll.** Even with linear scaling, 8 players met the Unknown every 6–8.7 h with the 0.25 roll, because the roll adds a fixed delay after the cooldown that does not shrink with players. The existing test keeps the roll below 1.
+
+### Results (live values)
+
+**Legendary and Mythic** (`lune run tests/sim/scaling 80`, 3 seeds × 80 h of Site Zero time):
+
+| Players in Site Zero | Eclipse appears (zone) | Eclipse, each player meets it | Unknown appears (zone) | Unknown, each player meets it |
+| --- | --- | --- | --- | --- |
+| 1 | every 71 min | every 81 min | every 3.5 h | every 3.8 h |
+| 2 | every 36 min | every 73 min | every 1.8 h | every 3.6 h |
+| 4 | every 19 min | every 76 min | every 1.0 h | every 3.8 h |
+| 8 | every 11 min | every 82 min | every 0.7 h | every 5.1 h |
+
+Targets: Legendary every 45–120 eligible minutes and Mythic every 3–6 eligible hours. All four player counts are inside both. The shorter rarity run (30 h) gives Eclipse every 1.3 / 1.4 h and the Unknown every 3.5 / 5.5 h for 1 / 8 players.
+
+**Other zones** (R5; meetings for one player):
+- Blackwood Rares are now met every 32–40 min (Part 1: 20–25 min). Rares are 26 % of spawns, down from 35 %. The rest of that share is Commons left uncaptured and still alive; per roll, the Rare tier is exactly its 8 % weight (tested).
+- Hollow Mines Epics: Colossus every 1.9 h and Echo every 1.2 h solo (Part 1: 43 / 46 min).
+
+**Progression** (`lune run tests/sim/run progression`, 50 h, 3 seeds each):
+
+| Run | Earned by 50 h | Balance at 50 h | Chamber income / min at 50 h | Upgrades not bought (cost) | Last purchase | Inventory locked |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 player | 19.0–20.3 M | 3.6–4.9 M | 7,749 | 2 (23.4 M) | Applied Research 13 at 39.5–42.2 h | never |
+| 8 players | 13.6–17.6 M | 1.0–3.9 M | 7,623–7,749 | 2–3 (23.4–29.0 M) | Applied Research 12–13 at 41.6–47.9 h | never |
+
+Milestones, 1 player (8 players are 10–30 % later):
+
+| Play time | Earned | Chamber income / min | Research bonus | Upgrades left |
+| --- | --- | --- | --- | --- |
+| 1 h | 33–40 k | 525–858 | 0 % | 24–25 |
+| 3 h | 179–271 k | 1,237–2,366 | +4–6 % | 15–17 |
+| 10 h | 1.6–2.3 M | 4,948–6,496 | +14–16 % | 7–8 |
+| 25 h | 7.6–8.9 M | 7,503 | +22 % | 4 |
+| 50 h | 19.0–20.3 M | 7,749 | +26 % | 2 |
+
+- **Inflation is contained.** Chamber income levels off at about 7,700 CR/min (six chambers, duplicates halved, research bonus capped at +30 %). Part 1's old rules reached 4,150–10,750 CR/min by 10 h and kept climbing as Eclipses and Unknowns piled up.
+- **Something to buy throughout.** The fixed catalogue (14 items) is done by 4.7–6.2 h solo (6.0–7.5 h with 8 players). Applied Research then gives a purchase every 1–12 h up to 50 h. Levels 14–15 stay out of reach at 50 h; they are the long-tail goal.
+- **No lock-up.** "Inventory locked" was 0 in every run: specimens that would never be stored go to the archive.
+- **Waiting.** From about 20 h a solo player has nothing new to discover. Play is then earning toward the next research level (30–33 h of the 50 is "waiting" in the model). This is the remaining design gap; ranks 7–10 and other goals (E6) are not approved.
+
+### Verified
+
+- `tests/specs/phase7e2.spec`, 27 tests: archive rules and the CaptureService handler; archive statistics and saves; chambers E/F and save slots; duplicate income and the research cap; Applied Research order and prices; the six upgrades' effects; the Quantum range; R1–R5; ZonePresence.
+- Studio (single player): bought all six upgrades and Applied Research 1–3 at the listed prices; chambers E and F built; a Blob in A and a Blob in E showed ×0.50 on the E card and 95.4 CR/min in total (60 × 1.5 × 1.06); the archive dialog named the Watcher and its rarity, removing it paid nothing, and the cells window showed 0/12; a new server started the cooldowns part-way (Eclipse 2,628 s, Unknown 6,445 s left).
 
 ## How the simulations work
 
@@ -220,7 +289,7 @@ Meetings per player hour, inside each zone. "Every" is the average gap between m
 
 ## Approval list
 
-Nothing below is applied. Please approve, change or reject each item:
+Part 1 list. **E1–E5 and R1–R4 were approved and applied in Part 2, and R5 was implemented.** E6 (other sinks) and ranks 7–10 are still open. See "Changes from the proposal" for R2 and R4.
 
 | # | Item | Kind | Risk |
 | --- | --- | --- | --- |

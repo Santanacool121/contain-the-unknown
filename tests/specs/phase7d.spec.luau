@@ -854,7 +854,9 @@ return function(ctx)
 					unknownPerHour
 				)
 			)
-			Test.truthy(eventPerHour < unknownPerHour * 0.05, "under 5% of one Unknown's income")
+			-- Phase 7E: the approved income pass cut the Unknown to 2,000 CR/min, so the
+			-- unchanged event ceiling is now about 6% of it (was 2%); still small.
+			Test.truthy(eventPerHour < unknownPerHour * 0.10, "under 10% of one Unknown's income")
 			Test.truthy(maxPerRun <= 3000, "no single run pays more than 3,000 CR")
 		end)
 
@@ -871,8 +873,8 @@ return function(ctx)
 			Test.eq(prices.BackupPower, 7500)
 			Test.eq(prices.ThirdChamber, 10000)
 			Test.eq(prices.FourthChamber, 25000)
-			Test.eq(EconomyConfig.Income.Eclipse, 2500)
-			Test.eq(EconomyConfig.Income.Unknown, 5000)
+			Test.eq(EconomyConfig.Income.Eclipse, 1200) -- Phase 7E approved rate (was 2,500)
+			Test.eq(EconomyConfig.Income.Unknown, 2000) -- Phase 7E approved rate (was 5,000)
 		end)
 	end)
 end

@@ -10,7 +10,8 @@
 --   Research    { Xp, Discovered = { anomaly ids }, Contained = { anomaly keys },
 --                 Contracts = { [id] = { Progress, Done, Counted = { uids } } },
 --                 ResearchCarry, Helped = { uids },
---                 Stats = { [anomaly id] = { Encounters, Captures, Contained, FirstSeen } } }
+--                 Stats = { [anomaly id] = { Encounters, Captures, Contained, Archived, FirstSeen } } }
+--               Archived (Phase 7E) is optional too: missing means 0.
 --               Stats was added in Phase 7A as an optional field: older Version 1
 --               profiles simply have none (reconcile fills it in), so no version bump
 --               or migration is needed and saved anomaly ids are unchanged.
@@ -37,7 +38,7 @@ local DataConfig = require(script.Parent.DataConfig)
 local ProfileSchema = {}
 
 ProfileSchema.Version = 1
-ProfileSchema.Slots = table.freeze({ "A", "B", "C", "D" })
+ProfileSchema.Slots = table.freeze({ "A", "B", "C", "D", "E", "F" }) -- E, F: Phase 7E
 
 ProfileSchema.SettingsSpec = table.freeze({
 	ReduceMotion = { Type = "boolean", Default = false },
@@ -284,6 +285,7 @@ function ProfileSchema.reconcile(data: { [string]: any }, catalog: Catalog): ({ 
 			Encounters = int(stat.Encounters, 0, 0, 1e6),
 			Captures = int(stat.Captures, 0, 0, 1e6),
 			Contained = int(stat.Contained, 0, 0, 1e6),
+			Archived = int(stat.Archived, 0, 0, 1e6), -- Phase 7E (optional, defaults to 0)
 			FirstSeen = int(stat.FirstSeen, 0, 0, 2 ^ 40),
 		}
 	end

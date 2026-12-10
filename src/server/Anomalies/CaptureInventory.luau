@@ -16,6 +16,10 @@ export type Item = {
 local CaptureInventory = {}
 CaptureInventory.__index = CaptureInventory
 
+-- Phase 7E: a uid transferred to the archive. Gone for good: nothing (Add, Restore,
+-- RestoreSaved, Claim, Forget) can ever bring it back on this server.
+local ARCHIVED = table.freeze({ Archived = true })
+
 export type Inventory = typeof(setmetatable(
 	{} :: {
 		Capacity: number,
@@ -53,6 +57,9 @@ end
 
 -- Adds an item. Fails with "Full" or "Duplicate" (this Uid is already held by anyone).
 function CaptureInventory.Add(self: Inventory, owner: any, item: Item): (boolean, string?)
+	if self._holder[item.Uid] == ARCHIVED then
+		return false, "Archived"
+	end
 	if self._holder[item.Uid] ~= nil then
 		return false, "Duplicate"
 	end
@@ -110,6 +117,28 @@ function CaptureInventory.Take(self: Inventory, owner: any, uid: string): Item?
 	return nil
 end
 
+-- Phase 7E: Transfer to the Archive. Permanently removes one item the owner holds
+-- in their inventory (not one in a chamber) and retires its uid. Returns the item,
+-- or nil if the owner does not hold that uid in their inventory.
+function CaptureInventory.Archive(self: Inventory, owner: any, uid: string): Item?
+	local items = self._items[owner]
+	if items == nil or owner == nil or self._holder[uid] ~= owner then
+		return nil
+	end
+	for i, item in items do
+		if item.Uid == uid then
+			table.remove(items, i)
+			self._holder[uid] = ARCHIVED
+			return table.clone(item)
+		end
+	end
+	return nil
+end
+
+function CaptureInventory.IsArchived(self: Inventory, uid: string): boolean
+	return self._holder[uid] == ARCHIVED
+end
+
 -- Puts an item that was taken out with Take back into an inventory.
 -- Fails with "Full", or "NotStored" (that Uid was never taken out, or is already back).
 function CaptureInventory.Restore(self: Inventory, owner: any, item: Item): (boolean, string?)
@@ -144,7 +173,7 @@ function CaptureInventory.RestoreSaved(self: Inventory, owner: any, items: { Ite
 	local added = 0
 	for _, item in items do
 		local holder = self._holder[item.Uid]
-		if holder == nil or holder == STORED then
+		if holder == nil or holder == STORED then -- never ARCHIVED
 			table.insert(list, table.clone(item))
 			self._holder[item.Uid] = owner
 			added += 1

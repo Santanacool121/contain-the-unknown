@@ -82,6 +82,7 @@ local Keys = {
 		WorldEvent = "WorldEvent",
 		-- Containment chamber room: research income it earns now, credits per minute.
 		IncomeRate = "IncomeRate",
+		IncomeMultiplier = "IncomeMultiplier", -- Phase 7E: duplicate research factor (1, 0.5, 0.25...)
 		-- Room model built by an upgrade (expansion chamber).
 		Expansion = "Expansion",
 		-- Facility model: comma-separated ids of the facility upgrades its owner bought.

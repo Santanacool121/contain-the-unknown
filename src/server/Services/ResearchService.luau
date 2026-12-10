@@ -264,6 +264,13 @@ function ResearchService:ZoneEntered(player: Player, zoneName: string)
 end
 
 -- Phase 7D: XP from a world event reward (rank-ups are announced as usual).
+-- Phase 7E: a specimen was transferred to the archive (statistic only, never paid).
+function ResearchService:RecordArchived(player: Player, anomalyId: string)
+	if progression:RecordStat(player, anomalyId, "Archived") then
+		EconomyService:MarkDirty(player)
+	end
+end
+
 function ResearchService:GrantXp(player: Player, amount: number)
 	if amount > 0 then
 		report(player, progression:AddXp(player, amount))
@@ -305,7 +312,7 @@ function ResearchService:Snapshot(player: Player): any
 	local stats = progression:Stats(player)
 	local parts = {}
 	for id, s in stats do
-		table.insert(parts, `{id}:{s.Encounters}:{s.Captures}:{s.Contained}`)
+		table.insert(parts, `{id}:{s.Encounters}:{s.Captures}:{s.Contained}:{s.Archived or 0}`)
 	end
 	table.sort(parts)
 	snap.Stats = stats

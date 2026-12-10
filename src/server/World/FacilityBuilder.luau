@@ -263,7 +263,9 @@ local function buildGrounds(model: Model, base: CFrame, layout: Layout): TextLab
 		Sign.build(
 			grounds,
 			"ExpansionSign",
-			cf * CFrame.new(0, 2.4, -slot.Size.Y / 2 + 1.5),
+			if slot.SignOffset
+				then cf * CFrame.new(slot.SignOffset.X, 2.4, slot.SignOffset.Y)
+				else cf * CFrame.new(0, 2.4, -slot.Size.Y / 2 + 1.5),
 			math.min(10, slot.Size.X - 2),
 			1.8,
 			"EXPANSION BAY\nRESERVED",
@@ -339,7 +341,8 @@ function FacilityBuilder.buildExpansionChamber(facility: Model, plotCF: CFrame, 
 	local base = plotCF * CFrame.new(0, L.PadTop, 0)
 	local t = L.WallThickness
 	local size = Vector3.new(def.Size.X, L.RoomHeight, def.Size.Y)
-	local cf = base * CFrame.new(def.Center.X, 0, def.Center.Y)
+	-- Phase 7E: Turn = quarter turns; everything below is built in the room's frame.
+	local cf = base * CFrame.new(def.Center.X, 0, def.Center.Y) * CFrame.Angles(0, (def.Turn or 0) * math.pi / 2, 0)
 	local openings: { Room.RoomOpening } = {}
 	local trimModel = facility:FindFirstChild("Trim") or Parts.model("Trim", facility)
 	for _, door in def.ExteriorDoors or {} do
@@ -349,10 +352,8 @@ function FacilityBuilder.buildExpansionChamber(facility: Model, plotCF: CFrame, 
 		)
 		local wall = Room.wallCenter(size, t, door.Side)
 		local sideWall = Room.isSideWall(door.Side)
-		local point = Vector3.new(def.Center.X, 0, def.Center.Y)
-			+ wall
-			+ (if sideWall then Vector3.new(0, 0, door.Offset) else Vector3.new(door.Offset, 0, 0))
-		local trimCF = base * CFrame.new(point) * (if sideWall then TURN else CFrame.identity)
+		local point = wall + (if sideWall then Vector3.new(0, 0, door.Offset) else Vector3.new(door.Offset, 0, 0))
+		local trimCF = cf * CFrame.new(point) * (if sideWall then TURN else CFrame.identity)
 		Trim.door(trimModel, trimCF, door.Width, L.DoorHeight, t, Room.FLOOR_TOP)
 	end
 	local roomModel = Room.build(rooms, cf, {

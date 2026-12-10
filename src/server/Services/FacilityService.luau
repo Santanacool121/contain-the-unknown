@@ -26,6 +26,7 @@ local Logger = require(Shared.Logger)
 
 local FacilityRegistry = require(script.Parent.Parent.Facilities.FacilityRegistry)
 local FacilityBuilder = require(script.Parent.Parent.World.FacilityBuilder)
+local FacilityLayout = require(script.Parent.Parent.World.FacilityLayout)
 local DebugAccess = require(script.Parent.Parent.Util.DebugAccess)
 
 local log = Logger.new("FacilityService")
@@ -273,6 +274,24 @@ end
 -- Gatekeeper for any future change to a facility (equipment, upgrades, door locks...).
 -- `facilityId` may come from a client, so it is type-checked here as well.
 -- Returns false and a reason when `player` may not modify that facility.
+-- Phase 7E: true while the player stands on the plot of the facility they own
+-- (the same rule as the shop terminal's "at your facility").
+function FacilityService:IsAtOwnFacility(player: Player): boolean
+	local id = FacilityService:GetFacilityId(player)
+	if id == nil or FacilityService:GetOwner(id) ~= player then
+		return false
+	end
+	local plotCF = FacilityService:GetPlotCFrame(id)
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if plotCF == nil or root == nil or not root:IsA("BasePart") then
+		return false
+	end
+	local p = plotCF:PointToObjectSpace(root.Position)
+	local half = FacilityLayout.PlotSize.X / 2 + 2
+	return math.abs(p.X) <= half and math.abs(p.Z) <= half
+end
+
 function FacilityService:AuthorizeModification(player: Player, facilityId: any): (boolean, string?)
 	if typeof(player) ~= "Instance" or not player:IsA("Player") or player.Parent ~= Players then
 		return false, "player is not in the game"

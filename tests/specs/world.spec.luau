@@ -260,7 +260,7 @@ return function(ctx)
 				local p = plot.CFrame:PointToObjectSpace(room:FindFirstChild("CellFront").CFrame.Position)
 				Test.truthy(p.Z > 30 and p.Z < 58 and math.abs(p.X) < 50, `{slot} in the rear bay ({p.X}, {p.Z})`)
 			end
-			Test.eq(FacilityBuilder.buildExpansionChamber(f.Model, plot.CFrame, "E"), nil, "unknown slot")
+			Test.eq(FacilityBuilder.buildExpansionChamber(f.Model, plot.CFrame, "G"), nil, "unknown slot")
 		end)
 
 		Test.it("adds visible upgrade parts once", function()

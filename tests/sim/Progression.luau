@@ -1,5 +1,7 @@
 --!nonstrict
--- Phase 7E balance tool: a fresh player's progression over 25 hours of play.
+-- Phase 7E balance tool: a fresh player's progression over 50 hours of play, on the
+-- game's live (approved) values: income, duplicate research, Applied Research, the
+-- new upgrades, chambers E and F and Transfer to the Archive.
 --
 -- The money, XP, contracts, ranks and purchases go through the game's real Ledger,
 -- Progression and Upgrades modules with the real EconomyConfig, ZoneAccess and
@@ -9,7 +11,9 @@
 --     (a species to discover, a capture a contract wants, or a better earner)
 --   * scan every new species; capture what is worth a cell (a free inventory slot
 --     is needed: captured anomalies only leave the inventory into a chamber)
---   * go home to store better earners, buy the next upgrade on the list, and keep
+--   * go home to store better earners, buy the next upgrade (the list below first,
+--     then the cheapest upgrade whose requirement is owned), transfer captures that
+--     will never be stored to the archive (nothing paid), and keep
 --     chambers maintained (needs start on the real intervals; away from home a
 --     chamber drains at half speed and never breaches, as in the game)
 --   * join every world event they are eligible for (solo payouts)
@@ -38,17 +42,21 @@ local PURCHASE_ORDER = {
 	"FourthChamber",
 	"AutomaticFeeder",
 }
-ProgressionSim.Checkpoints = { 0.25, 0.5, 1, 3, 10, 25 }
+ProgressionSim.Checkpoints = { 0.25, 0.5, 1, 3, 10, 25, 50 }
 
--- Poisson meeting rates per zone and species (meetings per hour, one player).
-function ProgressionSim.meetingRates(env, points, Rarity, overrides)
+-- Poisson meeting rates per zone and species (meetings per hour for one player,
+-- with `players` players exploring the zone together).
+function ProgressionSim.meetingRates(env, points, Rarity, players, overrides)
 	local out = {}
+	players = players or 1
 	for _, zone in { "Blackwood", "HollowMines", "SiteZero" } do
-		local r = Rarity.average(
-			env,
-			{ Zone = zone, Points = points[zone], Players = 1, Hours = 10, Overrides = overrides and overrides[zone] },
-			{ 101, 202 }
-		)
+		local r = Rarity.average(env, {
+			Zone = zone,
+			Points = points[zone],
+			Players = players,
+			Hours = if players > 1 then 6 else 12,
+			Overrides = overrides and overrides[zone],
+		}, { 101, 202 })
 		out[zone] = {}
 		for key, s in r do
 			out[zone][key] = s.PerPlayerPerHour
@@ -88,14 +96,21 @@ function ProgressionSim.run(env, opts)
 	local function owns(id)
 		return upgrades:Owns(P, id)
 	end
+	local function effects()
+		return upgrades:Effects(P)
+	end
 	local function scannerTier()
-		return if owns("AdvancedScanner") then 2 elseif owns("ImprovedScanner") then 1 else 0
+		return if owns("QuantumScanner")
+			then 3
+			elseif owns("AdvancedScanner") then 2
+			elseif owns("ImprovedScanner") then 1
+			else 0
 	end
 	local function channelMult()
-		return if owns("AdvancedScanner") then 0.7 elseif owns("ImprovedScanner") then 0.85 else 1
+		return effects().ChannelMultiplier
 	end
 	local function capacity()
-		return if owns("InventoryExpansion2") then 12 elseif owns("InventoryExpansion") then 8 else 5
+		return effects().Capacity or 5
 	end
 	local function slots()
 		local n = 2
@@ -129,8 +144,8 @@ function ProgressionSim.run(env, opts)
 	local function income(key)
 		return EC.Income[key] or 0
 	end
-	-- Proposed: the n-th specimen of one species earns DuplicateFactor^(n-1).
-	local duplicateFactor = opts.DuplicateFactor or 1
+	-- The n-th specimen of one species earns DuplicateFactor^(n-1) (Phase 7E).
+	local duplicateFactor = opts.DuplicateFactor or EC.DuplicateFactor or 1
 	local function copiesOf(key, except)
 		local n = 0
 		for _, c in chambers do
@@ -152,10 +167,8 @@ function ProgressionSim.run(env, opts)
 	end
 	local function scheduleNeed(c)
 		local req = CC.Requirements[c.Key]
-		local mult = 1
-		if c.Key == "Blob" and owns("AutomaticFeeder") then
-			mult = 1.65
-		end
+		local nim = effects().NeedIntervalMultiplier
+		local mult = (nim[c.Key] or 1) * (nim["*"] or 1)
 		c.NeedAt = now + rng:range(req.IntervalMin, req.IntervalMax) * mult
 		c.NeedActive = false
 	end
@@ -201,11 +214,47 @@ function ProgressionSim.run(env, opts)
 		local loss = income(worst.Key) * duplicateFactor ^ copiesOf(worst.Key, worst)
 		return gain > loss
 	end
+	local nextPurchase
 	local function credit(amount, reason)
 		amount = math.floor(amount)
 		if amount > 0 then
 			ledger:Credit(P, amount, reason, now)
 		end
+	end
+
+	-- The list first, then the cheapest upgrade whose requirement is owned.
+	function nextPurchase()
+		for _, id in order do
+			if not owns(id) then
+				return upgrades:Find(id)
+			end
+		end
+		local best
+		for _, u in EC.Upgrades do
+			if not owns(u.Id) and (u.Requires == nil or owns(u.Requires)) then
+				if best == nil or u.Price < best.Price then
+					best = u
+				end
+			end
+		end
+		return best
+	end
+	local function remaining()
+		local n, cost = 0, 0
+		for _, u in EC.Upgrades do
+			if not owns(u.Id) then
+				n += 1
+				cost += u.Price
+			end
+		end
+		return n, cost
+	end
+	local function liveRates()
+		local list = {}
+		for _, c in chambers do
+			table.insert(list, { State = "Contained", AnomalyKey = c.Key, Stability = c.Stability })
+		end
+		return env.Income.rates(list, EC, effects().ResearchBonus)
 	end
 
 	-- Home visit: store, swap, maintain, buy.
@@ -229,9 +278,9 @@ function ProgressionSim.run(env, opts)
 				i += 1
 			end
 		end
-		-- Proposed "transfer to the archive": send away captured anomalies that would
+		-- Transfer to the Archive (Phase 7E): send away captured anomalies that would
 		-- never be stored (nothing paid), so the inventory never locks up.
-		if opts.CanArchive then
+		if opts.CanArchive ~= false then
 			local worst = worstChamber()
 			for j = #inventory, 1, -1 do
 				local key = inventory[j]
@@ -271,23 +320,13 @@ function ProgressionSim.run(env, opts)
 				now += MAINTAIN_TIME + 4 * #(req.Steps or {})
 			end
 		end
-		for _, id in order do
-			if not owns(id) then
-				local bought = upgrades:Buy(P, id, here, now)
-				if bought then
-					table.insert(purchases, { Id = id, At = now })
-				end
+		for _ = 1, 40 do
+			local u = nextPurchase()
+			if u == nil or not upgrades:Buy(P, u.Id, here, now) then
+				break
 			end
+			table.insert(purchases, { Id = u.Id, At = now })
 		end
-	end
-
-	local function nextPurchase()
-		for _, id in order do
-			if not owns(id) then
-				return upgrades:Find(id)
-			end
-		end
-		return nil
 	end
 
 	-- Is there anything useful left in `zone`?
@@ -385,9 +424,10 @@ function ProgressionSim.run(env, opts)
 				end
 			end
 			local perMin = 0
-			for _, c in chambers do
-				perMin += income(c.Key)
+			for _, r in liveRates() do
+				perMin += r.Rate
 			end
+			local left, leftCost = remaining()
 			local owned = {}
 			for _, p in purchases do
 				table.insert(owned, p.Id)
@@ -411,6 +451,9 @@ function ProgressionSim.run(env, opts)
 					", "
 				),
 				Inventory = #inventory .. "/" .. capacity(),
+				Remaining = left,
+				RemainingCost = leftCost,
+				ResearchBonus = env.Income.bonusOf(effects().ResearchBonus, EC),
 				Purchases = owned,
 				Discovered = discoveredCount(),
 				Rank = snap.Rank,
@@ -523,28 +566,21 @@ function ProgressionSim.run(env, opts)
 			stuck += dt
 		end
 		local home = false
-		for _, c in chambers do
+		local decayMult = effects().DecayMultiplier
+		local rates = liveRates()
+		for ci, c in chambers do
 			local req = CC.Requirements[c.Key]
 			if not c.NeedActive and now >= c.NeedAt then
 				c.NeedActive = true
 			end
 			if c.NeedActive then
-				local decay = req.DecayPerSecond * (if owns("ReinforcedContainment") then 0.75 else 1)
+				local decay = req.DecayPerSecond * decayMult
 				decay *= if home then 1 else CC.AwayDecayMultiplier
 				c.Stability = math.max(CC.AwayFloor, c.Stability - decay * dt)
 			else
 				c.Stability = math.min(100, c.Stability + CC.RecoverPerSecond * dt)
 			end
-			local before = 0
-			for _, other in chambers do
-				if other == c then
-					break
-				end
-				if other.Key == c.Key then
-					before += 1
-				end
-			end
-			local earned = income(c.Key) * duplicateFactor ^ before * (c.Stability / 100) * dt / 60
+			local earned = rates[ci].Rate * dt / 60
 			c.Carry = (c.Carry or 0) + earned
 			local whole = math.floor(c.Carry)
 			if whole > 0 then
@@ -570,13 +606,13 @@ end
 function ProgressionSim.print(result)
 	print(`\n### Progression: {result.Label}`)
 	print(
-		"| Play time | Earned (total) | Credits/min in window | Chamber income/min | Balance | Rank | Species | Zones open | Waiting | Nothing left to buy | Inventory locked |"
+		"| Play time | Earned (total) | Credits/min in window | Chamber income/min | Balance | Rank | Species | Zones open | Upgrades left (cost) | Research bonus | Waiting | Inventory locked |"
 	)
-	print("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
+	print("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |")
 	for _, c in result.Checkpoints do
 		print(
 			string.format(
-				"| %s | %d | %.0f | %d | %d | %d %s | %d | %s | %s | %s | %s |",
+				"| %s | %d | %.0f | %d | %d | %d %s | %d | %s | %d (%d) | +%d%% | %s | %s |",
 				fmtTime(c.Hours * 3600),
 				c.Earned,
 				c.EarnedPerMin,
@@ -586,8 +622,10 @@ function ProgressionSim.print(result)
 				c.RankName,
 				c.Discovered,
 				table.concat(c.Zones, ", "),
+				c.Remaining,
+				c.RemainingCost,
+				math.floor(c.ResearchBonus * 100 + 0.5),
 				fmtTime(c.Waiting),
-				fmtTime(c.NothingToBuy),
 				fmtTime(c.Stuck)
 			)
 		)
@@ -606,29 +644,41 @@ function ProgressionSim.print(result)
 	end
 end
 
-function ProgressionSim.report(env, points, Rarity, Proposal)
-	local rates = ProgressionSim.meetingRates(env, points, Rarity)
+-- 50 hours, seeds 1-3, with one player and with eight players exploring together
+-- (meeting rates from the eight-player rarity run; events are paid at solo rates).
+function ProgressionSim.report(env, points, Rarity)
 	local results = {}
-	for _, seed in { 1, 2, 3 } do
-		local r =
-			ProgressionSim.run(env, { Hours = 25, Seed = seed, Rates = rates, Label = `current rules, seed {seed}` })
-		ProgressionSim.print(r)
-		table.insert(results, r)
+	for _, players in { 1, 8 } do
+		local rates = ProgressionSim.meetingRates(env, points, Rarity, players)
+		for _, seed in { 1, 2, 3 } do
+			local r = ProgressionSim.run(
+				env,
+				{ Hours = 50, Seed = seed, Rates = rates, Label = `{players} player(s), seed {seed}` }
+			)
+			r.Players = players
+			ProgressionSim.print(r)
+			table.insert(results, r)
+		end
 	end
-	if Proposal and Proposal.Economy then
-		local proposedRates = ProgressionSim.meetingRates(env, points, Rarity, Proposal.SpawnOverrides)
-		local economy = Proposal.Economy(env.EconomyConfig)
-		local r = ProgressionSim.run(env, {
-			Hours = 25,
-			Seed = 1,
-			Rates = proposedRates,
-			Economy = economy,
-			PurchaseOrder = Proposal.purchaseOrder(),
-			CanArchive = true,
-			DuplicateFactor = Proposal.DuplicateFactor,
-			Label = "proposed income and spawn rules, seed 1",
-		})
-		ProgressionSim.print(r)
+	print("\n### Summary at 50 hours")
+	print("| Run | Earned | Balance | Chamber income/min | Upgrades left (cost) | Last purchase | Inventory locked |")
+	print("| --- | --- | --- | --- | --- | --- | --- |")
+	for _, r in results do
+		local c = r.Checkpoints[#r.Checkpoints]
+		local last = r.Purchases[#r.Purchases]
+		print(
+			string.format(
+				"| %s | %d | %d | %d | %d (%d) | %s | %s |",
+				r.Label,
+				c.Earned,
+				c.Balance,
+				c.ChamberIncome,
+				c.Remaining,
+				c.RemainingCost,
+				if last then `{last.Id} at {fmtTime(last.At)}` else "-",
+				fmtTime(c.Stuck)
+			)
+		)
 	end
 	return results
 end

@@ -42,7 +42,8 @@ local function roomFrame(room: Model): CFrame?
 	return core.WorldCFrame * CFrame.new(0, -FLOOR, -ChamberLayout.Cell.Center)
 end
 
--- Reinforced Containment: steel posts at the cell corners and a hazard-striped header.
+-- Reinforced Containment: steel posts at the cell corners and a hazard-yellow header
+-- (Phase 7E: the four bolt plates were dropped to fit six chambers in the part budget).
 function UpgradeVisuals.reinforceChamber(room: Model)
 	local cf = roomFrame(room)
 	local model = holder(room, "Reinforcement")
@@ -58,22 +59,6 @@ function UpgradeVisuals.reinforceChamber(room: Model)
 			cf * CFrame.new(x, FLOOR + h / 2, cell.Front),
 			Vector3.new(0.7, h + 0.2, 0.9),
 			S.MetalDark
-		)
-		block(
-			model,
-			"BraceBolt",
-			cf * CFrame.new(x, FLOOR + 1.2, cell.Front - 0.5),
-			Vector3.new(0.8, 0.8, 0.2),
-			S.HazardYellow,
-			false
-		)
-		block(
-			model,
-			"BraceBolt",
-			cf * CFrame.new(x, FLOOR + h - 1.2, cell.Front - 0.5),
-			Vector3.new(0.8, 0.8, 0.2),
-			S.HazardYellow,
-			false
 		)
 	end
 	block(

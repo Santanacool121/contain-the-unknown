@@ -27,6 +27,9 @@ local EconomyConfig = {
 	-- 5,000 (Mythic) live only in Site Zero (rank 5, six species discovered, Advanced
 	-- Scanner, Reinforced Containment) and need Backup Power to store. No existing
 	-- price or rate changed; see docs/GAME_DESIGN.md "High-tier income".
+	-- Phase 7E (approved balance pass, docs/BALANCE_REPORT.md E2): high tiers
+	-- compressed so each tier earns about 1.6x the one below: Echo 750 -> 600,
+	-- Colossus 1,000 -> 750, Eclipse 2,500 -> 1,200, Unknown 5,000 -> 2,000.
 	Income = table.freeze({
 		Blob = 60,
 		Watcher = 150,
@@ -34,11 +37,21 @@ local EconomyConfig = {
 		Shade = 120,
 		Shard = 300,
 		Mimic = 450,
-		Echo = 750,
-		Colossus = 1000,
-		Eclipse = 2500,
-		Unknown = 5000,
+		Echo = 600,
+		Colossus = 750,
+		Eclipse = 1200,
+		Unknown = 2000,
 	}),
+
+	-- Duplicate research (Phase 7E, E3): the n-th contained specimen of one species
+	-- earns DuplicateFactor^(n-1) of its rate (100 %, 50 %, 25 %...). The best-paying
+	-- specimen of each species (highest stability) always counts as the first.
+	DuplicateFactor = 0.5,
+	-- Applied Research (Phase 7E, E5): each level adds ResearchBonus to research
+	-- income, never more than MaxResearchBonus in total. Only chamber income is
+	-- raised (not contracts or events), and each level costs 1.6x the one before,
+	-- so the bonus can never pay for itself quickly (see docs/BALANCE_REPORT.md).
+	MaxResearchBonus = 0.30,
 
 	-- Upgrades. Category "Equipment" = the player's own gear (equipment area),
 	-- "Facility" = their facility (applies while they own it). Bought once each.
@@ -116,6 +129,63 @@ local EconomyConfig = {
 			Description = "Builds a fourth chamber in the rear expansion bay.",
 			Slot = "D",
 			Requires = "ThirdChamber",
+		}),
+		-- Phase 7E (approved, docs/BALANCE_REPORT.md E4): later tiers and credit sinks.
+		table.freeze({
+			Id = "InventoryExpansion2",
+			Category = "Equipment",
+			Name = "Inventory Expansion II",
+			Price = 20000,
+			Description = "A second rack of containment cells: carry 12 captured anomalies.",
+			Capacity = 12,
+			Requires = "InventoryExpansion",
+		}),
+		table.freeze({
+			Id = "QuantumScanner",
+			Category = "Equipment",
+			Name = "Quantum Scanner",
+			Price = 40000,
+			Description = "Entangled emitter array. Captures take 40% less time (replaces earlier scanner bonuses), and Legendary and Mythic anomalies can be held from 25% farther away.",
+			ChannelMultiplier = 0.60,
+			RangeMultiplier = 1.25,
+			RangeRarities = table.freeze({ "Legendary", "Mythic" }),
+			Requires = "AdvancedScanner",
+		}),
+		table.freeze({
+			Id = "ContainmentGrade2",
+			Category = "Facility",
+			Name = "Containment Grade II",
+			Price = 30000,
+			Description = "Layered field plating on every cell. With Reinforced Containment, stability drains 40% slower.",
+			DecayMultiplier = 0.80,
+			Requires = "ReinforcedContainment",
+		}),
+		table.freeze({
+			Id = "FifthChamber",
+			Category = "Facility",
+			Name = "Containment Chamber E",
+			Price = 60000,
+			Description = "Builds a fifth chamber in the east wing.",
+			Slot = "E",
+			Requires = "FourthChamber",
+		}),
+		table.freeze({
+			Id = "ContainmentGrade3",
+			Category = "Facility",
+			Name = "Containment Grade III",
+			Price = 80000,
+			Description = "Automated care routines. Every anomaly needs maintenance 20% less often.",
+			NeedIntervalAll = 1.25,
+			Requires = "ContainmentGrade2",
+		}),
+		table.freeze({
+			Id = "SixthChamber",
+			Category = "Facility",
+			Name = "Containment Chamber F",
+			Price = 120000,
+			Description = "Builds a sixth chamber in the east wing.",
+			Slot = "F",
+			Requires = "FifthChamber",
 		}),
 	}),
 
@@ -404,6 +474,31 @@ local EconomyConfig = {
 	-- How far (studs) a client's discovery report may be from the anomaly.
 	DiscoveryRange = 80,
 }
+
+-- Applied Research (Phase 7E, E5): 15 levels bought in order, in the shop as one row.
+-- Level n costs 20,000 x 1.6^(n-1) (rounded to 100) and adds 2 % research income.
+do
+	local upgrades = table.clone(EconomyConfig.Upgrades) :: { any }
+	local levels = 15
+	for level = 1, levels do
+		table.insert(
+			upgrades,
+			table.freeze({
+				Id = "AppliedResearch" .. level,
+				Category = "Research",
+				Series = "AppliedResearch",
+				Level = level,
+				Levels = levels,
+				Name = "Applied Research " .. level,
+				Price = math.floor(20000 * 1.6 ^ (level - 1) / 100 + 0.5) * 100,
+				Description = "Fund a research programme in the facility's research wing. Each level raises research income from your chambers by 2% (at most +30% in total).",
+				ResearchBonus = 0.02,
+				Requires = if level > 1 then "AppliedResearch" .. (level - 1) else "FourthChamber",
+			})
+		)
+	end
+	EconomyConfig.Upgrades = table.freeze(upgrades) :: any
+end
 
 function EconomyConfig.upgrade(id: string): any
 	for _, upgrade in EconomyConfig.Upgrades do
