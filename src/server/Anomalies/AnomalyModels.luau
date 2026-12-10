@@ -116,6 +116,7 @@ local HITBOX: { [string]: Vector3 } = {
 	Shard = Vector3.new(4.6, 4.6, 6),
 	Mimic = Vector3.new(2.4, 6, 1.6),
 	Echo = Vector3.new(3, 7.5, 3),
+	Colossus = Vector3.new(6, 9, 4.5),
 }
 
 -- CTU-001: glowing green goo with two glossy black eyes, dripping onto a puddle.
@@ -799,6 +800,123 @@ builders.Echo = function(model, root, def)
 	motes.Parent = root
 end
 
+-- CTU-008: a hulking figure of stacked mine rock. Seams of molten orange light run
+-- through the chest, arms and brow. Arms and legs hang on joints: the client swings
+-- them as it walks and raises both arms overhead for the wind-up of a slam.
+builders.Colossus = function(model, root, def)
+	local glow = def.Model.Color
+	local rock = rgb(74, 68, 62)
+	local dark = rgb(48, 44, 41)
+	visual(model, root, {
+		Name = "Torso",
+		Size = Vector3.new(5.2, 4, 3.4),
+		Offset = CFrame.new(0, 0.9, 0) * CFrame.Angles(0.08, 0, 0),
+		Color = rock,
+		Material = M.Slate,
+	})
+	visual(model, root, {
+		Name = "Hips",
+		Size = Vector3.new(4.2, 1.3, 2.8),
+		Offset = CFrame.new(0, -1.55, 0.1),
+		Color = dark,
+		Material = M.Slate,
+	})
+	local core = visual(model, root, {
+		Name = "Core",
+		Size = Vector3.new(2.2, 1.8, 0.3),
+		Offset = CFrame.new(0, 1.1, -1.72) * CFrame.Angles(0.08, 0, 0.12),
+		Color = glow,
+		Material = M.Neon,
+		Joint = true, -- glows brighter before a slam (client)
+	})
+	light("PointLight", core, glow, 16, 1.4)
+	local head = visual(model, root, {
+		Name = "Head",
+		Size = Vector3.new(1.9, 1.4, 1.7),
+		Offset = CFrame.new(0, 3.45, -0.5),
+		Color = dark,
+		Material = M.Slate,
+		Joint = true,
+	})
+	visual(model, root, {
+		Name = "Brow",
+		Size = Vector3.new(1.4, 0.18, 0.12),
+		Offset = CFrame.new(0, 3.55, -1.37),
+		Color = glow,
+		Material = M.Neon,
+		To = head,
+	})
+	for _, side in { -1, 1 } do
+		visual(model, root, {
+			Name = "Shoulder",
+			Shape = Enum.PartType.Ball,
+			Size = Vector3.new(2.3, 2.3, 2.3),
+			Offset = CFrame.new(side * 2.8, 2.4, 0),
+			Color = rock,
+			Material = M.Slate,
+		})
+		local arm = visual(model, root, {
+			Name = "Arm",
+			Size = Vector3.new(1.5, 4.2, 1.5),
+			Offset = CFrame.new(side * 3.45, 0.35, -0.1) * CFrame.Angles(0, 0, side * 0.08),
+			Color = rock,
+			Material = M.Slate,
+			Joint = true,
+		})
+		visual(model, root, {
+			Name = "Fist",
+			Size = Vector3.new(2, 1.8, 2),
+			Offset = CFrame.new(side * 3.6, -2.4, -0.2),
+			Color = dark,
+			Material = M.Slate,
+			To = arm,
+		})
+		visual(model, root, {
+			Name = "ArmSeam",
+			Size = Vector3.new(0.16, 3, 0.16),
+			Offset = CFrame.new(side * 3.45, 0.5, -0.88) * CFrame.Angles(0, 0, side * 0.2),
+			Color = glow,
+			Material = M.Neon,
+			To = arm,
+		})
+		visual(model, root, {
+			Name = "Leg",
+			Size = Vector3.new(1.9, 2.8, 1.9),
+			Offset = CFrame.new(side * 1.35, -3.15, 0.1),
+			Color = dark,
+			Material = M.Slate,
+			Joint = true,
+		})
+		visual(model, root, {
+			Name = "Crag",
+			Shape = Enum.PartType.Wedge,
+			Size = Vector3.new(0.9, 2.2, 1.6),
+			Offset = CFrame.new(side * 1.1, 3.1, 1.2) * CFrame.Angles(-0.5, 0, side * -0.35),
+			Color = rock,
+			Material = M.Slate,
+		})
+	end
+	visual(model, root, {
+		Name = "Seam",
+		Size = Vector3.new(3.6, 0.16, 0.12),
+		Offset = CFrame.new(0, -0.6, -1.66) * CFrame.Angles(0.08, 0, -0.18),
+		Color = glow,
+		Material = M.Neon,
+	})
+	local dust = Instance.new("ParticleEmitter")
+	dust.Name = "Dust"
+	dust.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	dust.Color = ColorSequence.new(rgb(120, 110, 100))
+	dust.Transparency = NumberSequence.new(0.7, 1)
+	dust.Rate = 2
+	dust.Lifetime = NumberRange.new(1.5, 2.5)
+	dust.Speed = NumberRange.new(0.5, 1.2)
+	dust.Size = NumberSequence.new(1, 2.5)
+	dust.SpreadAngle = Vector2.new(60, 60)
+	dust.EmissionDirection = Enum.NormalId.Bottom
+	dust.Parent = root
+end
+
 -- Shows the Mimic's disguise (true) or its true form (false). Safe on any model.
 function AnomalyModels.setDisguised(model: Model, disguised: boolean)
 	local hasForms = false
@@ -849,6 +967,40 @@ function AnomalyModels.crystalGrowth(cf: CFrame, scale: number): Model
 		p.Color = if i == 1 then rgb(230, 60, 40) else rgb(255, 120, 70)
 		p.Material = M.Glass
 		p.Transparency = 0.1
+		p.Anchored = true
+		p.CanCollide = false
+		p.CanTouch = false
+		p.CanQuery = i == 1
+		p.CastShadow = false
+		p.Locked = true
+		p.Parent = model
+		if i == 1 then
+			main = p
+		end
+	end
+	model.PrimaryPart = main
+	return model
+end
+
+-- A glowing fracture in the chamber floor (Colossus integrity need). Anchored
+-- scenery with no value; containment adds a prompt to repair it.
+function AnomalyModels.structuralCrack(cf: CFrame, scale: number): Model
+	local model = Instance.new("Model")
+	model.Name = "StructuralCrack"
+	local main: BasePart? = nil
+	for i, spec in
+		{
+			{ Vector3.new(0.35, 0.12, 3.2), CFrame.new(0, 0.06, 0) },
+			{ Vector3.new(0.25, 0.12, 1.6), CFrame.new(0.55, 0.06, -1.1) * CFrame.Angles(0, 0.7, 0) },
+			{ Vector3.new(1.2, 0.5, 1), CFrame.new(-0.6, 0.25, 0.9) * CFrame.Angles(0.2, 0.5, 0.1) },
+		}
+	do
+		local p = Instance.new("Part")
+		p.Name = if i == 1 then "Crack" elseif i == 2 then "Fork" else "Rubble"
+		p.Size = spec[1] * scale
+		p.CFrame = cf * CFrame.new(spec[2].Position * scale) * spec[2].Rotation
+		p.Color = if i == 3 then rgb(74, 68, 62) else rgb(255, 120, 40)
+		p.Material = if i == 3 then M.Slate else M.Neon
 		p.Anchored = true
 		p.CanCollide = false
 		p.CanTouch = false

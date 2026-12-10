@@ -476,6 +476,62 @@ local list: { Definition } = {
 			CalmDistance = 55,
 		},
 	},
+	{
+		Id = "CTU-008",
+		Key = "Colossus",
+		DisplayName = "The Colossus",
+		Description = "A hulking creature of layered mine rock, held together by seams of molten light. Slow and patient, it raises both arms before it brings them down on the ground.",
+		Rarity = "Epic",
+		DangerLevel = 5,
+		Behavior = "Colossus",
+		States = { "Idle", "Roaming", "Alerted", "Hostile", "Stunned", "Captured" },
+		MoveSpeed = 4.5,
+		DetectionRange = 34,
+		ThinkInterval = 0.25,
+		Spawn = {
+			Zones = { "HollowMines" },
+			SpawnTags = { "Cavern" },
+			MaxActive = 1,
+			RespawnCooldown = 300,
+			MinPlayerDistance = 60,
+		},
+		Capture = {
+			ChannelTime = 9,
+			MaxRange = 24, -- longer than its slam: capture from outside the ring
+			RequiresLineOfSight = true,
+			RequiresObservation = false,
+			HoldsTarget = true, -- the beam roots it, but it can still slam
+			SpeedWhileCaptured = 0,
+			Difficulty = 5,
+			ScannerTier = 2, -- needs the Advanced Scanner
+		},
+		Containment = {
+			ChamberType = "Reinforced",
+			Notes = "Only a reinforced cell holds it. Its weight works the cell apart over time.",
+			Instructions = {
+				"Storage needs the REINFORCED CONTAINMENT facility upgrade.",
+				"When the cell reports stress, run an integrity check at the INTEGRITY PANEL by the cell.",
+				"The check marks the cracks: repair every one (hold E on each).",
+				"In the field: it raises its arms before every ground slam. Step out of the glowing ring.",
+			},
+		},
+		Model = { Builder = "Colossus", HoverHeight = 4.6, Color = rgb(255, 120, 40), Scale = 1 },
+		ResearchValue = 160,
+		Tuning = {
+			SlamTrigger = 13, -- a player this close makes it wind up a slam
+			SlamRadius = 15, -- everyone inside the ring when it lands is hit
+			WindupTime = 1.8, -- arms raised, ring glowing: time to step out (studs: 16/s walk)
+			SlamCooldown = 4.5, -- seconds between slams
+			DisruptDuration = 3, -- the shock knocks out scanners in the ring
+			BreachCooldown = 3.5, -- escaped: slams more often...
+			BreachRadius = 17, -- ...and wider, shaking the facility's equipment
+			ChaseSpeed = 1, -- times MoveSpeed while closing in (slower than any player)
+			AlertTime = 1.2,
+			RoamRadius = 22,
+			IdleChance = 0.6,
+			CalmDistance = 48,
+		},
+	},
 }
 
 local byId: { [string]: Definition } = {}

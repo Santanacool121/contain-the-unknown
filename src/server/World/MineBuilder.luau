@@ -277,9 +277,10 @@ local function buildRails(parent: Instance, L: Layout)
 					false
 				)
 			end
-			local steps = math.floor(len / 6)
+			-- Sleepers every 8 studs (Phase 7B performance pass: was 6; same look).
+			local steps = math.floor(len / 8)
 			for k = 0, steps do
-				local p = a + dir * (k * 6)
+				local p = a + dir * (k * 8)
 				block(
 					folder,
 					"Sleeper",
@@ -652,7 +653,8 @@ function MineBuilder.build(parent: Instance, layout: Layout?): ZoneBuilder.Built
 	local rows, cols = #L.Map, #L.Map[1]
 	for r = 0, rows - 1 do
 		for c = 0, cols - 1 do
-			if kindAt(L, r, c) == "." and rng:range(0, 1) < 0.35 then
+			-- About one tunnel cell in four (Phase 7B performance pass: was 0.35).
+			if kindAt(L, r, c) == "." and rng:range(0, 1) < 0.25 then
 				local p = L.cell(r, c) + Vector3.new(rng:range(-5, 5), 0, rng:range(-5, 5))
 				local size = rng:range(0.8, 2.2)
 				block(

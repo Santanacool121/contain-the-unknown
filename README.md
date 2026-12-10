@@ -163,7 +163,10 @@ Progress is saved. In Studio (unpublished place) saves go to an in-memory develo
 1. The lift headframe stands in the hub. Use it (hold **E**) with rank 3, 3 discovered species and the Improved Scanner; otherwise the toast lists what is missing.
 2. To unlock it quickly in Studio (Server view): `game.ServerStorage.CTU_ResearchDebug:Invoke("AddXp", "<player>", 600)`, then `:Invoke("Discover", "<player>", "CTU-001")` (repeat for two more species). Grant credits with `CTU_EconomyDebug` and buy the scanner at your facility.
 3. **The Echo** (CTU-007) lives only in the mines. Its false signals call out from other places: scan each one for 2 s. The real one collapses its decoys when verified. Capture needs the Advanced Scanner. Spawn it with `CTU_AnomalyDebug:Invoke("Spawn", "CTU-007", "HM07")`.
-4. Contained, the Echo needs its sound suppressor recalibrated (hold **F** on the device).
+4. Contained, the Echo needs its sound suppressor recalibrated (hold **F** on the device). During a breach it throws false signals: trying to capture one says "FALSE SIGNAL".
+5. **The Colossus** (CTU-008) lives in the cavern: `CTU_AnomalyDebug:Invoke("Spawn", "CTU-008", "HM07")`. Come within 13 studs and it raises its arms over a ring: walk out of the ring before the slam. Capture it from 14–24 studs with the Advanced Scanner equipped.
+6. Storing it needs **Reinforced Containment**. When its chamber needs maintenance, hold **F** on the Integrity Panel in front of the cell, then hold **E** on each marked crack.
+7. Mine contracts: entering the mines, discovering the Echo, capturing the Colossus, containing an Epic anomaly and 3 Epic maintenance tasks each pay once.
 
 ## Everyday commands
 

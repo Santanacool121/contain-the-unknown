@@ -15,6 +15,11 @@
 --       CrystalGrowth       Shard maintenance: growths appear on the floor and each one
 --                           is removed with its own prompt; the need is met when the
 --                           last one is gone (CrystalGrowths). Removal pays nothing.
+--       IntegrityPanel      Colossus integrity check (a console in front of the cell):
+--                           marks the cracks, which appear on the floor as
+--       StructuralCrack     repairs with their own prompts, tracked like crystal
+--                           growths; the last repair meets the need. A Colossus can
+--                           only be stored with Reinforced Containment.
 --     Prompts exist for everyone (clients hide other owners' prompts), but every
 --     action is re-checked here: owner, distance, inventory, chamber state.
 --   * The contained anomaly is shown as an anchored copy of its model inside the
@@ -75,6 +80,7 @@ local NEED_STATUS = {
 	Crystals = { Security = "Crystal growth", Power = "Online" },
 	Verification = { Security = "Identity unverified", Power = "Online" },
 	Acoustics = { Security = "Sound leak", Power = "Suppression drift" },
+	Integrity = { Security = "Structural stress", Power = "Online" },
 }
 
 export type Rig = {
@@ -98,6 +104,7 @@ export type Rig = {
 	GrowthNeedSince: number?, -- the need the current growths belong to
 	ShowingDisguise: boolean, -- contained Mimic currently shown in its human shape
 	NextEchoCall: number?, -- contained Echo: when it next calls through the glass
+	CheckedNeedSince: number?, -- Colossus: the need whose integrity check has been run
 }
 
 local FacilityService: any
@@ -178,7 +185,7 @@ local world: ContainmentManager.World = {
 		if root == nil then
 			return nil
 		end
-		if device == ChamberLayout.GrowthName and rig and rig.GrowthSite then
+		if (device == ChamberLayout.GrowthName or device == ChamberLayout.CrackName) and rig and rig.GrowthSite then
 			return (root.Position - rig.GrowthSite).Magnitude
 		end
 		if part == nil then
@@ -317,6 +324,12 @@ local function updatePrompts(rig: Rig, chamber: Chamber, now: number)
 			enabled, action = true, req.Label
 			object = if chamber.NeedActive then "MAINTENANCE NEEDED" else "Nominal"
 			prompt.HoldDuration = req.HoldDuration
+		elseif chamber.State == "Contained" and req and req.CheckDevice == device then
+			-- Colossus: the check is only offered while the need is active and unchecked.
+			local unchecked = chamber.NeedActive and rig.CheckedNeedSince ~= chamber.NeedSince
+			enabled, action = unchecked, req.CheckLabel
+			object = if unchecked then "STRUCTURAL STRESS" else "Nominal"
+			prompt.HoldDuration = req.CheckDuration or 2
 		end
 		if disrupted then
 			enabled, object = false, "Equipment disrupted"
@@ -333,11 +346,13 @@ local function updatePrompts(rig: Rig, chamber: Chamber, now: number)
 	end
 	-- Device screens turn red while their maintenance is overdue.
 	for device, light in rig.Lights do
-		local overdue = chamber.NeedActive and req ~= nil and req.Device == device
+		local overdue = chamber.NeedActive and req ~= nil and (req.Device == device or req.CheckDevice == device)
 		local accent = Theme.Styles.Screen.Color
-		for _, d in ChamberLayout.Devices do
-			if d.Name == device then
-				accent = (Theme.Styles :: any)[d.Accent].Color
+		for _, list in { ChamberLayout.Devices, ChamberLayout.Consoles } do
+			for _, d in list do
+				if d.Name == device then
+					accent = (Theme.Styles :: any)[d.Accent].Color
+				end
 			end
 		end
 		local color = if overdue then Theme.Styles.Emergency.Color else accent
@@ -396,6 +411,8 @@ local REFUSALS = {
 	Unstable = "Too unstable to move: stabilise it above 50% first",
 	InventoryFull = "Your containment cells are full",
 	WrongDevice = "This anomaly does not need that",
+	NeedsReinforced = "This anomaly needs Reinforced Containment (facility upgrade)",
+	AlreadyChecked = "Integrity check already done: repair the marked cracks",
 	NotNeeded = "No maintenance needed right now",
 	Unavailable = "Not available",
 }
@@ -473,6 +490,49 @@ local function onMaintain(player: Player, rig: Rig, device: string)
 	end
 end
 
+local updateNeedEffects: (rig: Rig, chamber: Chamber) -> () -- defined below
+
+-- Colossus integrity check at the IntegrityPanel console: marks the cracks (they
+-- appear on the next tick, updateNeedEffects). Same checks as maintenance: owner,
+-- range, contained, need active, equipment not disrupted. Pays nothing by itself.
+local function onIntegrityCheck(player: Player, rig: Rig, device: string)
+	local chamber = manager:Get(rig.FacilityId, rig.Slot)
+	if chamber == nil then
+		return
+	end
+	if FacilityService:GetOwner(rig.FacilityId) ~= player then
+		refuse(player, "NotOwner")
+		return
+	end
+	local distance = world.distanceTo(player, rig.FacilityId, rig.Slot, device)
+	if distance == nil or distance > ContainmentConfig.InteractRange then
+		refuse(player, "TooFar")
+		return
+	end
+	local req = manager:RequirementOf(chamber)
+	if chamber.State ~= "Contained" or req == nil or req.CheckDevice ~= device then
+		refuse(player, "WrongDevice")
+		return
+	end
+	if not chamber.NeedActive then
+		refuse(player, "NotNeeded")
+		return
+	end
+	if os.clock() < rig.DisruptedUntil then
+		refuse(player, "Unavailable")
+		return
+	end
+	if rig.CheckedNeedSince == chamber.NeedSince then
+		refuse(player, "AlreadyChecked")
+		return
+	end
+	rig.CheckedNeedSince = chamber.NeedSince
+	updateNeedEffects(rig, chamber)
+	publish(rig, chamber, os.clock())
+	alert(player, "IntegrityChecked", { Slot = rig.Slot, Cracks = req.Cracks or 2 })
+	log:Info(`{player.Name} ran an integrity check on chamber {chamber.Key}: {req.Cracks or 2} cracks marked`)
+end
+
 -- Shard crystal growths (scenery with a removal prompt; never an item or reward).
 local function clearGrowths(rig: Rig)
 	for _, model in rig.Growths do
@@ -506,11 +566,17 @@ local function onRemoveGrowth(player: Player, rig: Rig, id: string)
 	rig.Growths[id] = nil
 	model:Destroy()
 	if remaining > 0 then
-		alert(player, "GrowthRemoved", { Slot = rig.Slot, Remaining = remaining })
+		alert(player, "GrowthRemoved", {
+			Slot = rig.Slot,
+			Remaining = remaining,
+			Repaired = model.Name == ChamberLayout.CrackName, -- a crack is repaired, not removed
+		})
 		return
 	end
 	rig.GrowthSite = site
-	onMaintain(player, rig, ChamberLayout.GrowthName)
+	local chamber = manager:Get(rig.FacilityId, rig.Slot)
+	local req = if chamber then manager:RequirementOf(chamber) else nil
+	onMaintain(player, rig, if req then req.Device else ChamberLayout.GrowthName)
 	rig.GrowthSite = nil
 end
 
@@ -518,23 +584,34 @@ local function spawnGrowths(rig: Rig, chamber: Chamber, count: number)
 	local key = ContainmentManager.keyOf(rig.FacilityId, rig.Slot)
 	local area = ChamberLayout.GrowthArea
 	local cell = ChamberLayout.Cell
+	local req = manager:RequirementOf(chamber) or {}
+	local cracks = req.Need == "Integrity"
+	local name = if cracks then ChamberLayout.CrackName else ChamberLayout.GrowthName
 	for _, id in growths:Start(key, count) do
 		local x = rng:range(area.MinX, area.MaxX)
 		local z = rng:range(area.MinZ, area.MaxZ)
-		local cf = rig.Core.WorldCFrame
-			* CFrame.new(x, 0, z - cell.Center)
-			* CFrame.Angles(rng:range(-0.25, 0.25), rng:range(0, 6.28), rng:range(-0.25, 0.25))
-		local model = AnomalyModels.crystalGrowth(cf, rng:range(0.9, 1.25))
-		model.Name = ChamberLayout.GrowthName
+		local model
+		if cracks then
+			local cf = rig.Core.WorldCFrame
+				* CFrame.new(x, 0, z - cell.Center)
+				* CFrame.Angles(0, rng:range(0, 6.28), 0)
+			model = AnomalyModels.structuralCrack(cf, rng:range(0.9, 1.2))
+		else
+			local cf = rig.Core.WorldCFrame
+				* CFrame.new(x, 0, z - cell.Center)
+				* CFrame.Angles(rng:range(-0.25, 0.25), rng:range(0, 6.28), rng:range(-0.25, 0.25))
+			model = AnomalyModels.crystalGrowth(cf, rng:range(0.9, 1.25))
+		end
+		model.Name = name
 		local prompt = Instance.new("ProximityPrompt")
 		prompt.Name = "ChamberPrompt"
 		prompt.KeyboardKeyCode = Enum.KeyCode.E
-		prompt.ActionText = "Remove crystal"
+		prompt.ActionText = req.Label or "Remove crystal"
 		prompt.ObjectText = `Chamber {rig.Slot}`
-		prompt.HoldDuration = (manager:RequirementOf(chamber) or {}).HoldDuration or 1.2
+		prompt.HoldDuration = req.HoldDuration or 1.2
 		prompt.MaxActivationDistance = 8
 		prompt.RequiresLineOfSight = false
-		prompt:SetAttribute(A.ChamberDevice, ChamberLayout.GrowthName)
+		prompt:SetAttribute(A.ChamberDevice, name)
 		prompt:AddTag(Keys.Tags.ChamberPrompt)
 		prompt.Parent = model.PrimaryPart
 		prompt.Triggered:Connect(function(player: Player)
@@ -550,7 +627,7 @@ end
 -- Need-specific chamber effects, every tick:
 --   Crystals: growths exist exactly while the Shard's need is active
 --   Verification: the contained Mimic shows its human shape while unverified
-local function updateNeedEffects(rig: Rig, chamber: Chamber)
+function updateNeedEffects(rig: Rig, chamber: Chamber)
 	local req = manager:RequirementOf(chamber)
 	local contained = chamber.State == "Contained"
 	local need = if contained and req then req.Need else nil
@@ -560,8 +637,18 @@ local function updateNeedEffects(rig: Rig, chamber: Chamber)
 			rig.GrowthNeedSince = chamber.NeedSince
 			spawnGrowths(rig, chamber, req.Growths or 3)
 		end
+	elseif need == "Integrity" and chamber.NeedActive and rig.CheckedNeedSince == chamber.NeedSince then
+		-- Cracks exist from the integrity check until the last one is repaired.
+		if rig.GrowthNeedSince ~= chamber.NeedSince then
+			clearGrowths(rig)
+			rig.GrowthNeedSince = chamber.NeedSince
+			spawnGrowths(rig, chamber, req.Cracks or 2)
+		end
 	elseif next(rig.Growths) ~= nil or rig.GrowthNeedSince ~= nil then
 		clearGrowths(rig)
+	end
+	if not (need == "Integrity" and chamber.NeedActive) then
+		rig.CheckedNeedSince = nil
 	end
 	local disguise = need == "Verification" and chamber.NeedActive
 	if rig.Contained and rig.ShowingDisguise ~= disguise then
@@ -604,6 +691,8 @@ local function makePrompt(rig: Rig, device: string, part: BasePart)
 		end
 		if device == "TransferTerminal" then
 			onTransfer(player, rig)
+		elseif ChamberLayout.isConsole(device) then
+			onIntegrityCheck(player, rig, device)
 		else
 			onMaintain(player, rig, device)
 		end
@@ -657,15 +746,19 @@ local function rigFacility(facilityId: number, facility: Model)
 			GrowthNeedSince = nil,
 			ShowingDisguise = false,
 		}
-		for _, d in ChamberLayout.Devices do
-			local part = room:FindFirstChild(d.Name)
-			local light = room:FindFirstChild(d.Name .. "Light")
-			if part and part:IsA("BasePart") then
-				rig.Devices[d.Name] = part
-				makePrompt(rig, d.Name, part)
-			end
-			if light and light:IsA("BasePart") then
-				rig.Lights[d.Name] = light
+		for _, list in { ChamberLayout.Devices, ChamberLayout.Consoles } do
+			for _, d in list do
+				local part = room:FindFirstChild(d.Name)
+				local light = room:FindFirstChild(d.Name .. "Light")
+				if part and part:IsA("BasePart") then
+					rig.Devices[d.Name] = part
+					makePrompt(rig, d.Name, part)
+				end
+				if light and light:IsA("BasePart") then
+					rig.Lights[d.Name] = light
+				elseif part and part:IsA("BasePart") and ChamberLayout.isConsole(d.Name) then
+					rig.Lights[d.Name] = part -- a console is its own indicator
+				end
 			end
 		end
 		room:SetAttribute(A.ChamberSlot, slot)
@@ -1055,6 +1148,7 @@ function ContainmentService:SetFacilityUpgrades(facilityId: number, effects: any
 		DecayMultiplier = effects.DecayMultiplier,
 		NeedIntervalMultiplier = effects.NeedIntervalMultiplier,
 		NeedDecayMultiplier = effects.NeedDecayMultiplier,
+		Reinforced = effects.Owned.ReinforcedContainment == true,
 	})
 	facilityUpgrades[facilityId] = {
 		DisruptionMultiplier = effects.DisruptionMultiplier,

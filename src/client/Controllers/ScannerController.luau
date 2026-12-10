@@ -47,6 +47,7 @@ local REASONS: { [string]: string } = {
 	Dead = "OPERATOR DOWN",
 	NoPlayer = "CAPTURE FAILED",
 	Unidentified = "TARGET NOT IDENTIFIED: KEEP SCANNING IT",
+	FalseSignal = "FALSE SIGNAL: THERE IS NOTHING THERE TO CAPTURE",
 	ScannerTooWeak = "NEEDS A BETTER SCANNER",
 }
 

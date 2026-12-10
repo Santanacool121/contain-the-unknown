@@ -14,6 +14,10 @@ export type Zone = {
 	ColorCorrection: { [string]: any },
 	Lighting: { [string]: any },
 	Rain: { Rate: number }?,
+	-- Enclosed zones (no sky, sealed walls): clients switch the zone's lights off
+	-- while they are elsewhere. ModelName is the zone's model in the workspace.
+	Enclosed: boolean?,
+	ModelName: string?,
 }
 
 local rgb = Color3.fromRGB
@@ -48,6 +52,8 @@ ZoneInfo.Zones = {
 	HollowMines = {
 		Name = "HollowMines",
 		DisplayName = "THE HOLLOW MINES",
+		Enclosed = true,
+		ModelName = "HollowMinesZone",
 		Bounds = { MinX = 260, MaxX = 612, MinZ = -600, MaxZ = -168 },
 		SafeZone = { MinX = 276, MaxX = 356, MinZ = -584, MaxZ = -520 },
 		Atmosphere = {

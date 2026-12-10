@@ -54,6 +54,13 @@ export type Decision = {
 	Dissolve: boolean?, -- this false signal was exposed: vanish (Echo decoy)
 	Fade: boolean?, -- this false signal fades quietly (Echo decoy, expired)
 	Collapse: boolean?, -- every false signal of this Echo vanishes (it was found)
+	-- Colossus (Phase 7B): a telegraphed ground slam. Windup announces where it will
+	-- land (clients show the ring for WindupTime); Slam is the impact: everyone within
+	-- SlamRadius of that point at that moment is hit.
+	Windup: Vector3?,
+	WindupTime: number?,
+	Slam: Vector3?,
+	SlamRadius: number?,
 }
 
 export type Behavior = {

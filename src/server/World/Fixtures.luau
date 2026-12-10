@@ -245,6 +245,12 @@ Fixtures.Containment = function(model, cf, size, def)
 			false
 		)
 	end
+	-- Consoles in front of the cell (Phase 7B): one painted part each (the facility
+	-- part budget); ContainmentService turns the whole console red when overdue.
+	for _, stand in ChamberLayout.Consoles do
+		local body = onFloor(model, stand.Name, cf, stand.X, stand.Z, Vector3.new(1.6, 3.2, 1), S[stand.Accent])
+		body:SetAttribute(ChamberLayout.DeviceAttribute, stand.Name)
+	end
 	backWallSign(model, cf, size, `{def.Label or "CONTAINMENT"}\nSTATUS: EMPTY`)
 end
 

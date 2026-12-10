@@ -143,7 +143,22 @@ One currency, **Research Credits (CR)**, earned only through play. No Robux, gam
 
 | Id | Name | Rarity | Danger | Behaviour | Capturing it | Containment need |
 | --- | --- | --- | --- | --- | --- | --- |
-| CTU-007 | The Echo | Epic | Moderate | Floating spectral figure in a ring. Projects up to 2 false signals elsewhere that call out with directional sound. Scanning a false signal for 2 s dissolves it; scanning the real one verifies it and collapses its decoys | Must be verified first; Advanced Scanner | Acoustics: recalibrate the sound suppressor in its dampened chamber |
+| CTU-007 | The Echo | Epic | Moderate | Floating spectral figure in a ring. Projects up to 2 false signals elsewhere that call out with directional sound. Scanning a false signal for 2 s dissolves it; scanning the real one verifies it and collapses its decoys. When escaped it keeps throwing false signals around itself | Must be verified first; Advanced Scanner | Acoustics: recalibrate the sound suppressor in its dampened chamber |
+| CTU-008 | The Colossus | Epic | Extreme | Huge stone creature with glowing cracks, in the cavern. Slow; when you come within 13 studs it raises its arms for 1.8 s over a ring on the ground, then slams: the ring disrupts equipment and knocks you back (escaped: 20 damage). Always avoidable by leaving the ring | 9 s within 24 studs, from outside its reach; Advanced Scanner | Needs Reinforced Containment to be stored. Integrity: run the integrity check at the panel, then repair the 2 marked cracks |
+
+- **Income:** Echo 750 CR/min, Colossus 1,000 CR/min.
+- **False signals are never rewarding:** they cannot be captured, discovered or stored, and pay nothing.
+
+| Contract | Goal | Reward |
+| --- | --- | --- |
+| Into the Dark | Enter the Hollow Mines | 500 CR |
+| Which One Is Real | Discover the Echo | 1,200 CR |
+| Silence | Contain the Echo | 4,000 CR |
+| Moving Mountains | Capture the Colossus | 3,000 CR |
+| Epic Custody | Contain any Epic anomaly | 2,500 CR |
+| Specialist Upkeep | 3 maintenance tasks on Epic anomalies | 1,500 CR |
+
+- **Road to the Advanced Scanner (15,000 CR, unchanged):** Into the Dark and Which One Is Real (1,700 CR) do not need it, so a new mine visitor earns part of the price there.
 
 ## Open questions (TBD)
 
@@ -168,6 +183,7 @@ One currency, **Research Credits (CR)**, earned only through play. No Robux, gam
 | 2026-12-07 | Created from the project owner's overview. |
 | 2026-12-08 | Phase 7A: three new anomalies, rarity tiers, zone access, archive statistics. |
 | 2026-12-08 | Phase 7B: The Hollow Mines and CTU-007 The Echo. |
+| 2026-12-09 | Phase 7B completed: Echo breach signals, CTU-008 The Colossus, mine contracts. |
 | 2026-12-07 | Added hub world and starting facility (Phase 2 brief). |
 | 2026-12-07 | Added the Blackwood Exclusion Zone, first three anomalies and capture (Phase 3 brief). |
 | 2026-12-07 | Added containment, stability and breaches (Phase 4 brief). |

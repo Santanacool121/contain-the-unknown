@@ -100,6 +100,12 @@ if moved into the mine, is returned to the hub within a second. Both see the sam
 Echo decoys; scanning a decoy dissolves it for both. A breach alarm (sound and red frame)
 plays for players near the facility.
 
+Phase 7B completion: with two players near a Colossus, a slam disrupts only the player inside the
+ring, and only the capturing player gets "Moving Mountains". Store it without Reinforced
+Containment (refused), then with it. Run the integrity check and repair both cracks. Breach the
+Echo: its false signals refuse capture and pay nothing. Each mine contract pays once, and is not
+paid again after a rejoin (needs the live store, blocker #32).
+
 ## After the tests
 
 - Remove KNOWN_ISSUES #28, #29, #32–#34 only for the tests that passed; log the

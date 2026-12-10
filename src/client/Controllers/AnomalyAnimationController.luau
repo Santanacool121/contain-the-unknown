@@ -12,6 +12,9 @@
 --   Mimic    disguise: almost human, but the head turns too far and the over-long
 --            sleeves sway when nothing moves them (the clues); true form: arms flex
 --   Echo     resonance ring turning, core beating, head tilting as if listening
+--   Colossus heavy stride; before a slam both arms rise overhead for the whole
+--            wind-up (the telegraph, kept at full size even with Reduce Motion), then
+--            crash down when it lands
 -- Sounds: nearby anomalies make their species' sounds (Shared.Anomalies.AnomalyAudio).
 -- Anomalies far away are not animated (cheap on mobile). With Reduce Motion on,
 -- movement is smaller and slower and the sudden twitches are skipped.
@@ -34,7 +37,17 @@ local RANGE = 140 -- studs from the camera
 local CONTAINED_NAME = "ContainedAnomaly"
 
 type Joint = { Motor: Motor6D, Name: string, Side: number, Half: number, Phase: number, Index: number }
-type Entry = { Model: Model, Builder: string, Key: string, Joints: { Joint }, Seed: number, NextIdle: number }
+type Entry = {
+	Model: Model,
+	Builder: string,
+	Key: string,
+	Joints: { Joint },
+	Seed: number,
+	NextIdle: number,
+	WindupStart: number?, -- Colossus: wind-up began (os.clock) and lasts WindupLen
+	WindupLen: number,
+	SlamAt: number?, -- Colossus: the slam landed
+}
 
 local entries: { [Model]: Entry } = {}
 
@@ -68,6 +81,9 @@ local function collect(model: Model): Entry?
 		Joints = joints,
 		Seed = math.random() * 100,
 		NextIdle = os.clock() + math.random() * 6,
+		WindupStart = nil,
+		WindupLen = 1.5,
+		SlamAt = nil,
 	}
 end
 
@@ -112,6 +128,19 @@ local function listen(entry: Entry)
 	model:GetAttributeChangedSignal(A.FalseSignal):Connect(function()
 		local set = soundsFor(entry)
 		play(model, set and set.Dissolve)
+	end)
+	model:GetAttributeChangedSignal(A.SlamWarn):Connect(function()
+		local set = soundsFor(entry)
+		entry.WindupStart = os.clock()
+		entry.WindupLen = model:GetAttribute(A.SlamWindup) or 1.5
+		entry.SlamAt = nil
+		play(model, set and set.Windup)
+	end)
+	model:GetAttributeChangedSignal(A.SlamCount):Connect(function()
+		local set = soundsFor(entry)
+		entry.WindupStart = nil
+		entry.SlamAt = os.clock()
+		play(model, set and set.Slam)
 	end)
 	model:GetAttributeChangedSignal(A.Disguised):Connect(function()
 		local set = soundsFor(entry)
@@ -257,6 +286,34 @@ poses.Echo = function(j, t, e, k, _calm)
 		)
 	elseif j.Name == "Wisp" then
 		return CFrame.Angles(math.sin(t * 1.5) * 0.15 * k, 0, math.sin(t * 1.1 + e.Seed) * 0.2 * k)
+	end
+	return CFrame.identity
+end
+
+poses.Colossus = function(j, t, e, k, _calm)
+	local clock = os.clock()
+	-- Raise (0..1) from the wind-up and the slam, independent of Reduce Motion:
+	-- this is the warning players read, so it is never made smaller.
+	local raise = 0
+	if e.WindupStart then
+		local p = math.clamp((clock - e.WindupStart) / math.max(e.WindupLen, 0.1), 0, 1)
+		raise = 1 - (1 - p) ^ 3
+	elseif e.SlamAt and clock - e.SlamAt < 0.9 then
+		local p = (clock - e.SlamAt) / 0.9
+		raise = if p < 0.15 then -0.25 * (p / 0.15) else -0.25 * (1 - (p - 0.15) / 0.85)
+	end
+	local moving = e.Model:GetAttribute(A.AnomalyState) ~= "Idle" and raise == 0
+	local stride = if moving then math.sin(t * 2) else 0
+	if j.Name == "Arm" then
+		local lift = -2.7 * raise -- negative pitch swings the arm up and forward
+		return swing(j, CFrame.Angles(lift + stride * 0.25 * k * j.Side, 0, j.Side * 0.12 * math.max(raise, 0)))
+	elseif j.Name == "Leg" then
+		return swing(j, CFrame.Angles(stride * 0.22 * k * j.Side, 0, 0))
+	elseif j.Name == "Head" then
+		return CFrame.Angles(-0.25 * math.max(raise, 0), math.sin(t * 0.3 + e.Seed) * 0.25 * k, 0)
+	elseif j.Name == "Core" then
+		local beat = math.max(0, math.sin(t * 1.2)) ^ 6 * 0.05 * k
+		return CFrame.new(0, 0, -beat - 0.1 * math.max(raise, 0))
 	end
 	return CFrame.identity
 end

@@ -5,6 +5,13 @@
 --   * flickering outpost lights (tag FlickerLight)
 --   * zone atmosphere: thicker, colder fog, moonlit ambient light and a light
 --     drizzle inside an exploration zone, and an entering/leaving message
+--   * Colossus slams (Phase 7B): a glowing ring on the ground for the whole wind-up
+--     (filling up as the slam gets closer) and a warning if you stand in it; then a
+--     shockwave, a shove away from the centre if you were still inside (your own
+--     character only) and a short camera shake (skipped with Reduce Motion)
+--   * zone lights (Phase 7B): the lights of a zone you are not in are switched off
+--     locally (the mines are enclosed, so nothing visible changes; fewer lights to
+--     render in the hub on phones)
 -- Effects are single short-lived parts or Beams, so they stay cheap on mobile.
 
 local CollectionService = game:GetService("CollectionService")
@@ -19,6 +26,7 @@ local Defs = require(Shared.Anomalies.AnomalyDefinitions)
 local Keys = require(Shared.Keys)
 local ZoneInfo = require(Shared.ZoneInfo)
 local Hud = require(script.Parent.Parent.Ui.Hud)
+local Theme = require(script.Parent.Parent.Ui.Theme)
 
 local A = Keys.Attributes
 
@@ -107,11 +115,134 @@ local function burst(position: Vector3, color: Color3, fromSize: number, toSize:
 	tween:Play()
 end
 
+-- A flat disc lying on the ground (cylinders run along X, so turn it up).
+local function disc(center: Vector3, diameter: number, color: Color3, transparency: number): Part
+	local part = Instance.new("Part")
+	part.Shape = Enum.PartType.Cylinder
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanTouch = false
+	part.CanQuery = false
+	part.CastShadow = false
+	part.Material = Enum.Material.Neon
+	part.Color = color
+	part.Transparency = transparency
+	part.Size = Vector3.new(0.12, diameter, diameter)
+	part.CFrame = CFrame.new(center) * CFrame.Angles(0, 0, math.pi / 2)
+	part.Parent = effects
+	return part
+end
+
+local SLAM_COLOR = Color3.fromRGB(255, 120, 40)
+
+local function localRoot(): BasePart?
+	local character = Players.LocalPlayer.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	return if root and root:IsA("BasePart") then root else nil
+end
+
+-- Ground level under a point: the floor the anomaly stands on.
+local function groundAt(model: Model, center: Vector3): Vector3
+	local root = model.PrimaryPart
+	local id = model:GetAttribute(A.AnomalyId)
+	local def = typeof(id) == "string" and Defs.get(id) or nil
+	local y = if root and def then root.Position.Y - def.Model.HoverHeight else 0
+	return Vector3.new(center.X, y + 0.15, center.Z)
+end
+
+local function slamWarning(model: Model)
+	local center = model:GetAttribute(A.SlamCenter)
+	local radius = model:GetAttribute(A.SlamRadius)
+	local windup = model:GetAttribute(A.SlamWindup)
+	if typeof(center) ~= "Vector3" or typeof(radius) ~= "number" or typeof(windup) ~= "number" then
+		return
+	end
+	local ground = groundAt(model, center)
+	local edge = disc(ground, radius * 2, SLAM_COLOR, 0.55)
+	local fill = disc(ground + Vector3.new(0, 0.02, 0), 1, SLAM_COLOR, 0.35)
+	TweenService
+		:Create(
+			fill,
+			TweenInfo.new(windup, Enum.EasingStyle.Linear),
+			{ Size = Vector3.new(0.12, radius * 2, radius * 2) }
+		)
+		:Play()
+	task.delay(windup + 0.15, function()
+		edge:Destroy()
+		fill:Destroy()
+	end)
+	local root = localRoot()
+	if root and Vector3.new(root.Position.X - ground.X, 0, root.Position.Z - ground.Z).Magnitude <= radius + 2 then
+		Hud.toast("GROUND SLAM - GET OUT OF THE RING", Hud.Colors.Bad, windup)
+	end
+end
+
+local function shake(strength: number)
+	if Theme.Settings.ReduceMotion then
+		return
+	end
+	local character = Players.LocalPlayer.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if humanoid == nil then
+		return
+	end
+	task.spawn(function()
+		local stop = os.clock() + 0.45
+		while os.clock() < stop and humanoid.Parent do
+			local s = strength * (stop - os.clock()) / 0.45
+			humanoid.CameraOffset = Vector3.new((math.random() - 0.5) * s, (math.random() - 0.5) * s, 0)
+			task.wait()
+		end
+		humanoid.CameraOffset = Vector3.zero
+	end)
+end
+
+local function slamImpact(model: Model)
+	local center = model:GetAttribute(A.SlamCenter)
+	local radius = model:GetAttribute(A.SlamRadius)
+	if typeof(center) ~= "Vector3" or typeof(radius) ~= "number" then
+		return
+	end
+	local ground = groundAt(model, center)
+	local wave = disc(ground, 2, SLAM_COLOR, 0.2)
+	local tween = TweenService:Create(wave, TweenInfo.new(0.6, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Size = Vector3.new(0.12, radius * 2.4, radius * 2.4),
+		Transparency = 1,
+	})
+	tween.Completed:Once(function()
+		wave:Destroy()
+	end)
+	tween:Play()
+	burst(ground, Color3.fromRGB(120, 110, 100), 4, 14, 0.8)
+	local root = localRoot()
+	if root == nil then
+		return
+	end
+	local offset = Vector3.new(root.Position.X - ground.X, 0, root.Position.Z - ground.Z)
+	local distance = offset.Magnitude
+	if distance <= radius then
+		-- Caught in it: a shove away from the centre (own character only; the
+		-- server decides any damage and the scanner knock-out on its own).
+		local away = if distance > 0.1 then offset.Unit else Vector3.new(1, 0, 0)
+		root:ApplyImpulse((away * 55 + Vector3.new(0, 35, 0)) * root.AssemblyMass)
+		Hud.toast("HIT BY THE SLAM", Hud.Colors.Bad, 2)
+	end
+	if distance <= radius * 3 then
+		shake(if distance <= radius then 1.2 else 0.5)
+	end
+end
+
 local function track(instance: Instance)
 	if not instance:IsA("Model") then
 		return
 	end
 	local model = instance
+	model:GetAttributeChangedSignal(A.SlamWarn):Connect(function()
+		slamWarning(model)
+	end)
+	model:GetAttributeChangedSignal(A.SlamCount):Connect(function()
+		slamImpact(model)
+	end)
 	model:GetAttributeChangedSignal(A.CapturingUserId):Connect(function()
 		updateBeam(model)
 	end)
@@ -281,7 +412,28 @@ local function capture(instance: Instance?, props: { [string]: any }): { [string
 	return saved
 end
 
+-- Lights of enclosed zones (tag-free: every Light under the zone's model) are
+-- switched off locally while you are elsewhere and back on when you arrive.
+local function setZoneLights(zone: ZoneInfo.Zone?)
+	for _, info in ZoneInfo.Zones do
+		if not info.Enclosed then
+			continue
+		end
+		local model = workspace:FindFirstChild(info.ModelName or "", true)
+		if model == nil then
+			continue
+		end
+		local on = zone ~= nil and zone.Name == info.Name
+		for _, d in model:GetDescendants() do
+			if d:IsA("Light") and d.Enabled ~= on then
+				d.Enabled = on
+			end
+		end
+	end
+end
+
 local function applyZone(zone: ZoneInfo.Zone?)
+	setZoneLights(zone)
 	local atmosphere = Lighting:FindFirstChild("CTU_Atmosphere")
 	local color = Lighting:FindFirstChild("CTU_ColorCorrection")
 	if zone and atmosphere and hubAtmosphere == nil then
@@ -338,6 +490,8 @@ function AnomalyEffectsController:Start()
 
 	task.spawn(function()
 		local player = Players.LocalPlayer
+		task.wait(2) -- the world replicates first
+		setZoneLights(nil)
 		while true do
 			local character = player.Character
 			local root = character and character:FindFirstChild("HumanoidRootPart")

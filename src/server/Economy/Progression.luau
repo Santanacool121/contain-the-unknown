@@ -12,6 +12,9 @@
 --   * recapture XP only for helping with someone else's anomaly, once per uid
 --   * no time-based resets; progress, completed contracts and counted uids are
 --     saved with the profile (Export / Open with saved data)
+--   * Phase 7B filters: a contract may need a zone (Zone, for EnteredZone) or a
+--     rarity (Rarity, matched through the rarity map given to Progression.new);
+--     without the map a rarity contract never advances
 
 local Ledger = require(script.Parent.Ledger)
 
@@ -19,6 +22,8 @@ export type Contract = {
 	Id: string,
 	Event: string,
 	AnomalyKey: string?,
+	Rarity: string?, -- only anomalies of this rarity (Phase 7B)
+	Zone: string?, -- EnteredZone: only this zone (Phase 7B)
 	Target: number,
 	Unique: boolean,
 	Reward: number,
@@ -78,12 +83,20 @@ export type Progression = typeof(setmetatable(
 		Ledger: Ledger.Ledger,
 		_profiles: { [any]: Profile },
 		_captureXpPaid: { [string]: boolean },
+		_rarityOf: { [string]: string }, -- anomaly Key -> rarity name
 	},
 	Progression
 ))
 
-function Progression.new(config: Config, ledger: Ledger.Ledger): Progression
-	return setmetatable({ Config = config, Ledger = ledger, _profiles = {}, _captureXpPaid = {} }, Progression)
+-- `rarityOf` (anomaly Key -> rarity) lets contracts filter by rarity.
+function Progression.new(config: Config, ledger: Ledger.Ledger, rarityOf: { [string]: string }?): Progression
+	return setmetatable({
+		Config = config,
+		Ledger = ledger,
+		_profiles = {},
+		_captureXpPaid = {},
+		_rarityOf = rarityOf or {},
+	}, Progression)
 end
 
 -- Rank index (1-based) for an XP amount, and the XP the next rank needs (nil at max).
@@ -272,13 +285,20 @@ local function advance(
 	uid: string?,
 	amount: number,
 	now: number,
-	results: { Result }
+	results: { Result },
+	zone: string?
 )
 	for _, contract in self.Config.Contracts do
 		if contract.Event ~= event then
 			continue
 		end
 		if contract.AnomalyKey and contract.AnomalyKey ~= anomalyKey then
+			continue
+		end
+		if contract.Rarity and (anomalyKey == nil or self._rarityOf[anomalyKey] ~= contract.Rarity) then
+			continue
+		end
+		if contract.Zone and contract.Zone ~= zone then
 			continue
 		end
 		local state = profile.Contracts[contract.Id]
@@ -381,6 +401,17 @@ function Progression.Maintained(self: Progression, key: any, anomalyKey: string,
 	local profile = self._profiles[key]
 	if profile then
 		advance(self, key, profile, "Maintained", anomalyKey, nil, 1, now, results)
+	end
+	return results
+end
+
+-- `key` arrived in exploration zone `zone` (server-checked lift travel). Each zone
+-- counts once per contract (its name is the unique id).
+function Progression.EnteredZone(self: Progression, key: any, zone: string, now: number): { Result }
+	local results = {}
+	local profile = self._profiles[key]
+	if profile then
+		advance(self, key, profile, "EnteredZone", nil, zone, 1, now, results, zone)
 	end
 	return results
 end

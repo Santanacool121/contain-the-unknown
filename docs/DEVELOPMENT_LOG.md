@@ -2,6 +2,67 @@
 
 Newest entries first. Add an entry after each development milestone: what changed, how it was tested, and anything left open.
 
+## 2026-12-09 — Phase 7B completed: Echo breaches, CTU-008 The Colossus, mine contracts
+
+The final part of the Phase 7B brief arrived and was received in full, including its closing line ("END OF BRIEF"). It was compared item by item with the code; KNOWN_ISSUES #42 is resolved.
+
+**Done**
+
+- **The Echo finished:**
+  - Research income is now **750 CR/min** (it was 800).
+  - During a breach the escaped Echo projects a false signal near itself every `DecoyInterval`, inside the breach area, so they look real.
+  - False signals can never be captured (`FalseSignal` refusal, "FALSE SIGNAL: THERE IS NOTHING THERE TO CAPTURE"), never discovered, and never pay credits or add inventory items. They fade after their lifetime.
+  - An escaped Echo stays revealed and never hides again.
+- **CTU-008 The Colossus** (Epic, Danger 5, Hollow Mines only, cavern spawn points, 1,000 CR/min):
+  - **Model and sounds:** a large original stone creature built from 18 parts, with glowing orange seams, core and brow. It has its own wind-up, slam and footstep sounds (shipped sounds, re-pitched).
+  - **Movement and slam:** it moves slowly. When a player comes within 13 studs it raises both arms for **1.8 s**; a ring and a growing fill disc on the ground show exactly where it will land ("GROUND SLAM - GET OUT OF THE RING"). The slam centre is fixed when the wind-up starts.
+  - **Slam effects:** in the wild, the slam disrupts capture equipment within 15 studs and knocks players back. Escaped, it covers 17 studs and deals 20 damage. Leaving the ring needs 15 studs of walking in 1.8 s (normal walk speed covers about 29), so every slam can be avoided. The camera shakes unless Reduce Motion is on.
+  - **Capture:** needs the Advanced Scanner; a 9 s channel within 24 studs. It holds still while being captured, but anyone inside the ring when a slam lands is disrupted. The intended way is to capture from outside the 13-stud trigger.
+  - **Storage:** refused with "This anomaly needs Reinforced Containment (facility upgrade)" until the facility owns Reinforced Containment (`ContainmentManager.Store` → `NeedsReinforced`).
+  - **Maintenance (Integrity):** a new **Integrity Panel** console stands in front of every cell. When the need starts, the panel turns red. "Run integrity check" (hold F, 2.5 s) marks **2 glowing structural cracks** in the chamber, and each is repaired with hold E, 2 s. Only the last repair maintains the chamber.
+  - **Saving and archive:** it is saved, listed in the archive and has income like every species (definition-driven).
+- **Contracts** (each pays once per profile; saved):
+  - Into the Dark: enter the mines, 500 CR.
+  - Which One Is Real: discover the Echo, 1,200 CR.
+  - Moving Mountains: capture the Colossus, 3,000 CR.
+  - Epic Custody: contain any Epic anomaly, 2,500 CR.
+  - Specialist Upkeep: 3 maintenance tasks on Epic anomalies, 1,500 CR.
+  - Contracts can now filter by anomaly `Rarity` and by `Zone` (new `EnteredZone` event from the lift).
+- **Advanced Scanner review:** no prices changed (Advanced Scanner 15,000, Reinforced Containment 3,500). Into the Dark and Which One Is Real (1,700 CR) can both be earned before owning the Advanced Scanner, so the mines now help pay for it.
+- **Performance:**
+  - The mine is down from 840 to **810 parts** (rail sleepers every 8 studs, fewer loose rocks). It keeps its 40 lights, none casting shadows.
+  - Clients switch the mine's lights off while their player is not in the mine (`ZoneInfo.Enclosed`), so hub players render none of them.
+  - The integrity console is one part per chamber; a base facility is 339 parts (budget 340).
+- **Mobile and accessibility:** every interaction is a proximity prompt (tappable), and slam warnings are toasts plus ground rings. Reduce Motion removes the camera shake and keeps the wind-up readable.
+- **Polish:** crack repairs say "REPAIRED (n LEFT)" instead of "REMOVED".
+- **Decisions:** ARCHITECTURE.md decision log #69–#76.
+
+**Tested**
+
+- `stylua src tests`, `selene src` (0 warnings, 0 errors), `rojo build`: pass.
+- `lune run tests/run`: **300 passed, 0 failed** (271 before, all unchanged). 29 new tests are in `colossus.spec`: slams, avoidability, breach tuning, reinforced storage, the integrity flow, Echo breach signals, contracts, save and load, unchanged prices, and light switching.
+- **Studio, single player (<player>, memory store):**
+  - Clean boot with no project errors.
+  - Rode the real lift down, and "Into the Dark +500 CR" paid once.
+  - **Colossus attacks:** spawned at HM07. Alerted → Hostile, then a wind-up with radius 15 over 1.8 s, followed by the slam 2.1 s later.
+    - Standing in the ring: "HIT BY THE SLAM" and "EQUIPMENT DISRUPTED".
+    - Walking away at wind-up start from 5 studs: 22 studs out at impact, no hit.
+    - The raised-arm wind-up and the ring were visible from the front.
+  - **Capture:** first refused "NoScanner" (not equipped). With the scanner equipped, from 20 studs: "CTU-008 THE COLOSSUS / EPIC / CAPTURING", captured in 6.3 s (Advanced Scanner), and "Moving Mountains +3,000 CR" paid once.
+  - **Storage:** refused with the Reinforced Containment message. After buying Reinforced Containment it was stored in 1:A; "Epic Custody +2,500" paid; income showed +1,000/min.
+  - **Maintenance:** "needs structural integrity check" with a red panel. Hold F → "2 cracks marked". Two hold-E repairs → "STABILISED (73 %)".
+  - **Breach:** alarm and red frame; slams at radius 17 hit for 20 damage (health 100 → 80 → 65 → 51). Recapture was refused through a wall (line of sight), then succeeded from 19 studs; "HelpRecapture +600".
+  - **Echo breach:** the escaped Echo projected false signals marked as escaped. Capturing one was refused with "FALSE SIGNAL". Credits grew only by passive income during that time (+79 CR in ≈5 s) and no item was added. Epic Custody did not pay a second time for the Echo.
+- **Studio, two clients (Server & Clients):**
+  - Player1 inside the ring: capture "Disrupted". Player2 at 20 studs was not affected.
+  - Once Player1 left, the Colossus chased Player2, the nearest player.
+  - Player2 captured it from range right after a slam. Only Player2 got Moving Mountains (+3,000); Player1's balance was unchanged.
+- **Changed tests:** none. The 340-part facility budget is kept by making the console a single part.
+
+**Not tested:** live DataStore and two servers (release blockers #32–#34, unchanged); phone profiling of the mine (#39); the Colossus ring as seen from the second client's screen (the server logs confirmed which player was hit).
+
+**Open:** KNOWN_ISSUES #32–#34 (release blockers), #37–#41, #43–#46. Phase 7C has not been started.
+
 ## 2026-12-08 — Phase 7B: The Hollow Mines and CTU-007 The Echo
 
 **Done**

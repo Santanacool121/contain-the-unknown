@@ -16,6 +16,11 @@
 -- Concealed: Idle/Roaming --scanned RevealTime--> Alerted (revealed) --> Fleeing
 -- Fleeing --nobody within CalmDistance for RevealedFor--> concealed again
 -- Decoy:     Idle/Roaming --scanned RevealTime--> Dissolve; DecoyLifetime --> Fade
+--
+-- Escaped (a containment breach, data.Escaped) it is already known and never hides,
+-- but it keeps throwing false signals around the facility every DecoyInterval, so
+-- responders must still find the real one (the service places those inside the
+-- facility bounds; they look like the real Echo and can never be captured).
 
 local Common = require(script.Parent.Common)
 
@@ -68,10 +73,31 @@ function Echo.decide(agent: Common.Agent, perception: Common.Perception, now: nu
 
 	-- Revealed.
 	local slow = if agent.BeingCaptured then agent.Def.Capture.SpeedWhileCaptured else 1
+	local breachEcho = false
+	if data.Escaped and now >= (data.EchoAt or 0) and not agent.BeingCaptured then
+		data.EchoAt = now + t.DecoyInterval
+		breachEcho = true
+	end
+	local decision = Echo.revealed(agent, perception, now, rng, slow)
+	if breachEcho then
+		decision.Echo = true
+	end
+	return decision
+end
+
+function Echo.revealed(
+	agent: Common.Agent,
+	perception: Common.Perception,
+	now: number,
+	rng,
+	slow: number
+): Common.Decision
+	local t = agent.Def.Tuning
+	local data = agent.Data
 	local nearest = perception.Nearest
 	if nearest == nil or nearest.Distance > t.CalmDistance then
 		data.CalmSince = data.CalmSince or now
-		if now - data.CalmSince >= t.RevealedFor and not agent.BeingCaptured then
+		if now - data.CalmSince >= t.RevealedFor and not agent.BeingCaptured and not data.Escaped then
 			data.Revealed = false
 			data.CalmSince = nil
 			data.EchoAt = now + t.DecoyInterval

@@ -47,6 +47,7 @@ local NEED_TEXT = {
 	Crystals = "CRYSTAL REMOVAL",
 	Verification = "IDENTITY VERIFICATION",
 	Acoustics = "SUPPRESSOR RECALIBRATION",
+	Integrity = "STRUCTURAL INTEGRITY CHECK",
 }
 
 local function defName(anomalyId: any): string
@@ -246,7 +247,14 @@ local function onAlert(kind: string, data: any)
 	elseif kind == "Maintained" then
 		Hud.toast(`CHAMBER {slot} STABILISED ({tostring(data.Stability)}%)`, Hud.Colors.Good, 3)
 	elseif kind == "GrowthRemoved" then
-		Hud.toast(`CHAMBER {slot}: CRYSTAL REMOVED ({tostring(data.Remaining)} LEFT)`, Hud.Colors.Hazard, 2.5)
+		local verb = if data.Repaired then "REPAIRED" else "REMOVED"
+		Hud.toast(`CHAMBER {slot}: {verb} ({tostring(data.Remaining)} LEFT)`, Hud.Colors.Hazard, 2.5)
+	elseif kind == "IntegrityChecked" then
+		Hud.toast(
+			`CHAMBER {slot}: {tostring(data.Cracks)} CRACKS MARKED - REPAIR EACH ONE (HOLD E)`,
+			Hud.Colors.Hazard,
+			4
+		)
 	elseif kind == "Refused" then
 		Hud.toast(string.upper(tostring(data.Text or "Not possible")), Hud.Colors.Bad, 2.5)
 	elseif kind == "Need" then
@@ -315,6 +323,7 @@ local DEVICE = {
 	Crystals = "CrystalGrowth", -- the growths themselves (models in the room)
 	Verification = "IdentityScanner",
 	Acoustics = "SoundSuppressor",
+	Integrity = "IntegrityPanel", -- the check marks the cracks to repair
 }
 
 -- Highlights the device that a chamber needs (local only, for a few seconds).

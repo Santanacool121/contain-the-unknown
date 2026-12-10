@@ -86,6 +86,7 @@ export type Modifiers = {
 	DecayMultiplier: number?, -- all drain x this (Reinforced Containment)
 	NeedIntervalMultiplier: { [string]: number }?, -- time between needs x this, per anomaly Key
 	NeedDecayMultiplier: { [string]: number }?, -- drain x this, per anomaly Key
+	Reinforced: boolean?, -- Reinforced Containment owned: cells can hold anomalies that need it
 }
 
 function ContainmentManager.new(world: World, inventory: CaptureInventory.Inventory, config: Config?): Manager
@@ -255,7 +256,9 @@ local function access(self: Manager, key: any, facilityId: any, slot: any, devic
 end
 
 -- Moves an anomaly from the owner's inventory into an empty chamber.
--- Reasons: UnknownChamber, NotOwner, TooFar, Occupied, Breached, NotInInventory, UnknownAnomaly.
+-- Reasons: UnknownChamber, NotOwner, TooFar, Occupied, Breached, NotInInventory, UnknownAnomaly,
+-- NeedsReinforced (the anomaly's requirement says RequiresReinforced and the facility
+-- does not have Reinforced Containment).
 function ContainmentManager.Store(
 	self: Manager,
 	key: any,
@@ -286,6 +289,11 @@ function ContainmentManager.Store(
 	local anomalyKey = if held then self._world.keyOf(held.AnomalyId) else nil
 	if held == nil or anomalyKey == nil then
 		return nil, "UnknownAnomaly"
+	end
+	local req = self.Config.Requirements[anomalyKey]
+	local mods = self._modifiers[chamber.FacilityId]
+	if req and req.RequiresReinforced and not (mods and mods.Reinforced) then
+		return nil, "NeedsReinforced"
 	end
 	local item = self.Inventory:Take(key, uid)
 	if item == nil then

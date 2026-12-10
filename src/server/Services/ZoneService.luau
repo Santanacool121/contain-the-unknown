@@ -102,6 +102,9 @@ local function travel(player: Player, to: string)
 		if player.Parent == Players and rootOf(player) ~= nil then
 			moveTo(player, target)
 			log:Info(`{player.Name} took the lift to {to}`)
+			if to ~= "Hub" and ResearchService.ZoneEntered then
+				ResearchService:ZoneEntered(player, to) -- contracts ("Into the Dark")
+			end
 		end
 	end)
 end

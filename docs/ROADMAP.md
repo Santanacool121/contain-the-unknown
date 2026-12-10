@@ -103,6 +103,11 @@ Release blockers before any public release: live persistence, cross-server sessi
 - [x] Server-checked zone access (rank 3, 3 discoveries, Improved Scanner) with clear feedback and a sweep
 - [x] CTU-007 The Echo: false signals, verification before capture, Advanced Scanner, sound-suppressor containment
 - [x] Automated tests (271), Studio single-player and two-client checks
+- [x] Echo finished: 750 CR/min, misleading false signals during breaches that never reward anything
+- [x] CTU-008 The Colossus: telegraphed, avoidable ground slams; Advanced Scanner; Reinforced Containment required; integrity check and crack repairs
+- [x] Contracts for the mines, the Echo, the Colossus, any Epic containment and Epic maintenance (once each); prices unchanged
+- [x] Mine trimmed to 810 parts; mine lights off for players outside it; Reduce Motion respected
+- [x] Automated tests (300), Studio single-player and two-client checks (2026-12-09)
 
 Release blockers before any public release are unchanged: #32–#34 (docs/RELEASE_TESTING.md).
 

@@ -44,6 +44,7 @@ export type AnomalyInfo = {
 	Capturable: boolean, -- false once captured or while being removed
 	Recapture: boolean?, -- an escaped contained anomaly (see the header)
 	Concealed: boolean?, -- a disguised Mimic: must be revealed first
+	FalseSignal: boolean?, -- an Echo decoy: never capturable (it is not really there)
 	Capture: {
 		ChannelTime: number,
 		MaxRange: number,
@@ -217,6 +218,9 @@ function CaptureManager.CanStart(self: Manager, key: any, uid: string, now: numb
 		return false, "AlreadyCapturing"
 	end
 	local anomaly = self._world.getAnomaly(uid)
+	if anomaly and anomaly.FalseSignal then
+		return false, "FalseSignal"
+	end
 	if anomaly == nil or not anomaly.Capturable or self._claimed[uid] then
 		return false, "Unavailable"
 	end

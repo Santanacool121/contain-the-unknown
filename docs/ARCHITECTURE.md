@@ -433,6 +433,23 @@ No time-based effects: no decay and no income while away. Contained chambers ret
   - `CTU_ResearchDebug` (`Discover`, `AddXp`, `Zones`) and `CTU_EconomyDebug` `Buy`.
   - `phase7b.spec` scans the server source and fails if any `CTU_*` hook is created without the `DebugAccess` guard.
 
+- **Phase 7B completion (2026-12-09):**
+  - **Slam (Colossus):**
+    - `Behaviors/Colossus` returns `Windup` (centre and radius, locked at the start) and later `Slam`.
+    - `AnomalyService` publishes `SlamCenter`, `SlamRadius` and `SlamWindup` and bumps `SlamWarn`. On impact it bumps `SlamCount` and calls the pulse and attack listeners with the centre and radius.
+    - Hits are decided at impact: CaptureService disrupts in-radius captures, and BreachService deals damage only while escaped.
+    - The client draws the ring and fill, the knockback for its own character, the shake and the sounds.
+  - **Reinforced storage:** `ContainmentConfig.Requirements[*].RequiresReinforced`. `ContainmentService:SetModifiers` passes `Reinforced` from owned upgrades, and `ContainmentManager.Store` refuses with `NeedsReinforced`.
+  - **Integrity need:**
+    - `ChamberLayout.Consoles` (the `IntegrityPanel` in front of the cell, one part, its own indicator).
+    - The check (`CheckDevice`) is allowed only while the need is active and unchecked, and records `CheckedNeedSince`.
+    - Cracks reuse the crystal growth tracker (`CrackName`, `structuralCrack` model). The last repair maintains the chamber.
+  - **Breach false signals:**
+    - An escaped Echo's decoys are placed by `breachDecoySpot` inside the escape bounds and carry `Area`, so they stay there.
+    - `GetCaptureInfo` marks them `FalseSignal`, and `CaptureManager.CanStart` refuses them before any other capture check.
+  - **Contract filters:** `Progression` contracts may set `Rarity` (looked up through a `rarityOf` map from the definitions) and `Zone`. `ZoneService` reports `ResearchService:ZoneEntered` after a lift ride.
+  - **Mine lights:** `ZoneInfo` marks the mine `Enclosed` with its `ModelName`. `AnomalyEffectsController.setZoneLights` disables its lights on clients whose player is not in it.
+
 ## Coding conventions
 
 - `--!strict` in every file; tabs; 120-column lines (StyLua enforces).
@@ -512,3 +529,11 @@ No time-based effects: no decay and no income while away. Contained chambers ret
 | 66 | 2026-12-08 | Spawn tests run per built zone | Species may live in some zones only (the Echo is mines-only). |
 | 67 | 2026-12-08 | Chamber devices respaced to 7 slots | Room for the sound suppressor without overlap. |
 | 68 | 2026-12-08 | A test scans the source to check debug hooks are guarded | A new hook cannot reach published servers by mistake. |
+| 69 | 2026-12-09 | Colossus slam centre locked when the wind-up starts; hit decided at impact | Telegraph is honest: leaving the shown ring always avoids the hit. |
+| 70 | 2026-12-09 | Slam radius / walk speed must stay under 75 % of the wind-up time (tested) | Every slam stays avoidable after tuning changes. |
+| 71 | 2026-12-09 | Reinforced storage checked in `ContainmentManager.Store` | One server rule for the remote and the debug path; pure and testable. |
+| 72 | 2026-12-09 | Integrity check is a console in front of the cell | The wall device row is full; one part keeps the facility budget. |
+| 73 | 2026-12-09 | Breach false signals placed inside the escape area and refused as `FalseSignal` | Misleading during a breach but never rewarding. |
+| 74 | 2026-12-09 | Contracts filter by rarity and zone instead of new event types | "Contain any Epic" and "enter the mines" without per-species code. |
+| 75 | 2026-12-09 | Clients switch off lights of enclosed zones they are not in | Hub players do not pay for 40 mine lights; atmosphere unchanged inside. |
+| 76 | 2026-12-09 | Mine trimmed by spacing sleepers and rocks, not by removing lights or props | Saves parts without losing the mine's look. |

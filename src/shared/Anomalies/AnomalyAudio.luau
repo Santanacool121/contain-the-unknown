@@ -12,6 +12,8 @@
 --   Call   played when an Echo throws its voice from a signal (attribute EchoCall);
 --          carries further than other sounds (Sound.MaxDistance)
 --   Dissolve played when an Echo false signal is exposed (attribute FalseSignal)
+--   Windup played when a Colossus raises its arms for a slam (attribute SlamWarn)
+--   Slam   played when the slam lands (attribute SlamCount)
 --
 -- Players can't mute individual anomaly sounds yet; all of them are quiet and short.
 
@@ -23,7 +25,15 @@ export type Sound = {
 	MaxDistance: number?, -- overrides AnomalyAudio.MaxDistance for this sound
 }
 
-export type Set = { Idle: Sound?, Pulse: Sound?, Reveal: Sound?, Call: Sound?, Dissolve: Sound? }
+export type Set = {
+	Idle: Sound?,
+	Pulse: Sound?,
+	Reveal: Sound?,
+	Call: Sound?,
+	Dissolve: Sound?,
+	Windup: Sound?,
+	Slam: Sound?,
+}
 
 local function snd(id: string, volume: number, pitchLo: number, pitchHi: number, every: { number }?): Sound
 	return { Id = "rbxasset://sounds/" .. id, Volume = volume, Pitch = { pitchLo, pitchHi }, Every = every }
@@ -80,6 +90,23 @@ local AnomalyAudio = {
 			},
 			Reveal = snd("volume_slider.ogg", 0.6, 0.5, 0.6),
 			Dissolve = snd("impact_water.mp3", 0.45, 1.5, 1.8),
+		} :: Set,
+		-- Heavy, slow footfalls; a grinding rise as it lifts its arms; a deep boom
+		-- that carries through the tunnels when the slam lands.
+		Colossus = {
+			Idle = snd("action_footsteps_plastic.mp3", 0.45, 0.28, 0.34, { 3, 6 }),
+			Windup = {
+				Id = "rbxasset://sounds/action_get_up.mp3",
+				Volume = 0.8,
+				Pitch = { 0.3, 0.36 },
+				MaxDistance = 110,
+			},
+			Slam = {
+				Id = "rbxasset://sounds/impact_explosion_03.mp3",
+				Volume = 0.9,
+				Pitch = { 0.28, 0.33 },
+				MaxDistance = 150,
+			},
 		} :: Set,
 	} :: { [string]: Set },
 }

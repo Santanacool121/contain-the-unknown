@@ -21,9 +21,18 @@ local ChamberLayout = {
 		table.freeze({ Name = "SoundSuppressor", X = 10.5, Accent = "DialGlow" }),
 	}),
 
-	-- Shard crystal growths: on the floor in front of the cell (chamber-local X, Z ranges).
+	-- Free-standing consoles in front of the glass cell (Phase 7B; the wall row is
+	-- full). X and Z are chamber-local; the screen faces the front wall (-Z).
+	-- IntegrityPanel: Colossus integrity check (marks the cracks to repair).
+	Consoles = table.freeze({
+		table.freeze({ Name = "IntegrityPanel", X = -5, Z = -2.9, Accent = "HazardYellow" }),
+	}),
+
+	-- Shard crystal growths and Colossus cracks: on the floor in front of the cell
+	-- (chamber-local X, Z ranges).
 	GrowthArea = table.freeze({ MinX = -8, MaxX = 8, MinZ = -8, MaxZ = -4 }),
 	GrowthName = "CrystalGrowth",
+	CrackName = "StructuralCrack",
 
 	-- Attribute on each device's body part (same as Keys.Attributes.ChamberDevice).
 	DeviceAttribute = "ChamberDevice",
@@ -32,5 +41,15 @@ local ChamberLayout = {
 	-- Parts a breach breaks open.
 	CellFrontName = "CellFront",
 }
+
+-- True for a console name (not a wall device).
+function ChamberLayout.isConsole(name: string): boolean
+	for _, c in ChamberLayout.Consoles do
+		if c.Name == name then
+			return true
+		end
+	end
+	return false
+end
 
 return table.freeze(ChamberLayout)

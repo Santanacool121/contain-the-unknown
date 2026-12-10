@@ -21,8 +21,9 @@ local EconomyConfig = {
 	IncomeInterval = 5,
 	-- Higher rarity pays more, but needs a better scanner and harder upkeep
 	-- (ContainmentConfig.Requirements): Shade 120 sits between Blob and Watcher;
-	-- Shard 300 and Mimic 450 need the Improved Scanner to capture; the Echo 800
-	-- (Epic, Phase 7B) needs the Advanced Scanner and a Hollow Mines expedition.
+	-- Shard 300 and Mimic 450 need the Improved Scanner to capture; the Echo 750 and
+	-- the Colossus 1,000 (Epic, Phase 7B) need the Advanced Scanner and a Hollow
+	-- Mines expedition.
 	Income = table.freeze({
 		Blob = 60,
 		Watcher = 150,
@@ -30,7 +31,8 @@ local EconomyConfig = {
 		Shade = 120,
 		Shard = 300,
 		Mimic = 450,
-		Echo = 800,
+		Echo = 750,
+		Colossus = 1000,
 	}),
 
 	-- Upgrades. Category "Equipment" = the player's own gear (equipment area),
@@ -118,6 +120,9 @@ local EconomyConfig = {
 	--   Target: events needed (SecureSeconds: seconds)
 	--   Unique: each anomaly (uid) counts at most once, so moving the same anomaly in
 	--           and out of a chamber, or breaching it again, cannot farm progress
+	--   Rarity: only anomalies of this rarity count (Phase 7B)
+	--   Zone:   EnteredZone only: arriving in this zone by its lift (Phase 7B)
+	-- Every contract pays once per player (completed flag + ledger once-id).
 	Contracts = table.freeze({
 		table.freeze({
 			Id = "CaptureBlobs",
@@ -216,6 +221,62 @@ local EconomyConfig = {
 			Reward = 4000,
 			Xp = 300,
 		}),
+		-- Phase 7B: The Hollow Mines.
+		table.freeze({
+			Id = "EnterMines",
+			Title = "Into the Dark",
+			Description = "Take the lift down into The Hollow Mines.",
+			Event = "EnteredZone",
+			Zone = "HollowMines",
+			Target = 1,
+			Unique = true,
+			Reward = 500,
+			Xp = 60,
+		}),
+		table.freeze({
+			Id = "DiscoverEcho",
+			Title = "Which One Is Real",
+			Description = "Find the real Echo among its false signals and identify it with your scanner.",
+			Event = "Discovered",
+			AnomalyKey = "Echo",
+			Target = 1,
+			Unique = true,
+			Reward = 1200,
+			Xp = 120,
+		}),
+		table.freeze({
+			Id = "CaptureColossus",
+			Title = "Moving Mountains",
+			Description = "Capture a Colossus. Stay out of the ring when it raises its arms.",
+			Event = "Captured",
+			AnomalyKey = "Colossus",
+			Target = 1,
+			Unique = true,
+			Reward = 3000,
+			Xp = 250,
+		}),
+		table.freeze({
+			Id = "ContainEpic",
+			Title = "Epic Custody",
+			Description = "Store an Epic anomaly in one of your containment chambers.",
+			Event = "Contained",
+			Rarity = "Epic",
+			Target = 1,
+			Unique = true,
+			Reward = 2500,
+			Xp = 200,
+		}),
+		table.freeze({
+			Id = "SpecialistUpkeep",
+			Title = "Specialist Upkeep",
+			Description = "Complete three maintenance tasks on Epic anomalies (suppressor recalibration or structural repairs).",
+			Event = "Maintained",
+			Rarity = "Epic",
+			Target = 3,
+			Unique = false, -- maintenance is only possible when a chamber really needs it
+			Reward = 1500,
+			Xp = 150,
+		}),
 		table.freeze({
 			Id = "SecureChamber",
 			Title = "Steady Hands",
@@ -239,7 +300,16 @@ local EconomyConfig = {
 	--   Contract XP is on each contract above.
 	Experience = table.freeze({
 		Discovery = 50,
-		Capture = table.freeze({ Blob = 15, Watcher = 30, Void = 60, Shade = 25, Shard = 70, Mimic = 80, Echo = 140 }),
+		Capture = table.freeze({
+			Blob = 15,
+			Watcher = 30,
+			Void = 60,
+			Shade = 25,
+			Shard = 70,
+			Mimic = 80,
+			Echo = 140,
+			Colossus = 160,
+		}),
 		FirstContainment = 25,
 		ResearchPerXp = 50,
 		HelpRecapture = 40,

@@ -51,7 +51,8 @@ local ContainmentConfig = {
 	--   Need: what it needs; Device: the chamber device that provides it
 	--   (FeedingHatch / SurveillancePanel / StabilizerTerminal / LightingPanel /
 	--   IdentityScanner / SoundSuppressor, or CrystalGrowth: every growth on the floor
-	--   must be removed)
+	--   must be removed, or StructuralCrack: every crack marked by the CheckDevice
+	--   must be repaired)
 	--   IntervalMin/Max: seconds after it was last fixed until it is needed again
 	--   DecayPerSecond: drain while the need is not met
 	--   RestoreBonus: stability added immediately when fixed
@@ -134,6 +135,26 @@ local ContainmentConfig = {
 			RestoreBonus = 15,
 			HoldDuration = 3,
 		}),
+		-- Colossus (Phase 7B): its weight stresses the cell. Run an integrity check at
+		-- the IntegrityPanel console (CheckDevice): it marks Cracks fractures on the
+		-- floor, and repairing the last one meets the need (like the Shard's crystals:
+		-- repairs pay nothing of their own). It can only be stored in a facility
+		-- with the Reinforced Containment upgrade (RequiresReinforced).
+		Colossus = table.freeze({
+			Need = "Integrity",
+			Device = "StructuralCrack",
+			Label = "Repair crack",
+			CheckDevice = "IntegrityPanel",
+			CheckLabel = "Run integrity check",
+			CheckDuration = 2.5,
+			Cracks = 2,
+			RequiresReinforced = true,
+			IntervalMin = 200,
+			IntervalMax = 300,
+			DecayPerSecond = 0.35,
+			RestoreBonus = 15,
+			HoldDuration = 2,
+		}),
 	}),
 
 	-- Blob at Critical: harmless visual manifestations around the chamber (no rewards).
@@ -166,7 +187,16 @@ local ContainmentConfig = {
 	Damage = table.freeze({
 		InBreach = true, -- escaped anomalies can hurt players
 		InWild = false, -- wild anomalies in the exploration zone do not (unchanged from Phase 3)
-		Amount = table.freeze({ Blob = 0, Watcher = 15, Void = 10, Shade = 0, Shard = 12, Mimic = 0, Echo = 8 }),
+		Amount = table.freeze({
+			Blob = 0,
+			Watcher = 15,
+			Void = 10,
+			Shade = 0,
+			Shard = 12,
+			Mimic = 0,
+			Echo = 8,
+			Colossus = 20,
+		}),
 		PerAttackerCooldown = 4, -- seconds before the same anomaly can hurt the same player again
 		PerPlayerCooldown = 1.5, -- seconds before any anomaly can hurt that player again
 		SpawnProtection = 8, -- seconds after a (re)spawn with no damage

@@ -127,7 +127,11 @@ function ResearchService:Init(services: { [string]: any })
 		NetService and EconomyService and CaptureService and ContainmentService and AnomalyService and FacilityService,
 		"ResearchService needs NetService, EconomyService, CaptureService, ContainmentService, AnomalyService, FacilityService"
 	)
-	progression = Progression.new(EconomyConfig, EconomyService:GetLedger())
+	local rarityOf = {}
+	for _, def in AnomalyDefinitions.List do
+		rarityOf[def.Key] = def.Rarity
+	end
+	progression = Progression.new(EconomyConfig, EconomyService:GetLedger(), rarityOf)
 	NetService:Connect("ScanDiscover", Validate.Args(Validate.String(32)), onScanDiscover)
 end
 
@@ -253,6 +257,11 @@ end
 ---------------------------------------------------------------------------
 -- API
 ---------------------------------------------------------------------------
+
+-- A player arrived in an exploration zone through its lift (ZoneService, server-checked).
+function ResearchService:ZoneEntered(player: Player, zoneName: string)
+	report(player, progression:EnteredZone(player, zoneName, os.clock()))
+end
 
 function ResearchService:GetProgression(): Progression.Progression
 	return progression

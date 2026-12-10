@@ -22,6 +22,18 @@
 --   * react to players inside those bounds, not to players in the zone
 --   * do not count toward zone spawn limits and are never despawned for idling or
 --     an empty zone; only recapture, the owner leaving, or BreachService removes them
+--
+-- Phase 7B:
+--   * Echo false signals (decoys) are records with Decoy = true. In a zone they sit
+--     at spawn points; during a breach the escaped Echo throws them around inside
+--     the facility bounds (Area). A decoy is never capturable and never discovered
+--     (GetCaptureInfo reports it Concealed), so it can't give credits, items, XP
+--     or contract progress.
+--   * Colossus slams: a Windup decision publishes where and when the slam lands
+--     (attributes SlamCenter / SlamRadius / SlamWindup, counter SlamWarn); the Slam
+--     decision lands it (counter SlamCount) and goes to the pulse listeners
+--     (scanners knocked out in the ring) and attack listeners (BreachService damage)
+--     with the ring's centre and radius, so only players still inside are hit.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -102,6 +114,7 @@ type Record = {
 	Decoy: boolean,
 	Source: Record?,
 	Decoys: { Record },
+	Area: Rect?, -- a breach decoy keeps to the facility it was thrown into
 }
 
 -- One per exploration zone (Phase 7B: Blackwood and The Hollow Mines). Each has
@@ -149,7 +162,11 @@ local function inRect(p: Vector3, r: Rect): boolean
 end
 
 local function clampToBounds(record: Record, p: Vector3): Vector3
-	local b = if record.Escape then record.Escape.Bounds elseif record.Zone then record.Zone.Built.AnomalyBounds else nil
+	local b = if record.Escape
+		then record.Escape.Bounds
+		elseif record.Area then record.Area
+		elseif record.Zone then record.Zone.Built.AnomalyBounds
+		else nil
 	if b == nil then
 		return p
 	end
@@ -373,25 +390,54 @@ end
 
 -- Echo: a false signal at one of the zone's spawn points (always open floor), not
 -- too close to and not too far from the real Echo.
+-- Breach: a spot inside the facility bounds that the escaped Echo can "see" (no wall
+-- between them), 10..DecoyDistance studs away, or nil.
+local function breachDecoySpot(source: Record): Vector3?
+	local escape = source.Escape :: EscapeInfo
+	local here = source.Root.Position
+	local b = escape.Bounds
+	for _ = 1, 8 do
+		local a = rng:range(0, math.pi * 2)
+		local d = rng:range(10, source.Def.Tuning.DecoyDistance)
+		local p = here + Vector3.new(math.cos(a) * d, 0, math.sin(a) * d)
+		p = Vector3.new(math.clamp(p.X, b.MinX, b.MaxX), 0, math.clamp(p.Z, b.MinZ, b.MaxZ))
+		local from = Vector3.new(here.X, math.max(here.Y, AnomalyConfig.SteerHeight), here.Z)
+		local to = Vector3.new(p.X, from.Y, p.Z)
+		if Common.flat(p - here).Magnitude >= 8 and not blocked(from, to - from) then
+			return p
+		end
+	end
+	return nil
+end
+
 local function spawnDecoy(source: Record, now: number)
 	local zs = source.Zone
-	if zs == nil or source.Escape then
+	local escape = source.Escape
+	if zs == nil and escape == nil then
 		return
 	end
 	local t = source.Def.Tuning
 	local here = source.Root.Position
-	local taken = {}
-	for _, d in source.Decoys do
-		taken[d.Home] = true
-	end
-	local candidates = {}
-	for _, point in zs.Built.SpawnPoints do
-		local d = Common.flat(point.Position - here).Magnitude
-		if d >= 12 and d <= t.DecoyDistance * 2.5 and not taken[point.Position] then
-			table.insert(candidates, point)
+	local point: { Id: string, Position: Vector3 }? = nil
+	if escape then
+		local spot = breachDecoySpot(source)
+		if spot then
+			point = { Id = "breach", Position = spot }
 		end
+	elseif zs then
+		local taken = {}
+		for _, d in source.Decoys do
+			taken[d.Home] = true
+		end
+		local candidates = {}
+		for _, p in zs.Built.SpawnPoints do
+			local d = Common.flat(p.Position - here).Magnitude
+			if d >= 12 and d <= t.DecoyDistance * 2.5 and not taken[p.Position] then
+				table.insert(candidates, p)
+			end
+		end
+		point = rng:pick(candidates)
 	end
-	local point = rng:pick(candidates)
 	if point == nil then
 		return
 	end
@@ -426,9 +472,16 @@ local function spawnDecoy(source: Record, now: number)
 		Decoy = true,
 		Source = source,
 		Decoys = {},
+		Area = if escape then escape.Bounds else nil,
 	}
 	records[uid] = decoy
-	setDisguised(decoy, true)
+	if escape then
+		-- Thrown during a breach: it looks exactly like the escaped Echo.
+		setDisguised(decoy, false)
+		model:SetAttribute(Keys.Attributes.Escaped, true)
+	else
+		setDisguised(decoy, true)
+	end
 	table.insert(source.Decoys, decoy)
 	log:Debug(`{source.Def.Id} ({source.Uid}) projected a false signal ({uid}) at {point.Id}`)
 end
@@ -555,6 +608,37 @@ local function applyDecision(record: Record, decision: Common.Decision, now: num
 		echo(record, now)
 	end
 
+	if decision.Windup then
+		local center = decision.Windup :: Vector3
+		record.Model:SetAttribute(Keys.Attributes.SlamCenter, Vector3.new(center.X, 0, center.Z))
+		record.Model:SetAttribute(Keys.Attributes.SlamRadius, decision.SlamRadius or 12)
+		record.Model:SetAttribute(Keys.Attributes.SlamWindup, decision.WindupTime or 1.5)
+		record.Model:SetAttribute(
+			Keys.Attributes.SlamWarn,
+			(record.Model:GetAttribute(Keys.Attributes.SlamWarn) or 0) + 1
+		)
+	end
+	if decision.Slam then
+		local center = decision.Slam :: Vector3
+		local radius = decision.SlamRadius or 12
+		record.Model:SetAttribute(
+			Keys.Attributes.SlamCount,
+			(record.Model:GetAttribute(Keys.Attributes.SlamCount) or 0) + 1
+		)
+		for _, listener in pulseListeners do
+			task.spawn(listener, center, radius, decision.DisruptDuration or 2)
+		end
+		local info: AttackInfo = {
+			Uid = record.Uid,
+			Key = def.Key,
+			Escaped = record.Escape ~= nil,
+			Position = center,
+			Radius = radius,
+		}
+		for _, listener in attackListeners do
+			task.spawn(listener, info)
+		end
+	end
 	if decision.Pulse then
 		setAttributeIfChanged(
 			record.Model,
@@ -605,9 +689,8 @@ local function think(record: Record, now: number)
 	local wantsObservation = def.Tuning.ObserveRange ~= nil or def.Capture.RequiresObservation
 	local escape = record.Escape
 	for _, s in snapshots do
-		local near = if escape
-			then inRect(s.Root, escape.Bounds)
-			else record.Zone ~= nil and s.Zone == record.Zone.Built.Name
+		local area = if escape then escape.Bounds else record.Area
+		local near = if area then inRect(s.Root, area) else record.Zone ~= nil and s.Zone == record.Zone.Built.Name
 		if near then
 			local distance = Common.flat(s.Root - position).Magnitude
 			if distance <= AnomalyConfig.ActivationRange then
@@ -628,6 +711,10 @@ local function think(record: Record, now: number)
 	if #views == 0 then
 		-- Dormant: nobody near. Stand still and check rarely; clean up if left alone too long.
 		record.NextThink = now + AnomalyConfig.DormantThinkInterval
+		if record.Decoy and now >= (record.Data.ExpireAt or math.huge) then
+			dissolve(record, now, false)
+			return
+		end
 		if escape == nil and now - record.LastActiveAt > AnomalyConfig.IdleDespawnAfter then
 			remove(record, now, "idle cleanup")
 			return
@@ -836,6 +923,7 @@ export type CaptureInfo = {
 	Capture: AnomalyDefinitions.CaptureSpec,
 	Recapture: boolean,
 	Concealed: boolean, -- a disguised Mimic: not yet identified, so not capturable or discoverable
+	FalseSignal: boolean, -- an Echo decoy: never capturable or discoverable, whatever it looks like
 }
 
 function AnomalyService:GetCaptureInfo(uid: string): CaptureInfo?
@@ -853,10 +941,13 @@ function AnomalyService:GetCaptureInfo(uid: string): CaptureInfo?
 		Uid = uid,
 		AnomalyId = record.Def.Id,
 		Position = record.Root.Position,
-		Capturable = record.Machine.State ~= "Captured",
+		Capturable = record.Machine.State ~= "Captured" and not record.Decoy,
 		Capture = capture,
 		Recapture = record.Escape ~= nil,
-		Concealed = record.Disguised,
+		-- A false signal is never real: report it concealed so capture refuses it
+		-- (Unidentified) and research never counts it as a discovery.
+		Concealed = record.Disguised or record.Decoy,
+		FalseSignal = record.Decoy,
 	}
 end
 
@@ -961,6 +1052,7 @@ function AnomalyService:SpawnEscaped(def: Definition, uid: string, cf: CFrame, e
 		Decoys = {},
 	}
 	records[uid].Data.Revealed = true
+	records[uid].Data.Escaped = true -- behaviours: breach variants (Echo signals, Colossus slams)
 	log:Info(`{def.DisplayName} ({uid}) escaped from chamber {escape.ChamberKey}`)
 	return true
 end
@@ -1013,6 +1105,7 @@ function AnomalyService:ReleaseToWild(uid: string): boolean
 	record.Home = point.Position
 	record.PointId = point.Id
 	record.Model:SetAttribute(Keys.Attributes.Escaped, nil)
+	record.Data.Escaped = nil
 	local p = groundTarget(record, point.Position, os.clock())
 	record.Model:PivotTo(CFrame.new(p))
 	record.Align.Position = p

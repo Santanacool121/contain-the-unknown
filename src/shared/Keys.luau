@@ -38,6 +38,14 @@ local Keys = {
 		-- (clients play a call there); FalseSignal is set when a false signal is exposed.
 		EchoCall = "EchoCall",
 		FalseSignal = "FalseSignal",
+		-- Colossus slam (Phase 7B): where it will land (Vector3, ground level), how wide
+		-- and how long the wind-up lasts are set before SlamWarn is bumped; SlamCount
+		-- is bumped when it lands. Clients draw the warning ring and the shockwave.
+		SlamCenter = "SlamCenter",
+		SlamRadius = "SlamRadius",
+		SlamWindup = "SlamWindup",
+		SlamWarn = "SlamWarn",
+		SlamCount = "SlamCount",
 		-- Crystal growth part: uid of the Shard that grew it (scenery, never collectable).
 		GrownBy = "GrownBy",
 

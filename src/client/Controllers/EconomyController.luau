@@ -81,6 +81,11 @@ local CARE = {
 		Device = "Sound suppressor",
 		Behaviour = "Projects false signals and throws its voice. Hold the scanner on a signal: false ones dissolve, the real one is revealed.",
 	},
+	Colossus = {
+		Need = "STRUCTURAL INTEGRITY",
+		Device = "Integrity panel, then the cracks",
+		Behaviour = "Slow but enormous. Raises its arms before each ground slam: step out of the glowing ring. Needs Reinforced Containment.",
+	},
 }
 
 -- "Blackwood" -> display name, from the shared zone list.
