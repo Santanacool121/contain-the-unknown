@@ -75,7 +75,7 @@ Expected Studio-only noise, not from this project: `rbxassetid://203785492 … A
 
 ## Phase 3 playtest: exploring and capturing
 
-Controls: **1** equips the Containment Scanner. Hold **E**, hold the **left mouse button**, or hold the on-screen **CAPTURE** button (mobile) to capture. **B** (or the CELLS button) opens the containment cells.
+Controls: **1** equips the Containment Scanner. Hold **E**, hold the **left mouse button**, or hold the on-screen **CAPTURE** button (mobile) to capture. **B** (or the CELLS button) opens the containment cells. Sprint (Phase 7F): hold **Left Shift**, tap the on-screen **SPRINT** button (mobile) or click the **left stick** (controller).
 
 ### Single player
 

@@ -171,6 +171,13 @@ local Remotes = {
 		WorldEvent = {
 			Direction = "ServerToClient",
 		} :: EventSpec,
+
+		-- Phase 7F: the player wants to sprint or stop: (wants: boolean). The server
+		-- decides whether a sprint happens and owns the stamina (SprintService).
+		SetSprint = {
+			Direction = "ClientToServer",
+			RateLimit = { Max = 16, Window = 2 },
+		} :: EventSpec,
 	},
 }
 

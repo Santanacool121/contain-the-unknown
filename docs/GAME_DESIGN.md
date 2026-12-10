@@ -218,6 +218,25 @@ One currency, **Research Credits (CR)**, earned only through play. No Robux, gam
 - **Rewards:** 300–1,500 CR plus XP, more for larger contributions (capped). A failed event pays a quarter, a cancelled one nothing.
 - **Endgame inflation:** a player who joins every event earns at most about 7,000 CR per hour from them, about 6 % of one Unknown's income since Phase 7E.
 
+## Movement and sprint (Phase 7F, from private alpha feedback)
+
+Alpha feedback: movement felt too slow for travelling around the map. Values live in `src/shared/Movement/MovementConfig.luau` so they can be tuned between playtests.
+
+| Setting | Value |
+| --- | --- |
+| Walking speed | 16 studs/s |
+| Sprinting speed | 25 studs/s |
+| Continuous sprint | 12 s from full stamina |
+| Recovery | empty to full in 8 s, starting at once |
+| Restart after running out | at 20 % stamina |
+
+- **Controls:** hold Left Shift (PC); the SPRINT button toggles on touch screens; clicking the left stick toggles on a controller. A toggle switches itself off after 1.5 s without moving. Right Shift still toggles Roblox's Shift Lock for players who use it.
+- **Unlimited sprint:** everywhere outside the exploration zones (the hub with HQ, the plaza, the avenue and all player facilities) and inside each zone's safe area. Stamina only matters while exploring. *Decision for review:* the whole hub counts as safe, not only the facility plots, so walking between facilities and the gate never runs out.
+- **Stamina bar:** a thin bar above the hotbar, visible only while stamina is below full; it fades out shortly after it is full again.
+- **Camera:** the field of view widens by 6° while sprinting and eases back. Reduce Motion turns this off and makes the bar appear and disappear without fading.
+- **Server authority:** clients only say whether they want to sprint. The server decides whether a sprint is allowed, tracks stamina and sets the walk speed. A new character starts with full stamina, walking.
+- **Unchanged:** anomaly movement, capture, containment and progression.
+
 ## Open questions (TBD)
 
 - Setting, lore and tone of the universe.
@@ -243,6 +262,7 @@ One currency, **Research Credits (CR)**, earned only through play. No Robux, gam
 | 2026-12-08 | Phase 7B: The Hollow Mines and CTU-007 The Echo. |
 | 2026-12-09 | Phase 7B completed: Echo breach signals, CTU-008 The Colossus, mine contracts. |
 | 2026-12-10 | Phase 7C: Site Zero, CTU-009 The Eclipse, CTU-010 The Unknown, high-tier income. |
+| 2026-12-10 | Phase 7F: sprint (walk 16, sprint 25, 12 s stamina, 8 s recovery, unlimited outside exploration zones and in safe areas). |
 | 2026-12-10 | Phase 7D: world events (Power Failure, Containment Crisis, Anomalous Surge, Reality Collapse). |
 | 2026-12-10 | Phase 7E: balance measured; proposals in docs/BALANCE_REPORT.md (not applied). No design values changed. |
 | 2026-12-10 | Phase 7E Part 2: approved balance applied: Transfer to the Archive, new income rates, duplicate research, six upgrades, Applied Research, chambers E/F, active Legendary/Mythic cooldowns, fixed tier shares. |

@@ -2,6 +2,45 @@
 
 Newest entries first. Add an entry after each development milestone: what changed, how it was tested, and anything left open.
 
+## 2026-12-10 — Phase 7F: private alpha publishing and sprint
+
+The sprint brief was received in full, including its closing line ("END OF BRIEF"). Phase 8 was not started.
+
+**Private alpha publishing (steps 1–10, with the owner)**
+
+- **Experience:** CTU Private Alpha, Private ("Only available to you and your collaborators"). Maximum Visitor Count is 8; no passes, developer products or paid access.
+- **Settings:** Studio API access on; HTTP requests and third-party sales and teleports off. StreamingEnabled is on. Current Studio no longer exposes `Lighting.Technology` (docs updated).
+- **Stores:** Studio playtest used `CTU_Players_DEV_v1` with no "(memory)" and no errors. The live server used `CTU_Players_ALPHA_v1`, and the owner's profile loaded with 500 CR.
+- **Server size warning:** the first live server warned "Server size is 30" although the dashboard and Roblox's game API report 8. The check now repeats 15 s after start and every join line shows the live cap (commit 23dbde5, published as version 8). Not yet confirmed on a fresh live server.
+
+**Sprint (from the owner's alpha feedback: "movement feels too slow")**
+
+- **Rules:**
+  - Walk 16 and sprint 25; 12 s of continuous sprint and 8 s from empty to full; restart at 20 %.
+  - Unlimited in the hub, facilities and zone safe areas.
+  - All values are in `Shared/Movement/MovementConfig`.
+- **Server-authoritative:**
+  - Clients send only `SetSprint(boolean)` (rate-limited).
+  - `SprintService` runs the pure rules (`Shared/Movement/Stamina`, `Server/Movement/SprintManager`) every 0.1 s and sets `Humanoid.WalkSpeed`.
+  - It replicates `CTU_Stamina`, `CTU_Sprinting` and `CTU_SprintFree` as player attributes, and resets them on every new character.
+- **Client (`SprintController`):**
+  - Hold Left Shift; the touch SPRINT button and left stick click toggle sprint.
+  - A thin stamina bar fades out when full.
+  - The field of view widens by 6° and eases back; Reduce Motion turns that off and makes the bar instant.
+
+**Tested**
+
+- `lune run tests/run`: **444 passed** (428 + 16 in `sprint.spec`). `stylua --check`, `selene src` (0/0) and `rojo build` are clean.
+- **Studio, solo (DEV store):**
+  - Holding Shift in deep Blackwood gave speed 25 and FOV 70 → 76.
+  - Stamina drained about 1/12 per second and ran out after about 12 s, back to 16. With Shift still held, sprint resumed at about 20 %.
+  - Recovery took about 8 s, and the bar hid about 1 s after full.
+  - In the Blackwood safe area, sprint didn't drain; leaving it during a sprint started draining.
+  - With Reduce Motion on, the FOV stayed at 70.
+  - Respawn: stamina 0.68 → 1, walking at 16.
+- **Studio, server with 2 clients:** Player1 sprinted (25) while Player2 walked (16).
+- **Not tested:** controller and touch on real devices (#71); a server speed check (#72).
+
 ## 2026-12-10 — Phase 7F: private alpha testing (preparation)
 
 The Phase 7F brief was received in full, including its closing line ("END OF BRIEF"). Work started from commit 21e542c. The Phase 7E balance is provisionally accepted pending real play. Phase 8, monetisation and visual plugins were not started, and nothing was published.

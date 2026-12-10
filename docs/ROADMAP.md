@@ -162,7 +162,8 @@ Still open before release: live blockers #32–#34, #63 and mobile performance (
 - [x] Archive transfers saved about 5 s later (early save within the DataStore budget)
 - [x] Persistence round-trip tests for archive transfers, chambers E/F and the new upgrades
 - [x] Owner's fresh-player session plan (docs/PLAYTEST_CHECKLIST.md) and Phase 7F live test order (docs/RELEASE_TESTING.md)
-- [ ] Publish the private alpha (owner, step by step)
+- [x] Publish the private alpha (owner, step by step; CTU Private Alpha, Private, 8 players, ALPHA store)
+- [x] Sprint from alpha feedback (walk 16, sprint 25, 12 s stamina, 8 s recovery; server-authoritative)
 - [ ] Live tests: persistence (P1–P8), session locking (L1–L3), multiplayer (M1–M5), events, mobile
 - [ ] Owner playtest and feedback, before any new progression system
 

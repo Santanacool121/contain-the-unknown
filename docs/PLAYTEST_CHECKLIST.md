@@ -107,6 +107,16 @@ The project owner plays first, before any tester and before any new progression 
 | E7 | First Unknown (Mythic) met. Time: ____ How many? ____ | every 4–5 h in Site Zero (Phase 7E) |
 | E8 | Any spot where you fell through the world, got stuck, or the camera clipped. Where: ____ | |
 
+### Sprint (Phase 7F)
+
+| # | Check | Balance check |
+| --- | --- | --- |
+| S1 | Sprinting makes travel feel fast enough (hub, Blackwood, mines, Site Zero). | |
+| S2 | In an exploration zone, sprint lasts about 12 s and refills in about 8 s; the bar shows it and fades when full. | 12 s / 8 s |
+| S3 | Sprint never runs out in the hub, your facility or a zone's safe area. | |
+| S4 | Phone: the SPRINT button is easy to reach and does not cover other buttons. Controller: left stick click toggles sprint. | KNOWN_ISSUES #71 |
+| S5 | The camera widening while sprinting feels subtle; with Reduce Motion on it does not change. | |
+
 ## 6. Cooperative play (2+ players)
 
 | # | Check | Balance check |
