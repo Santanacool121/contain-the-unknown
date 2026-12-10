@@ -48,6 +48,8 @@ local NEED_TEXT = {
 	Verification = "IDENTITY VERIFICATION",
 	Acoustics = "SUPPRESSOR RECALIBRATION",
 	Integrity = "STRUCTURAL INTEGRITY CHECK",
+	Energy = "ENERGY RECALIBRATION",
+	Reality = "REALITY STABILISATION (3 STAGES)",
 }
 
 local function defName(anomalyId: any): string
@@ -247,7 +249,7 @@ local function onAlert(kind: string, data: any)
 	elseif kind == "Maintained" then
 		Hud.toast(`CHAMBER {slot} STABILISED ({tostring(data.Stability)}%)`, Hud.Colors.Good, 3)
 	elseif kind == "GrowthRemoved" then
-		local verb = if data.Repaired then "REPAIRED" else "REMOVED"
+		local verb = if data.Repaired then "REPAIRED" elseif data.Sealed then "SEALED" else "REMOVED"
 		Hud.toast(`CHAMBER {slot}: {verb} ({tostring(data.Remaining)} LEFT)`, Hud.Colors.Hazard, 2.5)
 	elseif kind == "IntegrityChecked" then
 		Hud.toast(
@@ -255,6 +257,12 @@ local function onAlert(kind: string, data: any)
 			Hud.Colors.Hazard,
 			4
 		)
+	elseif kind == "StepDone" then
+		-- Phase 7C multi-stage maintenance (the Unknown).
+		local text = if data.Marks
+			then `CHAMBER {slot}: STAGE {tostring(data.Step)} DONE - SEAL {tostring(data.Marks)} REALITY TEARS (HOLD E)`
+			else `CHAMBER {slot}: STAGE {tostring(data.Step)} OF {tostring((data.Steps or 0) + 1)} DONE - NEXT: ENERGY CONSOLE`
+		Hud.toast(text, Hud.Colors.Hazard, 4)
 	elseif kind == "Refused" then
 		Hud.toast(string.upper(tostring(data.Text or "Not possible")), Hud.Colors.Bad, 2.5)
 	elseif kind == "Need" then
@@ -324,6 +332,8 @@ local DEVICE = {
 	Verification = "IdentityScanner",
 	Acoustics = "SoundSuppressor",
 	Integrity = "IntegrityPanel", -- the check marks the cracks to repair
+	Energy = "EnergyConsole",
+	Reality = "IntegrityPanel", -- stage 1 of 3
 }
 
 -- Highlights the device that a chamber needs (local only, for a few seconds).

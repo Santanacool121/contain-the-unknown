@@ -89,7 +89,7 @@ Out of scope for Phase 6 (by brief): monetisation, new anomalies, new zones.
 - [x] Anomaly framework: six rarity tiers, per-tier spawn weights, spawn conditions (light, depth), scanner tier and reveal capture gates, archive instructions
 - [x] CTU-004 The Shade, CTU-005 The Shard, CTU-006 The Mimic: models, behaviours, containment needs, income, contracts
 - [x] Client animation for all six species; built-in sound table
-- [x] Zone access rules; The Hollow Mines and Site Zero defined (not built)
+- [x] Zone access rules; The Hollow Mines and Site Zero defined (built in Phases 7B and 7C)
 - [x] Saved archive statistics; archive field data and classified entries
 - [x] Release testing guide; release blockers recorded (KNOWN_ISSUES #32–#34)
 - [x] Automated tests (238) and Studio verification
@@ -110,6 +110,18 @@ Release blockers before any public release: live persistence, cross-server sessi
 - [x] Automated tests (300), Studio single-player and two-client checks (2026-12-09)
 
 Release blockers before any public release are unchanged: #32–#34 (docs/RELEASE_TESTING.md).
+
+## Phase 7C — Site Zero ✅ (2026-12-10)
+
+- [x] Facility optimisation: base facility 339 → 312 parts, upgraded 479 → 438, hub 244 → 234 (all functions kept)
+- [x] Site Zero: service elevator, safe entry and extraction checkpoint, security checkpoints, damaged labs, destroyed chambers, reactor hall, hidden passages, emergency lighting, wall notes
+- [x] Server-checked access: rank 5, 6 species, Advanced Scanner, Reinforced Containment
+- [x] CTU-009 The Eclipse: blackouts with scanner disruption, telegraphed flare, Backup Power storage, energy recalibration, 2,500 CR/min
+- [x] CTU-010 The Unknown: Rift / Fold / Collapse attack patterns, configurable rare spawn conditions, three-stage maintenance, 5,000 CR/min
+- [x] Spawn pools, contracts, archive, animations, sounds, saved data; prices unchanged; inflation reviewed
+- [x] Automated tests (344), Studio single-player and two-client checks
+
+Release blockers before any public release are unchanged: #32–#34 (docs/RELEASE_TESTING.md). Phase 7D and monetisation are not started.
 
 ## Later phases (to be defined)
 

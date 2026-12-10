@@ -42,6 +42,7 @@ local ServerStorage = game:GetService("ServerStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local AnomalyDefinitions = require(Shared.Anomalies.AnomalyDefinitions)
+local AttackShapes = require(Shared.Anomalies.AttackShapes)
 local Keys = require(Shared.Keys)
 local Logger = require(Shared.Logger)
 local Validate = require(Shared.Net.Validate)
@@ -84,6 +85,8 @@ export type AttackInfo = {
 	Position: Vector3,
 	Radius: number?, -- pulse: everyone within this radius
 	Players: { Player }?, -- direct: these players
+	Shape: AttackShapes.Attack?, -- Phase 7C: hit shape (lanes); when set, it decides who is hit
+	Kind: string?, -- Phase 7C: "Flare", "Rift", "Fold", "Collapse" (nil: slam / pulse)
 }
 
 type Record = {
@@ -148,6 +151,8 @@ local obstacleParams = RaycastParams.new()
 obstacleParams.RespectCanCollide = true
 
 local pulseListeners: { (position: Vector3, radius: number, duration: number) -> () } = {}
+local shapeListeners: { (shape: AttackShapes.Attack, duration: number) -> () } = {}
+local blackoutListeners: { (position: Vector3, radius: number, scannerDuration: number) -> () } = {}
 local disruptListeners: { (players: { Player }, duration: number) -> () } = {}
 local removedListeners: { (uid: string) -> () } = {}
 local attackListeners: { (info: AttackInfo) -> () } = {}
@@ -529,10 +534,20 @@ local function trySpawn(zs: ZoneState, now: number)
 
 	local byDef, total, occupied = activeCounts(zs)
 	local positions = {}
+	local inZone = 0
 	for _, s in snapshots do
 		table.insert(positions, s.Root)
+		if s.Zone == zs.Built.Name then
+			inZone += 1
+		end
 	end
-	local state = { ActiveByDef = byDef, ActiveTotal = total, OccupiedPoints = occupied, PlayerPositions = positions }
+	local state = {
+		ActiveByDef = byDef,
+		ActiveTotal = total,
+		OccupiedPoints = occupied,
+		PlayerPositions = positions,
+		ZonePlayers = inZone,
+	}
 	local def, point = spawner:Choose(now, state)
 	if def and point then
 		-- Validate again right before creating it (server-side spawn validation).
@@ -613,6 +628,14 @@ local function applyDecision(record: Record, decision: Common.Decision, now: num
 		record.Model:SetAttribute(Keys.Attributes.SlamCenter, Vector3.new(center.X, 0, center.Z))
 		record.Model:SetAttribute(Keys.Attributes.SlamRadius, decision.SlamRadius or 12)
 		record.Model:SetAttribute(Keys.Attributes.SlamWindup, decision.WindupTime or 1.5)
+		-- Phase 7C: the attack's name and shape (lanes) for the client's warning.
+		record.Model:SetAttribute(Keys.Attributes.AttackKind, decision.AttackKind or "")
+		record.Model:SetAttribute(
+			Keys.Attributes.AttackLanes,
+			if decision.Lanes then AttackShapes.encodeAngles(decision.Lanes) else ""
+		)
+		record.Model:SetAttribute(Keys.Attributes.AttackLaneWidth, decision.LaneWidth or 0)
+		record.Model:SetAttribute(Keys.Attributes.AttackLaneLength, decision.LaneLength or 0)
 		record.Model:SetAttribute(
 			Keys.Attributes.SlamWarn,
 			(record.Model:GetAttribute(Keys.Attributes.SlamWarn) or 0) + 1
@@ -625,18 +648,56 @@ local function applyDecision(record: Record, decision: Common.Decision, now: num
 			Keys.Attributes.SlamCount,
 			(record.Model:GetAttribute(Keys.Attributes.SlamCount) or 0) + 1
 		)
-		for _, listener in pulseListeners do
-			task.spawn(listener, center, radius, decision.DisruptDuration or 2)
+		local shape: AttackShapes.Attack? = nil
+		if decision.Lanes then
+			shape = {
+				Shape = "Lanes",
+				Center = center,
+				Angles = decision.Lanes,
+				Width = decision.LaneWidth or 6,
+				Length = decision.LaneLength or 30,
+			}
+			for _, listener in shapeListeners do
+				task.spawn(listener, shape :: AttackShapes.Attack, decision.DisruptDuration or 2)
+			end
+		else
+			for _, listener in pulseListeners do
+				task.spawn(listener, center, radius, decision.DisruptDuration or 2)
+			end
 		end
 		local info: AttackInfo = {
 			Uid = record.Uid,
 			Key = def.Key,
 			Escaped = record.Escape ~= nil,
 			Position = center,
-			Radius = radius,
+			Radius = if shape then nil else radius,
+			Shape = shape,
+			Kind = decision.AttackKind,
 		}
 		for _, listener in attackListeners do
 			task.spawn(listener, info)
+		end
+	end
+	-- Eclipse blackouts (Phase 7C, never damaging): the warning dims the corona; the
+	-- blackout puts the lights out on clients and knocks scanners out server-side.
+	if decision.BlackoutWarn then
+		record.Model:SetAttribute(Keys.Attributes.BlackoutRadius, decision.BlackoutRadius or 24)
+		record.Model:SetAttribute(Keys.Attributes.SlamWindup, decision.BlackoutWarn)
+		record.Model:SetAttribute(
+			Keys.Attributes.BlackoutWarn,
+			(record.Model:GetAttribute(Keys.Attributes.BlackoutWarn) or 0) + 1
+		)
+	end
+	if decision.Blackout then
+		local radius = decision.BlackoutRadius or 24
+		record.Model:SetAttribute(Keys.Attributes.BlackoutRadius, radius)
+		record.Model:SetAttribute(Keys.Attributes.BlackoutDuration, decision.BlackoutDuration or 6)
+		record.Model:SetAttribute(
+			Keys.Attributes.BlackoutCount,
+			(record.Model:GetAttribute(Keys.Attributes.BlackoutCount) or 0) + 1
+		)
+		for _, listener in blackoutListeners do
+			task.spawn(listener, root.Position, radius, decision.DisruptDuration or 3)
 		end
 	end
 	if decision.Pulse then
@@ -1002,6 +1063,16 @@ function AnomalyService:OnRemoved(listener: (uid: string) -> ())
 end
 
 -- Called with every attack (Void pulse, Watcher reach) for damage rules.
+-- Phase 7C: a shaped strike (the Unknown's lanes): scanners inside are disrupted.
+function AnomalyService:OnShapedPulse(listener: (shape: AttackShapes.Attack, duration: number) -> ())
+	table.insert(shapeListeners, listener)
+end
+
+-- Phase 7C: an Eclipse blackout at `position` (scanners within `radius` go down).
+function AnomalyService:OnBlackout(listener: (position: Vector3, radius: number, scannerDuration: number) -> ())
+	table.insert(blackoutListeners, listener)
+end
+
 function AnomalyService:OnAttack(listener: (info: AttackInfo) -> ())
 	table.insert(attackListeners, listener)
 end

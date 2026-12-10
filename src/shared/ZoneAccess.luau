@@ -5,12 +5,14 @@
 --   Rank:        research rank index (EconomyConfig.Ranks, 1 = Research Assistant)
 --   Discoveries: number of species discovered
 --   Equipment:   an upgrade id the player must own (e.g. "ImprovedScanner")
+--   Upgrades:    further upgrade ids that must all be owned (Phase 7C; facility
+--                upgrades like "ReinforcedContainment" count wherever the player is)
 -- Built = false marks a zone that is planned but not in the game yet: it is listed
 -- (with its requirements) but can never be entered.
 
 local EconomyConfig = require(script.Parent.Economy.EconomyConfig)
 
-export type Requirements = { Rank: number?, Discoveries: number?, Equipment: string? }
+export type Requirements = { Rank: number?, Discoveries: number?, Equipment: string?, Upgrades: { string }? }
 
 export type Zone = {
 	Id: string,
@@ -48,9 +50,14 @@ ZoneAccess.Zones = table.freeze({
 	table.freeze({
 		Id = "SiteZero",
 		DisplayName = "Site Zero",
-		Description = "The sealed original facility. Whatever started all this is still inside.",
-		Built = false,
-		Requires = table.freeze({ Rank = 5, Discoveries = 6, Equipment = "AdvancedScanner" }),
+		Description = "The abandoned original research facility, reached by the service elevator in the hub's west corner. Whatever started all this is still inside.",
+		Built = true, -- Phase 7C
+		Requires = table.freeze({
+			Rank = 5,
+			Discoveries = 6,
+			Equipment = "AdvancedScanner",
+			Upgrades = table.freeze({ "ReinforcedContainment" }),
+		}),
 	}),
 } :: { Zone })
 
@@ -75,6 +82,11 @@ function ZoneAccess.missing(zone: Zone, progress: Progress): { Missing }
 	end
 	if r.Equipment and not progress.Owned[r.Equipment] then
 		table.insert(out, { Kind = "Equipment", Need = r.Equipment, Have = false })
+	end
+	for _, id in r.Upgrades or {} do
+		if not progress.Owned[id] then
+			table.insert(out, { Kind = "Equipment", Need = id, Have = false })
+		end
 	end
 	return out
 end

@@ -1,5 +1,7 @@
 --!strict
--- Zone travel (Phase 7B): the mine lifts and who may use them.
+-- Zone travel (Phase 7B): the mine lifts and who may use them. Phase 7C: the Site
+-- Zero elevator works the same way; each zone has its own pair of arrival points
+-- (ARRIVALS) and a ride up from a zone lands at that zone's hub entrance.
 --
 --   * Every lift call panel (a part named "LiftCall" with a LiftTo attribute, built by
 --     MineBuilder) gets a ProximityPrompt. The server decides everything: the player
@@ -20,6 +22,7 @@ local ZoneAccess = require(Shared.ZoneAccess)
 
 local WorldFolder = script.Parent.Parent.World
 local MineBuilder = require(WorldFolder.MineBuilder)
+local SiteZeroBuilder = require(WorldFolder.SiteZeroBuilder)
 
 local log = Logger.new("ZoneService")
 
@@ -35,6 +38,34 @@ local SWEEP_PERIOD = 1
 local WorldService: any
 local ResearchService: any
 local NetService: any
+
+-- Where each zone's lift lands: Down = at the bottom, Up = beside its hub entrance.
+local ARRIVALS: { [string]: { Down: CFrame, Up: CFrame } } = {
+	HollowMines = { Down = MineBuilder.arrival(nil, "Mine"), Up = MineBuilder.arrival(nil, "Hub") },
+	SiteZero = { Down = SiteZeroBuilder.arrival("Zone"), Up = SiteZeroBuilder.arrival("Hub") },
+}
+ZoneService.Arrivals = ARRIVALS
+
+-- The hub arrival for someone leaving (or removed from) `zoneId`.
+local function hubArrival(zoneId: string?): CFrame
+	local entry = if zoneId then ARRIVALS[zoneId] else nil
+	return (entry or ARRIVALS.HollowMines).Up
+end
+
+-- Which zone a point is in (for a "Hub" panel: the zone it rides up from).
+local function zoneAt(p: Vector3): string?
+	for _, zone in WorldService:GetZones() do
+		if
+			p.X >= zone.Bounds.MinX
+			and p.X <= zone.Bounds.MaxX
+			and p.Z >= zone.Bounds.MinZ
+			and p.Z <= zone.Bounds.MaxZ
+		then
+			return zone.Name
+		end
+	end
+	return nil
+end
 
 local lastRide: { [Player]: number } = {}
 local travelling: { [Player]: boolean } = {}
@@ -90,12 +121,16 @@ local function moveTo(player: Player, target: CFrame)
 	end
 end
 
-local function travel(player: Player, to: string)
+local function travel(player: Player, to: string, from: string?)
 	if travelling[player] then
 		return
 	end
+	local entry = ARRIVALS[to]
+	local target = if to == "Hub" then hubArrival(from) elseif entry then entry.Down else nil
+	if target == nil then
+		return
+	end
 	travelling[player] = true
-	local target = if to == "Hub" then MineBuilder.arrival(nil, "Hub") else MineBuilder.arrival(nil, "Mine")
 	NetService:FireClient("ZoneFeedback", player, "Travel", { Zone = to, DisplayName = displayName(to) })
 	task.delay(TRAVEL_DELAY, function()
 		travelling[player] = nil
@@ -139,7 +174,7 @@ function ZoneService:RequestLift(player: Player, panel: BasePart): (boolean, str
 		end
 	end
 	lastRide[player] = now
-	travel(player, to)
+	travel(player, to, if to == "Hub" then zoneAt(panel.CFrame.Position) else nil)
 	return true
 end
 
@@ -150,7 +185,7 @@ local function attachPrompt(panel: BasePart)
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = "LiftPrompt"
 	prompt.ActionText = tostring(panel:GetAttribute("LiftLabel") or "Use lift")
-	prompt.ObjectText = "Mine lift"
+	prompt.ObjectText = tostring(panel:GetAttribute("LiftObject") or "Lift")
 	prompt.HoldDuration = 0.5
 	prompt.MaxActivationDistance = 10
 	prompt.RequiresLineOfSight = false
@@ -179,7 +214,7 @@ function ZoneService:Sweep()
 						{ Zone = zone.Name, DisplayName = info.DisplayName, Lines = lines }
 					)
 					log:Warn(`{player.Name} was inside {zone.Name} without access; returned to the hub`)
-					moveTo(player, MineBuilder.arrival(nil, "Hub"))
+					moveTo(player, hubArrival(zone.Name))
 				end
 			end
 		end

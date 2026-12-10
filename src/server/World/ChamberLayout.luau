@@ -24,8 +24,11 @@ local ChamberLayout = {
 	-- Free-standing consoles in front of the glass cell (Phase 7B; the wall row is
 	-- full). X and Z are chamber-local; the screen faces the front wall (-Z).
 	-- IntegrityPanel: Colossus integrity check (marks the cracks to repair).
+	-- EnergyConsole (Phase 7C): energy recalibration (the Eclipse's maintenance, and
+	-- the Unknown's second stage).
 	Consoles = table.freeze({
 		table.freeze({ Name = "IntegrityPanel", X = -5, Z = -2.9, Accent = "HazardYellow" }),
+		table.freeze({ Name = "EnergyConsole", X = 5, Z = -2.9, Accent = "LightCold" }),
 	}),
 
 	-- Shard crystal growths and Colossus cracks: on the floor in front of the cell
@@ -33,6 +36,7 @@ local ChamberLayout = {
 	GrowthArea = table.freeze({ MinX = -8, MaxX = 8, MinZ = -8, MaxZ = -4 }),
 	GrowthName = "CrystalGrowth",
 	CrackName = "StructuralCrack",
+	TearName = "RealityTear", -- the Unknown's last maintenance stage (Phase 7C)
 
 	-- Attribute on each device's body part (same as Keys.Attributes.ChamberDevice).
 	DeviceAttribute = "ChamberDevice",
@@ -41,6 +45,12 @@ local ChamberLayout = {
 	-- Parts a breach breaks open.
 	CellFrontName = "CellFront",
 }
+
+-- True for a mark spawned on the chamber floor and removed by hand (crystal growth,
+-- crack, reality tear): its maintenance range is checked from where the last one was.
+function ChamberLayout.isMark(name: string): boolean
+	return name == ChamberLayout.GrowthName or name == ChamberLayout.CrackName or name == ChamberLayout.TearName
+end
 
 -- True for a console name (not a wall device).
 function ChamberLayout.isConsole(name: string): boolean

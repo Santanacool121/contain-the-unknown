@@ -168,6 +168,14 @@ Progress is saved. In Studio (unpublished place) saves go to an in-memory develo
 6. Storing it needs **Reinforced Containment**. When its chamber needs maintenance, hold **F** on the Integrity Panel in front of the cell, then hold **E** on each marked crack.
 7. Mine contracts: entering the mines, discovering the Echo, capturing the Colossus, containing an Epic anomaly and 3 Epic maintenance tasks each pay once.
 
+## Phase 7C playtest: Site Zero
+
+1. The service elevator stands in the hub's west corner. It needs rank 5, 6 discovered species, the Advanced Scanner and Reinforced Containment; otherwise the toast lists what is missing.
+2. To unlock it quickly in Studio (Server view): `CTU_ResearchDebug:Invoke("AddXp", "<player>", 3600)`, discover six species, grant credits with `CTU_EconomyDebug` and buy the upgrades **at your facility**.
+3. **The Eclipse** (CTU-009): `CTU_AnomalyDebug:Invoke("Spawn", "CTU-009", "SZ07")` while you are inside Site Zero. Watch for "BLACKOUT INCOMING", then capture between blackouts from 13–26 studs. Storing it needs **Backup Power**; its chamber needs energy recalibration (hold **F** on the Energy Console).
+4. **The Unknown** (CTU-010) is extremely rare naturally; spawn it with `CTU_AnomalyDebug:Invoke("Spawn", "CTU-010", "SZ07")` or give one with `CTU_ContainmentDebug:Invoke("Give", "<player>", "CTU-010")`. Step out of every red circle or lane before it strikes. Storing it needs Reinforced Containment and Backup Power. Maintenance is three stages in order: Integrity Panel (**F**), Energy Console (**F**), then seal three reality tears (**E**).
+5. Force a need or a breach with `CTU_ContainmentDebug:Invoke("SetStability", 1, "B", 60, true)` / `(…, 0, true, true)`.
+
 ## Everyday commands
 
 ```powershell

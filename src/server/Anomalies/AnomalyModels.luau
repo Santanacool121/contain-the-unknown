@@ -117,6 +117,8 @@ local HITBOX: { [string]: Vector3 } = {
 	Mimic = Vector3.new(2.4, 6, 1.6),
 	Echo = Vector3.new(3, 7.5, 3),
 	Colossus = Vector3.new(6, 9, 4.5),
+	Eclipse = Vector3.new(6, 6, 6),
+	Unknown = Vector3.new(5, 6, 5),
 }
 
 -- CTU-001: glowing green goo with two glossy black eyes, dripping onto a puddle.
@@ -917,6 +919,120 @@ builders.Colossus = function(model, root, def)
 	dust.Parent = root
 end
 
+-- CTU-009: a sphere of perfect dark inside a burning corona ring, a thinner outer
+-- ring on another tilt, and four motes orbiting. Every glow part is Neon; the
+-- client spins the rings and motes (Joint), and dims the corona before a blackout.
+builders.Eclipse = function(model, root, def)
+	local flame = def.Model.Color
+	visual(model, root, {
+		Name = "Disc",
+		Shape = Enum.PartType.Ball,
+		Size = Vector3.new(4.4, 4.4, 4.4),
+		Offset = CFrame.new(),
+		Color = rgb(3, 2, 6),
+		Material = M.SmoothPlastic,
+	})
+	local corona = visual(model, root, {
+		Name = "Corona",
+		Shape = Enum.PartType.Cylinder,
+		Size = Vector3.new(0.25, 6.2, 6.2),
+		Offset = FORWARD * UPRIGHT,
+		Color = flame,
+		Material = M.Neon,
+		Transparency = 0.15,
+		Joint = true, -- swells before a flare, dims before a blackout (client)
+	})
+	visual(model, root, {
+		Name = "Halo",
+		Shape = Enum.PartType.Cylinder,
+		Size = Vector3.new(0.12, 9, 9),
+		Offset = CFrame.Angles(0.5, 0, math.pi / 2 + 0.3),
+		Color = rgb(255, 230, 170),
+		Material = M.Neon,
+		Transparency = 0.6,
+		Joint = true, -- spins (client)
+	})
+	for i = 1, 4 do
+		local a = i * math.pi / 2
+		visual(model, root, {
+			Name = "Mote",
+			Shape = Enum.PartType.Ball,
+			Size = Vector3.new(0.5, 0.5, 0.5),
+			Offset = CFrame.new(math.cos(a) * 4, math.sin(a) * 0.8, math.sin(a) * 4),
+			Color = flame,
+			Material = M.Neon,
+			Joint = true, -- orbits (client)
+		})
+	end
+	light("PointLight", corona, flame, 18, 1.6)
+	local embers = Instance.new("ParticleEmitter")
+	embers.Name = "Embers"
+	embers.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	embers.Color = ColorSequence.new(rgb(255, 230, 160), flame)
+	embers.LightEmission = 1
+	embers.Rate = 6
+	embers.Lifetime = NumberRange.new(0.6, 1.2)
+	embers.Speed = NumberRange.new(1, 3)
+	embers.SpreadAngle = Vector2.new(180, 180)
+	embers.Size = NumberSequence.new(0.35, 0)
+	embers.Parent = corona
+end
+
+-- CTU-010: a hole in the world (a black core in a red rim) with angular fragments
+-- hanging around it at odd angles. The client jitters the fragments and turns the
+-- frame (skipped with Reduce Motion): it never quite holds one shape.
+builders.Unknown = function(model, root, def)
+	local rim = def.Model.Color
+	visual(model, root, {
+		Name = "Core",
+		Shape = Enum.PartType.Ball,
+		Size = Vector3.new(2.6, 2.6, 2.6),
+		Offset = CFrame.new(),
+		Color = rgb(0, 0, 0),
+		Material = M.SmoothPlastic,
+	})
+	local glow = visual(model, root, {
+		Name = "Rim",
+		Shape = Enum.PartType.Ball,
+		Size = Vector3.new(3.1, 3.1, 3.1),
+		Offset = CFrame.new(),
+		Color = rim,
+		Material = M.Neon,
+		Transparency = 0.65,
+		Joint = true, -- flickers (client)
+	})
+	local frame = visual(model, root, {
+		Name = "Frame",
+		Size = Vector3.new(0.2, 0.2, 0.2),
+		Offset = CFrame.new(),
+		Color = rim,
+		Material = M.Neon,
+		Transparency = 1,
+		Joint = true, -- turns slowly; the fragments hang from it (client)
+	})
+	-- Fixed irregular placement (radius, height, size, tilt): the same shape every
+	-- time, so it reads as one creature that will not stay still.
+	local R = { 3.1, 2.7, 3.6, 2.9, 3.4, 2.6, 3.8, 3.0, 2.8 }
+	local Y = { 1.6, -1.2, 0.4, 2.1, -2.0, 0.9, -0.5, 1.9, -1.7 }
+	local T = { 0.6, -0.8, 0.3, -0.4, 0.9, -0.2, 0.7, -0.9, 0.1 }
+	for i = 1, 9 do
+		local a = i * 2 * math.pi / 9
+		local s = 0.5 + (i % 4) * 0.4
+		visual(model, root, {
+			Name = if i % 3 == 0 then "Glint" else "Fragment",
+			Shape = if i % 2 == 0 then Enum.PartType.Wedge else Enum.PartType.Block,
+			Size = Vector3.new(0.4 + (i % 3) * 0.2, 0.9 + s, 0.25 + (i % 2) * 0.2),
+			Offset = CFrame.new(math.cos(a) * R[i], Y[i], math.sin(a) * R[i]) * CFrame.Angles(T[i], a, -T[i]),
+			Color = if i % 3 == 0 then rim else rgb(22, 18, 30),
+			Material = if i % 3 == 0 then M.Neon else M.Glass,
+			Reflectance = if i % 3 == 0 then 0 else 0.4,
+			Joint = true, -- jitters (client)
+			To = frame,
+		})
+	end
+	light("PointLight", glow, rim, 16, 1.5)
+end
+
 -- Shows the Mimic's disguise (true) or its true form (false). Safe on any model.
 function AnomalyModels.setDisguised(model: Model, disguised: boolean)
 	local hasForms = false
@@ -1001,6 +1117,41 @@ function AnomalyModels.structuralCrack(cf: CFrame, scale: number): Model
 		p.CFrame = cf * CFrame.new(spec[2].Position * scale) * spec[2].Rotation
 		p.Color = if i == 3 then rgb(74, 68, 62) else rgb(255, 120, 40)
 		p.Material = if i == 3 then M.Slate else M.Neon
+		p.Anchored = true
+		p.CanCollide = false
+		p.CanTouch = false
+		p.CanQuery = i == 1
+		p.CastShadow = false
+		p.Locked = true
+		p.Parent = model
+		if i == 1 then
+			main = p
+		end
+	end
+	model.PrimaryPart = main
+	return model
+end
+
+-- A reality tear (Phase 7C, the Unknown's last maintenance stage): a thin upright
+-- slit of red light with a black centre, hanging just above the floor. Scenery only:
+-- anchored, no collision, never an anomaly, no value.
+function AnomalyModels.realityTear(cf: CFrame, scale: number): Model
+	local model = Instance.new("Model")
+	model.Name = "RealityTear"
+	local main: BasePart? = nil
+	for i, spec in
+		{
+			{ Vector3.new(0.3, 3.4, 1.1), rgb(255, 80, 110), M.Neon, 0.2 },
+			{ Vector3.new(0.34, 2.6, 0.5), rgb(0, 0, 0), M.SmoothPlastic, 0 },
+		}
+	do
+		local p = Instance.new("Part")
+		p.Name = if i == 1 then "Tear" else "TearCore"
+		p.Size = spec[1] * scale
+		p.CFrame = cf * CFrame.new(0, 2.4 * scale, 0) * CFrame.Angles(0, 0, 0.12)
+		p.Color = spec[2]
+		p.Material = spec[3]
+		p.Transparency = spec[4]
 		p.Anchored = true
 		p.CanCollide = false
 		p.CanTouch = false

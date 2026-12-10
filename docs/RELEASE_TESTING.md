@@ -106,6 +106,15 @@ Containment (refused), then with it. Run the integrity check and repair both cra
 Echo: its false signals refuse capture and pay nothing. Each mine contract pays once, and is not
 paid again after a rejoin (needs the live store, blocker #32).
 
+## 7. Phase 7C checks for the same session
+
+With two players, one qualified for Site Zero and one not: the unqualified player is refused at the
+service elevator and returned to the hub within a second if moved inside. Both stand in an Eclipse
+blackout: both see the lights go out, and both scanners are disrupted. Two players recapture an escaped
+Unknown together, both dodging its telegraphs; only the owner's chamber gets it back. Each Site Zero
+contract pays once and not again after a rejoin (needs the live store, blocker #32). Store an Unknown,
+rejoin mid-maintenance: the stages restart from stage 1 (KNOWN_ISSUES #48).
+
 ## After the tests
 
 - Remove KNOWN_ISSUES #28, #29, #32–#34 only for the tests that passed; log the

@@ -9,6 +9,12 @@
 --     (filling up as the slam gets closer) and a warning if you stand in it; then a
 --     shockwave, a shove away from the centre if you were still inside (your own
 --     character only) and a short camera shake (skipped with Reduce Motion)
+--   * Phase 7C: the same wind-up/strike telegraph for the Eclipse's flare and the
+--     Unknown's three attacks, with the attack's own name and colour; the Unknown's
+--     "Fold" draws straight bands instead of a ring (Shared/Anomalies/AttackShapes)
+--   * Eclipse blackouts: its corona dims first (with a warning if you are close),
+--     then every light within the radius goes out locally and the view darkens
+--     for the blackout (no flashing; the server knocks scanners out on its own)
 --   * zone lights (Phase 7B): the lights of a zone you are not in are switched off
 --     locally (the mines are enclosed, so nothing visible changes; fewer lights to
 --     render in the hub on phones)
@@ -23,6 +29,7 @@ local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Defs = require(Shared.Anomalies.AnomalyDefinitions)
+local AttackShapes = require(Shared.Anomalies.AttackShapes)
 local Keys = require(Shared.Keys)
 local ZoneInfo = require(Shared.ZoneInfo)
 local Hud = require(script.Parent.Parent.Ui.Hud)
@@ -135,6 +142,77 @@ end
 
 local SLAM_COLOR = Color3.fromRGB(255, 120, 40)
 
+-- Phase 7C attacks: colour and the warnings shown to a player standing in them.
+local ATTACKS: { [string]: { Color: Color3, Warn: string, Hit: string } } = {
+	[""] = { Color = SLAM_COLOR, Warn = "GROUND SLAM - GET OUT OF THE RING", Hit = "HIT BY THE SLAM" },
+	Flare = {
+		Color = Color3.fromRGB(255, 196, 90),
+		Warn = "CORONA SWELLING - GET OUT OF THE RING",
+		Hit = "CAUGHT IN THE FLARE",
+	},
+	Rift = { Color = Color3.fromRGB(255, 70, 110), Warn = "RIFT OPENING UNDER YOU - MOVE", Hit = "CAUGHT IN THE RIFT" },
+	Fold = {
+		Color = Color3.fromRGB(255, 70, 110),
+		Warn = "SPACE FOLDING - STEP OUT OF THE BAND",
+		Hit = "CAUGHT IN THE FOLD",
+	},
+	Collapse = {
+		Color = Color3.fromRGB(200, 60, 255),
+		Warn = "SPACE COLLAPSING - GET AWAY FROM IT",
+		Hit = "CAUGHT IN THE COLLAPSE",
+	},
+}
+
+local function attackOf(model: Model): (AttackShapes.Attack?, { Color: Color3, Warn: string, Hit: string })
+	local center = model:GetAttribute(A.SlamCenter)
+	local radius = model:GetAttribute(A.SlamRadius)
+	local kind = model:GetAttribute(A.AttackKind)
+	local style = ATTACKS[if typeof(kind) == "string" then kind else ""] or ATTACKS[""]
+	if typeof(center) ~= "Vector3" then
+		return nil, style
+	end
+	local lanes = AttackShapes.decodeAngles(model:GetAttribute(A.AttackLanes))
+	if #lanes > 0 then
+		return {
+			Shape = "Lanes",
+			Center = center,
+			Angles = lanes,
+			Width = model:GetAttribute(A.AttackLaneWidth) or 6,
+			Length = model:GetAttribute(A.AttackLaneLength) or 30,
+		},
+			style
+	end
+	if typeof(radius) ~= "number" then
+		return nil, style
+	end
+	return { Shape = "Circle", Center = center, Radius = radius }, style
+end
+
+-- A flat band on the ground from `from` along `dir` (unit, horizontal).
+local function band(
+	from: Vector3,
+	dir: Vector3,
+	width: number,
+	length: number,
+	color: Color3,
+	transparency: number
+): Part
+	local part = Instance.new("Part")
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanTouch = false
+	part.CanQuery = false
+	part.CastShadow = false
+	part.Material = Enum.Material.Neon
+	part.Color = color
+	part.Transparency = transparency
+	part.Size = Vector3.new(width, 0.12, length + width / 2)
+	local mid = from + dir * (length - width / 2) / 2
+	part.CFrame = CFrame.lookAt(mid, mid + dir)
+	part.Parent = effects
+	return part
+end
+
 local function localRoot(): BasePart?
 	local character = Players.LocalPlayer.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
@@ -151,15 +229,47 @@ local function groundAt(model: Model, center: Vector3): Vector3
 end
 
 local function slamWarning(model: Model)
-	local center = model:GetAttribute(A.SlamCenter)
-	local radius = model:GetAttribute(A.SlamRadius)
+	local attack, style = attackOf(model)
 	local windup = model:GetAttribute(A.SlamWindup)
-	if typeof(center) ~= "Vector3" or typeof(radius) ~= "number" or typeof(windup) ~= "number" then
+	if attack == nil or typeof(windup) ~= "number" then
 		return
 	end
-	local ground = groundAt(model, center)
-	local edge = disc(ground, radius * 2, SLAM_COLOR, 0.55)
-	local fill = disc(ground + Vector3.new(0, 0.02, 0), 1, SLAM_COLOR, 0.35)
+	local ground = groundAt(model, attack.Center)
+	local root = localRoot()
+	local inside = root ~= nil
+		and AttackShapes.contains({
+			Shape = attack.Shape,
+			Center = ground,
+			Radius = (attack.Radius or 0) + 2,
+			Angles = attack.Angles,
+			Width = (attack.Width or 0) + 2,
+			Length = attack.Length,
+		}, (root :: BasePart).Position)
+	if attack.Shape == "Lanes" then
+		-- Bands: an outline at once, then the band fills in over the wind-up.
+		local parts = {}
+		for _, angle in attack.Angles or {} do
+			local dir = AttackShapes.laneDirection(angle)
+			table.insert(parts, band(ground, dir, attack.Width or 6, attack.Length or 30, style.Color, 0.6))
+			local fill = band(ground + Vector3.new(0, 0.02, 0), dir, 0.6, attack.Length or 30, style.Color, 0.3)
+			TweenService:Create(fill, TweenInfo.new(windup, Enum.EasingStyle.Linear), {
+				Size = Vector3.new(attack.Width or 6, 0.12, fill.Size.Z),
+			}):Play()
+			table.insert(parts, fill)
+		end
+		task.delay(windup + 0.15, function()
+			for _, p in parts do
+				p:Destroy()
+			end
+		end)
+		if inside then
+			Hud.toast(style.Warn, Hud.Colors.Bad, windup)
+		end
+		return
+	end
+	local radius = attack.Radius or 12
+	local edge = disc(ground, radius * 2, style.Color, 0.55)
+	local fill = disc(ground + Vector3.new(0, 0.02, 0), 1, style.Color, 0.35)
 	TweenService
 		:Create(
 			fill,
@@ -171,9 +281,8 @@ local function slamWarning(model: Model)
 		edge:Destroy()
 		fill:Destroy()
 	end)
-	local root = localRoot()
-	if root and Vector3.new(root.Position.X - ground.X, 0, root.Position.Z - ground.Z).Magnitude <= radius + 2 then
-		Hud.toast("GROUND SLAM - GET OUT OF THE RING", Hud.Colors.Bad, windup)
+	if inside then
+		Hud.toast(style.Warn, Hud.Colors.Bad, windup)
 	end
 end
 
@@ -198,13 +307,45 @@ local function shake(strength: number)
 end
 
 local function slamImpact(model: Model)
-	local center = model:GetAttribute(A.SlamCenter)
-	local radius = model:GetAttribute(A.SlamRadius)
-	if typeof(center) ~= "Vector3" or typeof(radius) ~= "number" then
+	local attack, style = attackOf(model)
+	if attack == nil then
 		return
 	end
-	local ground = groundAt(model, center)
-	local wave = disc(ground, 2, SLAM_COLOR, 0.2)
+	local ground = groundAt(model, attack.Center)
+	if attack.Shape == "Lanes" then
+		for _, angle in attack.Angles or {} do
+			local flash = band(
+				ground,
+				AttackShapes.laneDirection(angle),
+				attack.Width or 6,
+				attack.Length or 30,
+				style.Color,
+				0.1
+			)
+			TweenService:Create(flash, TweenInfo.new(0.5), { Transparency = 1 }):Play()
+			task.delay(0.55, function()
+				flash:Destroy()
+			end)
+		end
+		local root = localRoot()
+		if
+			root
+			and AttackShapes.contains({
+				Shape = "Lanes",
+				Center = ground,
+				Angles = attack.Angles,
+				Width = attack.Width,
+				Length = attack.Length,
+			}, root.Position)
+		then
+			root:ApplyImpulse(Vector3.new(0, 45, 0) * root.AssemblyMass)
+			Hud.toast(style.Hit, Hud.Colors.Bad, 2)
+			shake(0.9)
+		end
+		return
+	end
+	local radius = attack.Radius or 12
+	local wave = disc(ground, 2, style.Color, 0.2)
 	local tween = TweenService:Create(wave, TweenInfo.new(0.6, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
 		Size = Vector3.new(0.12, radius * 2.4, radius * 2.4),
 		Transparency = 1,
@@ -225,11 +366,103 @@ local function slamImpact(model: Model)
 		-- server decides any damage and the scanner knock-out on its own).
 		local away = if distance > 0.1 then offset.Unit else Vector3.new(1, 0, 0)
 		root:ApplyImpulse((away * 55 + Vector3.new(0, 35, 0)) * root.AssemblyMass)
-		Hud.toast("HIT BY THE SLAM", Hud.Colors.Bad, 2)
+		Hud.toast(style.Hit, Hud.Colors.Bad, 2)
 	end
 	if distance <= radius * 3 then
 		shake(if distance <= radius then 1.2 else 0.5)
 	end
+end
+
+-- Eclipse blackouts (Phase 7C) ---------------------------------------------
+
+local function corona(model: Model): BasePart?
+	local part = model:FindFirstChild("Corona")
+	return if part and part:IsA("BasePart") then part else nil
+end
+
+local function nearby(model: Model, radius: number): boolean
+	local root, me = model.PrimaryPart, localRoot()
+	return root ~= nil and me ~= nil and (me.Position - root.Position).Magnitude <= radius
+end
+
+local function blackoutWarning(model: Model)
+	local radius = model:GetAttribute(A.BlackoutRadius) or 24
+	local warn = model:GetAttribute(A.SlamWindup) or 1.2
+	local ring = corona(model)
+	if ring then
+		TweenService:Create(ring, TweenInfo.new(warn), { Transparency = 0.85 }):Play()
+	end
+	if nearby(model, radius + 10) then
+		Hud.toast("THE ECLIPSE IS DRAINING THE LIGHTS - SCANNERS WILL FAIL", Hud.Colors.Hazard, warn + 1)
+	end
+end
+
+local dimmer: ColorCorrectionEffect? = nil
+local dimUntil = 0
+
+local function blackout(model: Model)
+	local root = model.PrimaryPart
+	if root == nil then
+		return
+	end
+	local center = root.Position
+	local radius = model:GetAttribute(A.BlackoutRadius) or 24
+	local duration = model:GetAttribute(A.BlackoutDuration) or 6
+	-- Lights of the zone (or the facilities, during a breach) within the radius.
+	local zone = ZoneInfo.at(center)
+	local scope: Instance? = if zone and zone.ModelName then workspace:FindFirstChild(zone.ModelName, true) else nil
+	scope = scope or workspace:FindFirstChild("World")
+	local out: { Light } = {}
+	if scope then
+		for _, d in scope:GetDescendants() do
+			if d:IsA("Light") and d.Enabled then
+				local part = d.Parent
+				if part and part:IsA("BasePart") and (part.Position - center).Magnitude <= radius then
+					d.Enabled = false
+					table.insert(out, d)
+				end
+			end
+		end
+	end
+	local ring = corona(model)
+	local ownLight = ring and ring:FindFirstChildOfClass("PointLight")
+	if ownLight then
+		ownLight.Enabled = false
+	end
+	-- Darken the view a little while you are inside it (a steady fade, no flashing).
+	if nearby(model, radius) then
+		if dimmer == nil then
+			local cc = Instance.new("ColorCorrectionEffect")
+			cc.Name = "EclipseBlackout"
+			cc.Parent = Lighting
+			dimmer = cc
+		end
+		local cc = dimmer :: ColorCorrectionEffect
+		dimUntil = math.max(dimUntil, os.clock() + duration)
+		TweenService:Create(cc, TweenInfo.new(0.6), { Brightness = -0.18, Saturation = -0.5 }):Play()
+		Hud.toast("BLACKOUT - SCANNERS DOWN", Hud.Colors.Bad, 3)
+	end
+	task.delay(duration, function()
+		-- Enclosed-zone lights stay off if you have left that zone meanwhile
+		-- (setZoneLights turns them back on when you return).
+		local me = localRoot()
+		local here = if me then ZoneInfo.at(me.Position) else nil
+		local restore = zone == nil or not zone.Enclosed or (here ~= nil and here.Name == zone.Name)
+		for _, light in out do
+			if light.Parent and restore then
+				light.Enabled = true
+			end
+		end
+		if ownLight and ownLight.Parent then
+			ownLight.Enabled = true
+		end
+		if ring and ring.Parent then
+			TweenService:Create(ring, TweenInfo.new(0.8), { Transparency = 0.15 }):Play()
+		end
+		if dimmer and os.clock() >= dimUntil - 0.05 then
+			TweenService:Create(dimmer, TweenInfo.new(1), { Brightness = 0, Saturation = 0 }):Play()
+		end
+	end)
 end
 
 local function track(instance: Instance)
@@ -245,6 +478,12 @@ local function track(instance: Instance)
 	end)
 	model:GetAttributeChangedSignal(A.CapturingUserId):Connect(function()
 		updateBeam(model)
+	end)
+	model:GetAttributeChangedSignal(A.BlackoutWarn):Connect(function()
+		blackoutWarning(model)
+	end)
+	model:GetAttributeChangedSignal(A.BlackoutCount):Connect(function()
+		blackout(model)
 	end)
 	model:GetAttributeChangedSignal(A.PulseCount):Connect(function()
 		local root = model.PrimaryPart

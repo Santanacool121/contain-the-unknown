@@ -155,6 +155,43 @@ local ContainmentConfig = {
 			RestoreBonus = 15,
 			HoldDuration = 2,
 		}),
+		-- Eclipse (Phase 7C): its field drifts and starts drawing power; recalibrate at
+		-- the EnergyConsole. Only a facility with the Backup Power System can store it.
+		Eclipse = table.freeze({
+			Need = "Energy",
+			Device = "EnergyConsole",
+			Label = "Recalibrate energy",
+			RequiresBackupPower = true,
+			IntervalMin = 190,
+			IntervalMax = 280,
+			DecayPerSecond = 0.45,
+			RestoreBonus = 15,
+			HoldDuration = 3.5,
+		}),
+		-- Unknown (Phase 7C): multi-stage maintenance, strictly in this order (Steps,
+		-- enforced by ContainmentManager.Step / Maintain):
+		--   1. integrity check at the IntegrityPanel
+		--   2. energy recalibration at the EnergyConsole
+		--   3. seal every reality tear that then opens in the cell (Device; Marks of them)
+		-- Sealing the last tear meets the need. Needs Reinforced Containment and Backup
+		-- Power to store.
+		Unknown = table.freeze({
+			Need = "Reality",
+			Device = "RealityTear",
+			Label = "Seal reality tear",
+			Steps = table.freeze({
+				table.freeze({ Device = "IntegrityPanel", Label = "Run integrity check", Duration = 2.5 }),
+				table.freeze({ Device = "EnergyConsole", Label = "Recalibrate energy", Duration = 3 }),
+			}),
+			Marks = 3,
+			RequiresReinforced = true,
+			RequiresBackupPower = true,
+			IntervalMin = 210,
+			IntervalMax = 300,
+			DecayPerSecond = 0.5,
+			RestoreBonus = 15,
+			HoldDuration = 2,
+		}),
 	}),
 
 	-- Blob at Critical: harmless visual manifestations around the chamber (no rewards).
@@ -196,6 +233,8 @@ local ContainmentConfig = {
 			Mimic = 0,
 			Echo = 8,
 			Colossus = 20,
+			Eclipse = 15, -- flares (blackouts never hurt)
+			Unknown = 18,
 		}),
 		PerAttackerCooldown = 4, -- seconds before the same anomaly can hurt the same player again
 		PerPlayerCooldown = 1.5, -- seconds before any anomaly can hurt that player again

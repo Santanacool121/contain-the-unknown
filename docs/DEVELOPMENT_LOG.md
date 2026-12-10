@@ -2,6 +2,117 @@
 
 Newest entries first. Add an entry after each development milestone: what changed, how it was tested, and anything left open.
 
+## 2026-12-10 — Phase 7C: Site Zero, CTU-009 The Eclipse, CTU-010 The Unknown
+
+The Phase 7C brief was received in full, including its closing line ("END OF BRIEF"). Work started from commit b3a9f48. Phase 7D and monetisation were not started.
+
+**Done**
+
+- **Facility optimisation:** decorative trim, light housings and fixture merges were reduced without removing any device, light or function.
+
+  | Measurement | Before (7B) | After trim | With the new Energy Console |
+  | --- | --- | --- | --- |
+  | Base facility | 339 parts | 310 parts | **312 parts** (28 under the 340 budget) |
+  | Upgraded facility (C/D + all props) | 479 parts | 434 parts | **438 parts** (budget 520) |
+  | Hub | 244 parts | **234 parts** | — |
+  | Facility lights | 21 | 21 | 21 |
+
+- **Site Zero** (abandoned experimental research facility):
+  - 27 × 22 grid of 16-stud cells, built by reusing the mine shell builder with concrete styles.
+  - Contents: damaged laboratories, two security checkpoints, three destroyed chambers, a central reactor hall with neon rings and coolant pipes, records room, debris, ten wall notes and three hidden passages behind false wall panels (marked by a vent grille).
+  - Lighting: 12 red emergency lamps (every third flickers) and 6 ceiling strips. Total **381 parts, 22 lights, none casting shadows**.
+  - Reached by a "Service elevator" in the hub's west corner. A safe entry and extraction checkpoint surrounds the lift; anomalies never enter it.
+  - **Access** (checked on the server at the lift and by the 1 s sweep): rank 5, 6 discovered species, Advanced Scanner and Reinforced Containment. `ZoneAccess` gained `Upgrades`, reported as missing equipment.
+  - Residents: Watcher (labs), Void (reactor), Shade (corridors), Mimic (checkpoints), plus the two new species.
+- **CTU-009 The Eclipse** (Legendary, Site Zero only, reactor and chamber spawn points):
+  - An original floating dark disc inside a burning corona ring, with a halo and orbiting motes.
+  - **Blackouts:** a 1.2 s warning (the corona fades, "BLACKOUT INCOMING"), then a 26-stud blackout. Lights inside the radius go out for 6 s on clients, the view dims, and capture scanners in range are disrupted for 2.5 s. Every 16 s in the wild, every 14 s during a breach.
+  - **Flare:** the only damaging attack. Within 12 studs it winds up for 1.6 s over a ring (radius 13), then flares. Damage applies only during a breach.
+  - Needs the Advanced Scanner (10 s channel within 26 studs). Storage needs **Backup Power**. Maintenance: **energy recalibration** at the new Energy Console in front of each cell. Income **2,500 CR/min**.
+- **CTU-010 The Unknown** (Mythic, Site Zero only, sealed and reactor spawn points):
+  - An original reality-distorting creature: a dark core in a flickering rim, surrounded by drifting, glitching fragments.
+  - **Three attack patterns**, each telegraphed and avoidable, never the same twice in a row:
+    - **Rift:** a circle (radius 8) opens under the target after 1.5 s.
+    - **Fold:** 3 lanes (6 wide, 34 long) from its body, the first aimed at the target, after 1.4 s.
+    - **Collapse:** a circle (radius 13) around itself after 1.7 s, offered only when someone is close; afterwards it slips a few studs (never while held).
+  - The strike always copies the announced shape exactly, so what the warning shows is what hits.
+  - **Spawn conditions** (configurable): Mythic weight 0.3, then a 25 % `Chance` roll, at least 150 studs deep, at least one player in Site Zero (`MinZonePlayers`), one at a time, 30 min respawn cooldown.
+  - Needs the Advanced Scanner (12 s channel, it holds still while being captured). Storage needs **Reinforced Containment and Backup Power**. Income **5,000 CR/min**.
+  - **Multi-stage maintenance:** Stage 1 integrity check (Integrity Panel), Stage 2 energy recalibration (Energy Console), Stage 3 seal 3 reality tears. Stages must be done in order ("STAGE i OF 3"), and only the last seal maintains the chamber.
+  - No server-wide emergencies (as briefed).
+- **Integration:**
+  - Contracts (once each): Abandoned Science (enter Site Zero, 1,500 CR), Total Eclipse (discover the Eclipse, 2,500), Catching the Dark (capture the Eclipse, 6,000), Legendary Custody (contain any Legendary, 5,000), Unknown Quantity (discover the Unknown, 5,000), Contain the Unknown (contain any Mythic, 10,000).
+  - Archive entries with care instructions, animations (client poses), sounds (shipped Roblox sounds, re-pitched) and the blackout sound.
+  - Saved profiles: CTU-009/010 are ordinary inventory and chamber entries and reconcile like every species (tested).
+  - **No existing price changed.** Beginner zones, beginner pools and the tutorial are untouched (tested).
+- **Shared systems:**
+  - `AttackShapes` (circles and lanes) is used by the server for hits and disruption, and by the client to draw warnings.
+  - Ordered maintenance steps live in `ContainmentManager`.
+  - Lift arrivals are defined per zone.
+  - Spawn conditions gained `Chance` and `MinZonePlayers`.
+- **Fixes found along the way:**
+  - **Hollow Mines wall notes** hung on the opposite wall for north/south walls (`MineBuilder.WALL_DIRS` had N and S swapped). Fixed, so mine notes moved to the intended wall.
+  - **Studio play-test found three bugs, all fixed with regression tests:**
+    - The last reality-tear seal was refused as "Move closer to the chamber": the range check knew crystals and cracks but not tears. Fixed with `ChamberLayout.isMark`.
+    - An escaped Eclipse could never be recaptured alone. Breach blackouts every 10 s left only about 8 s of working scanner, and each 3 s disruption also dropped shared recapture progress, which is kept for only 3 s. The breach cooldown is now 14 s and scanner disruption 2.5 s, so a blackout pauses a recapture instead of resetting it.
+- **Decisions:** ARCHITECTURE.md decision log #77–#84.
+
+**High-tier economy (inflation review)**
+
+| | Echo | Colossus | Eclipse | Unknown |
+| --- | --- | --- | --- | --- |
+| Income | 750/min | 1,000/min | 2,500/min | 5,000/min |
+| Gate | rank 3 zone + Advanced Scanner | + Reinforced | rank 5 zone + Reinforced + Backup Power | same + 25 % roll, 30 min cooldown |
+
+- **Cost to reach them:** rank 5 (3,500 XP), 6 species, Advanced Scanner 15,000, Reinforced Containment 3,500 and Backup Power 7,500, about 26,000 CR of upgrades. A new player is many hours away.
+- **How rare they are:**
+  - A Legendary is about 1 % of Site Zero spawns, one at a time, 10 min respawn cooldown.
+  - A Mythic is 0.3 % of spawns × 25 %, about 1 in 1,300 spawn rolls, with a 30 min cooldown.
+- **Income limits:** income accrues only while the chamber is contained and stable. The Unknown's three-stage maintenance (every 3.5–5 min) and the Eclipse's recalibration need presence; offline, nothing accrues (Phase 6 rules).
+- **Risk:** a single Unknown doubles the best previous income source, and an owner with one of each earns 7,500 CR/min, enough to buy any existing upgrade within minutes. That is acceptable at this point because nothing costs more than 15,000 CR yet, but credits will pile up with nothing to spend them on.
+- **Decision:** no prices changed (as briefed). This is logged as KNOWN_ISSUES #50 for a balance pass before release: new sinks, or high-tier income scaled by maintenance quality.
+
+**Tested**
+
+- `stylua src tests` and `selene src` (0 warnings, 0 errors) pass; `rojo build` passes.
+- `lune run tests/run`: **344 passed, 0 failed** (300 before).
+  - 42 new tests in `phase7c.spec`: facility headroom, Site Zero layout and budget, hidden passages, safe zone, access, elevator, attack shapes, Eclipse, Unknown, containment, integration, plus the regressions above.
+- **Changed existing tests (2):**
+  - `anomalies7a.spec`: Site Zero access now answers "Requirements" instead of "NotBuilt" (renamed, and it now checks that each zone's upgrade requirements exist).
+  - `anomaly.spec`: the spawn-tag test includes Site Zero's tags, because existing species now also spawn there.
+- **Studio, single player (<player>, in-memory store), no project errors:**
+  - **Access:**
+    - A rank-1 player at the service elevator was denied, listing all four missing requirements.
+    - After qualifying (upgrades bought only at the facility; elsewhere refused with NotAtFacility), the player rode down; "Abandoned Science +1,500" paid.
+    - The reactor hall, emergency lamps and the existing species spawned naturally.
+  - **Eclipse:**
+    - Spawned at SZ07 and discovered ("Total Eclipse +2,500").
+    - Two blackouts observed: lights out, dimmed view, "BLACKOUT - SCANNERS DOWN".
+    - Captured with the Advanced Scanner ("Catching the Dark +6,000").
+    - Storage was refused with NeedsBackupPower, then accepted; "Legendary Custody +5,000".
+    - Energy recalibration: "Chamber A stabilised".
+    - **Breach:** alarm, blackout inside the facility, flare damage. After the fix it was recaptured alone in about 16 s, with the blackout pausing the recapture.
+  - **Unknown:**
+    - Stored ("Unknown Quantity +5,000", "Contain the Unknown +10,000").
+    - Maintenance went "STAGE 1 OF 3" → "STAGE 2 OF 3" → three tears, "SEALED (n LEFT)" → "Chamber B stabilised" (after the fix).
+    - **Breach:** "Caught in the fold" (−18), "Rift opening under you" and scanner disruption.
+    - A player standing still dies; a player sidestepping each telegraph recaptured it in about 19 s with no damage (2 dodges).
+  - **Reduce Motion:** turned on in Settings during an Eclipse breach. There is no camera shake, poses are damped and the Unknown's glitch and rim flicker are off. No errors.
+  - **Performance:** Site Zero 381 parts / 22 lights (0 shadows); its hub elevator 31 parts; the whole workspace 6,191 parts during play. Clients disable Site Zero lights while outside it (enclosed zone).
+- **Studio, two clients (Server & Clients):**
+  - The unqualified Player2, moved into Site Zero, was returned to the hub within a second by the server sweep, twice. The qualified Player1 stayed.
+  - Player2's capture of the Eclipse was refused with ScannerTooWeak, while Player1's capture started.
+  - Player1's capture was interrupted by a flare after drifting within 12 studs, as designed.
+  - The only client errors were Roblox CoreGui ones (KNOWN_ISSUES #20).
+
+**Not tested:**
+- Live DataStore, two live servers and the two-player tutorial (release blockers #32–#34, unchanged).
+- A natural Unknown spawn: it is extremely rare by design, so it was spawned and given with the debug hooks.
+- A two-player co-operative recapture of the new species (covered by recapture unit tests).
+- Phone profiling (#9, #39, #49).
+
+**Open:** KNOWN_ISSUES #32–#34 (release blockers), #37–#41, #43, #44, #46, #47–#52 (#45 resolved by the facility trim). Phase 7D and monetisation were not started.
+
 ## 2026-12-09 — Phase 7B completed: Echo breaches, CTU-008 The Colossus, mine contracts
 
 The final part of the Phase 7B brief arrived and was received in full, including its closing line ("END OF BRIEF"). It was compared item by item with the code; KNOWN_ISSUES #42 is resolved.

@@ -67,6 +67,28 @@ ZoneInfo.Zones = {
 		ColorCorrection = { Brightness = 0.02, Saturation = -0.12, Contrast = 0.16, TintColor = rgb(236, 214, 198) },
 		Lighting = { Ambient = rgb(48, 40, 36), OutdoorAmbient = rgb(38, 32, 28), ExposureCompensation = 0.6 },
 	} :: Zone,
+	-- Phase 7C: the abandoned original facility, west of the hub (mirroring the
+	-- mines), reached only by the service elevator in the hub's north-west corner.
+	-- Cold grey-blue haze and almost no ambient light: the red emergency lamps, the
+	-- surviving ceiling strips and the reactor do the lighting.
+	SiteZero = {
+		Name = "SiteZero",
+		DisplayName = "SITE ZERO",
+		Enclosed = true,
+		ModelName = "SiteZeroZone",
+		Bounds = { MinX = -612, MaxX = -260, MinZ = -600, MaxZ = -168 },
+		SafeZone = { MinX = -356, MaxX = -276, MinZ = -584, MaxZ = -520 },
+		Atmosphere = {
+			Density = 0.46,
+			Offset = 0,
+			Color = rgb(58, 66, 78),
+			Decay = rgb(26, 28, 36),
+			Haze = 1.1,
+			Glare = 0,
+		},
+		ColorCorrection = { Brightness = 0.02, Saturation = -0.3, Contrast = 0.18, TintColor = rgb(206, 216, 236) },
+		Lighting = { Ambient = rgb(36, 40, 48), OutdoorAmbient = rgb(30, 32, 40), ExposureCompensation = 0.6 },
+	} :: Zone,
 }
 
 function ZoneInfo.inRect(p: Vector3, r: Rect): boolean

@@ -14,6 +14,8 @@
 --   Dissolve played when an Echo false signal is exposed (attribute FalseSignal)
 --   Windup played when a Colossus raises its arms for a slam (attribute SlamWarn)
 --   Slam   played when the slam lands (attribute SlamCount)
+--          Phase 7C: the Eclipse's flare and the Unknown's attacks use the same pair
+--   Blackout played when an Eclipse's corona dims before a blackout (BlackoutWarn)
 --
 -- Players can't mute individual anomaly sounds yet; all of them are quiet and short.
 
@@ -33,6 +35,7 @@ export type Set = {
 	Dissolve: Sound?,
 	Windup: Sound?,
 	Slam: Sound?,
+	Blackout: Sound?,
 }
 
 local function snd(id: string, volume: number, pitchLo: number, pitchHi: number, every: { number }?): Sound
@@ -106,6 +109,46 @@ local AnomalyAudio = {
 				Volume = 0.9,
 				Pitch = { 0.28, 0.33 },
 				MaxDistance = 150,
+			},
+		} :: Set,
+		-- Phase 7C. A deep, slow hum; a rising roar as the corona swells; a bright
+		-- crack when it flares; a falling whine as the lights die.
+		Eclipse = {
+			Idle = snd("action_swim.mp3", 0.25, 0.22, 0.3, { 5, 9 }),
+			Windup = {
+				Id = "rbxasset://sounds/action_get_up.mp3",
+				Volume = 0.75,
+				Pitch = { 0.9, 1.05 },
+				MaxDistance = 110,
+			},
+			Slam = {
+				Id = "rbxasset://sounds/impact_explosion_03.mp3",
+				Volume = 0.85,
+				Pitch = { 0.75, 0.85 },
+				MaxDistance = 140,
+			},
+			Blackout = {
+				Id = "rbxasset://sounds/action_falling.ogg",
+				Volume = 0.6,
+				Pitch = { 0.3, 0.36 },
+				MaxDistance = 120,
+			},
+		} :: Set,
+		-- Wrong sounds: a click played far too slow, footsteps that are not there, a
+		-- warped rising tone before each attack and a short dull thud when it lands.
+		Unknown = {
+			Idle = snd("volume_slider.ogg", 0.3, 0.2, 0.28, { 4, 8 }),
+			Windup = {
+				Id = "rbxasset://sounds/action_falling.ogg",
+				Volume = 0.7,
+				Pitch = { 1.6, 1.9 },
+				MaxDistance = 120,
+			},
+			Slam = {
+				Id = "rbxasset://sounds/impact_explosion_03.mp3",
+				Volume = 0.8,
+				Pitch = { 0.5, 0.58 },
+				MaxDistance = 140,
 			},
 		} :: Set,
 	} :: { [string]: Set },

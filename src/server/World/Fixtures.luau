@@ -172,7 +172,7 @@ Fixtures.Containment = function(model, cf, size, def)
 	local cell = ChamberLayout.Cell
 	local back = d / 2 - 1 -- inner face of the back wall
 	local cellDepth = back - cell.Front
-	Hazard.floorBorder(model, cf * CFrame.new(0, FLOOR, cell.Center), cell.HalfWidth * 2 + 4, cellDepth + 3, 1.2, 3)
+	Hazard.floorBorder(model, cf * CFrame.new(0, FLOOR, cell.Center), cell.HalfWidth * 2 + 4, cellDepth + 3, 1.2, 4.5) -- wide stripes (Phase 7C part budget)
 	local drain = Parts.block({
 		Name = "Drain",
 		Shape = Enum.PartType.Cylinder,

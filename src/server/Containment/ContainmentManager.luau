@@ -42,6 +42,10 @@ export type Chamber = {
 	Home: boolean,
 	HomeSince: number,
 	BreachedAt: number?,
+	-- Phase 7C: maintenance steps done for the need that started at StepsFor (the
+	-- Colossus integrity check; the Unknown's check and energy recalibration).
+	StepsFor: number?,
+	StepCount: number?,
 }
 
 export type World = {
@@ -87,6 +91,7 @@ export type Modifiers = {
 	NeedIntervalMultiplier: { [string]: number }?, -- time between needs x this, per anomaly Key
 	NeedDecayMultiplier: { [string]: number }?, -- drain x this, per anomaly Key
 	Reinforced: boolean?, -- Reinforced Containment owned: cells can hold anomalies that need it
+	BackupPower: boolean?, -- Backup Power System owned (Phase 7C): cells can hold anomalies that need it
 }
 
 function ContainmentManager.new(world: World, inventory: CaptureInventory.Inventory, config: Config?): Manager
@@ -128,6 +133,8 @@ local function reset(chamber: Chamber)
 	chamber.NextNeedAt = math.huge
 	chamber.CriticalSince = nil
 	chamber.BreachedAt = nil
+	chamber.StepsFor = nil
+	chamber.StepCount = nil
 end
 
 function ContainmentManager.AddFacility(self: Manager, facilityId: number, slots: { string })
@@ -258,7 +265,8 @@ end
 -- Moves an anomaly from the owner's inventory into an empty chamber.
 -- Reasons: UnknownChamber, NotOwner, TooFar, Occupied, Breached, NotInInventory, UnknownAnomaly,
 -- NeedsReinforced (the anomaly's requirement says RequiresReinforced and the facility
--- does not have Reinforced Containment).
+-- does not have Reinforced Containment), NeedsBackupPower (RequiresBackupPower and no
+-- Backup Power System, Phase 7C).
 function ContainmentManager.Store(
 	self: Manager,
 	key: any,
@@ -294,6 +302,9 @@ function ContainmentManager.Store(
 	local mods = self._modifiers[chamber.FacilityId]
 	if req and req.RequiresReinforced and not (mods and mods.Reinforced) then
 		return nil, "NeedsReinforced"
+	end
+	if req and req.RequiresBackupPower and not (mods and mods.BackupPower) then
+		return nil, "NeedsBackupPower"
 	end
 	local item = self.Inventory:Take(key, uid)
 	if item == nil then
@@ -348,8 +359,88 @@ function ContainmentManager.Retrieve(
 	return item
 end
 
+-- The maintenance steps that come before the final device, in order (Phase 7C):
+-- req.Steps, or the Colossus's single CheckDevice. Each is { Device, Label, Duration }.
+function ContainmentManager.stepsOf(req: any): { any }
+	if req == nil then
+		return {}
+	end
+	if req.Steps then
+		return req.Steps
+	end
+	if req.CheckDevice then
+		return { { Device = req.CheckDevice, Label = req.CheckLabel, Duration = req.CheckDuration } }
+	end
+	return {}
+end
+
+-- Steps done towards the current need (0 when no need is active).
+function ContainmentManager.StepsDone(_self: Manager, chamber: Chamber): number
+	if chamber.NeedActive and chamber.NeedSince ~= nil and chamber.StepsFor == chamber.NeedSince then
+		return chamber.StepCount or 0
+	end
+	return 0
+end
+
+-- Are all steps before the final device done (always true without steps)?
+function ContainmentManager.StepsComplete(self: Manager, chamber: Chamber): boolean
+	local steps = ContainmentManager.stepsOf(self:RequirementOf(chamber))
+	return self:StepsDone(chamber) >= #steps
+end
+
+-- Runs one maintenance step at a console. Steps go strictly in order and each counts
+-- once per need. Pays nothing by itself. Reasons: UnknownChamber, NotOwner, TooFar,
+-- Empty, Breached, WrongDevice (not one of this anomaly's steps), NotNeeded,
+-- AlreadyDone (that step is done for this need), OutOfOrder (an earlier step is not).
+function ContainmentManager.Step(
+	self: Manager,
+	key: any,
+	facilityId: any,
+	slot: any,
+	device: any,
+	_now: number
+): (Chamber?, string?)
+	if typeof(device) ~= "string" then
+		return nil, "WrongDevice"
+	end
+	local chamber, reason = access(self, key, facilityId, slot, device)
+	if chamber == nil then
+		return nil, reason
+	end
+	if chamber.State == "Breached" then
+		return nil, "Breached"
+	end
+	if chamber.State ~= "Contained" then
+		return nil, "Empty"
+	end
+	local steps = ContainmentManager.stepsOf(self:RequirementOf(chamber))
+	local index = nil
+	for i, step in steps do
+		if step.Device == device then
+			index = i
+		end
+	end
+	if index == nil then
+		return nil, "WrongDevice"
+	end
+	if not chamber.NeedActive then
+		return nil, "NotNeeded"
+	end
+	local done = self:StepsDone(chamber)
+	if index <= done then
+		return nil, "AlreadyDone"
+	end
+	if index > done + 1 then
+		return nil, "OutOfOrder"
+	end
+	chamber.StepsFor = chamber.NeedSince
+	chamber.StepCount = index
+	return chamber
+end
+
 -- Uses a maintenance device. Reasons: UnknownChamber, NotOwner, TooFar, Empty,
--- Breached, WrongDevice (this anomaly does not need that device), NotNeeded.
+-- Breached, WrongDevice (this anomaly does not need that device), NotNeeded,
+-- StepsPending (Phase 7C: an anomaly with ordered Steps needs them all done first).
 function ContainmentManager.Maintain(
 	self: Manager,
 	key: any,
@@ -377,6 +468,9 @@ function ContainmentManager.Maintain(
 	end
 	if not chamber.NeedActive then
 		return nil, "NotNeeded"
+	end
+	if req.Steps and self:StepsDone(chamber) < #req.Steps then
+		return nil, "StepsPending"
 	end
 	chamber.Stability = math.min(self.Config.MaxStability, chamber.Stability + req.RestoreBonus)
 	scheduleNeed(self, chamber, now)

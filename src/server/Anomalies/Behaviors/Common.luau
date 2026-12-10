@@ -61,6 +61,21 @@ export type Decision = {
 	WindupTime: number?,
 	Slam: Vector3?,
 	SlamRadius: number?,
+	-- Phase 7C: the same wind-up / strike pair for the Eclipse and the Unknown, with a
+	-- shape (Shared/Anomalies/AttackShapes) and a name the client shows. Lanes are
+	-- straight bands from the centre along each angle; without Lanes it is a circle
+	-- of SlamRadius. Set on both the Windup and the Slam decision.
+	AttackKind: string?, -- "Flare", "Rift", "Fold", "Collapse" (nil: Colossus slam)
+	Lanes: { number }?,
+	LaneWidth: number?,
+	LaneLength: number?,
+	-- Eclipse blackout (never damaging): BlackoutWarn dims its corona for a moment,
+	-- then Blackout puts out the lights within BlackoutRadius for BlackoutDuration
+	-- and knocks out scanners there for DisruptDuration.
+	BlackoutWarn: number?, -- seconds until the blackout
+	Blackout: boolean?,
+	BlackoutRadius: number?,
+	BlackoutDuration: number?,
 }
 
 export type Behavior = {

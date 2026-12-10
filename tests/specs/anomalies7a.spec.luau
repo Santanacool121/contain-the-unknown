@@ -479,18 +479,24 @@ return function(ctx)
 
 		-- Phase 7B: the Hollow Mines are built now, so the "not built" check moved to
 		-- Site Zero (the mines' own access rules are tested in phase7b.spec).
-		Test.it("lists what is missing for the Hollow Mines and Site Zero, which is not built yet", function()
+		-- Phase 7C: Site Zero is built too and also needs Reinforced Containment, so
+		-- this player (who lacks it) is refused for Requirements; the full Site Zero
+		-- rules are tested in phase7c.spec. No zone is "not built" any more.
+		Test.it("lists what is missing for the Hollow Mines and Site Zero", function()
 			local fresh = { Rank = 1, Discovered = 0, Owned = {} }
 			local mines = ZoneAccess.get("HollowMines")
 			Test.eq(#ZoneAccess.missing(mines, fresh), 3)
 			Test.eq(select(2, ZoneAccess.canEnter("HollowMines", fresh)), "Requirements")
 			local ready = { Rank = 5, Discovered = 6, Owned = { ImprovedScanner = true, AdvancedScanner = true } }
 			Test.eq(#ZoneAccess.missing(mines, ready), 0)
-			Test.eq(select(2, ZoneAccess.canEnter("SiteZero", ready)), "NotBuilt", "planned, not constructed")
+			Test.eq(select(2, ZoneAccess.canEnter("SiteZero", ready)), "Requirements", "needs Reinforced Containment")
 			Test.eq(select(2, ZoneAccess.canEnter("Nowhere", ready)), "UnknownZone")
 			for _, z in ZoneAccess.Zones do
 				local eq = z.Requires.Equipment
 				Test.truthy(eq == nil or EconomyConfig.upgrade(eq), z.Id .. " equipment exists")
+				for _, id in z.Requires.Upgrades or {} do
+					Test.truthy(EconomyConfig.upgrade(id), z.Id .. " upgrade " .. id .. " exists")
+				end
 				Test.truthy(z.Requires.Rank == nil or EconomyConfig.Ranks[z.Requires.Rank], z.Id .. " rank exists")
 			end
 		end)

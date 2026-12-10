@@ -41,6 +41,7 @@ export type WorldState = {
 	ActiveTotal: number,
 	OccupiedPoints: { [string]: boolean },
 	PlayerPositions: { Vector3 },
+	ZonePlayers: number?, -- Phase 7C: players inside this zone right now (MinZonePlayers)
 }
 
 local AnomalySpawner = {}
@@ -145,6 +146,9 @@ function AnomalySpawner.Validate(
 		if rules.MinDepth and (point.Depth == nil or point.Depth < rules.MinDepth) then
 			return false, "not deep enough"
 		end
+		if rules.MinZonePlayers and (state.ZonePlayers or 0) < rules.MinZonePlayers then
+			return false, "not enough players in the zone"
+		end
 	end
 	for _, position in state.PlayerPositions do
 		if (position - point.Position).Magnitude < def.Spawn.MinPlayerDistance then
@@ -159,6 +163,12 @@ function AnomalySpawner.Choose(self: Spawner, now: number, state: WorldState): (
 	local validPoints: { [string]: { SpawnPoint } } = {}
 	local byTier: { [string]: { string } } = {}
 	for _, def in self._defs do
+		-- Phase 7C: a species with Conditions.Chance is only considered on that share of
+		-- checks (rolled here, once per check, not in Validate, which runs twice).
+		local chance = def.Spawn.Conditions and def.Spawn.Conditions.Chance
+		if chance and self._rng:next() >= chance then
+			continue
+		end
 		local points = {}
 		for _, point in self._points do
 			if self:Validate(def.Id, point.Id, now, state) then

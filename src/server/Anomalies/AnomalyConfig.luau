@@ -19,10 +19,12 @@ local AnomalyConfig = {
 	SpawnInterval = 3, -- seconds between spawn checks (one spawn per check at most)
 	MaxActive = 6, -- hard cap on anomalies alive in the zone
 	-- Per-zone overrides of MaxActive (Phase 7B). Echo decoys never count.
-	ZoneMaxActive = { HollowMines = 5 } :: { [string]: number },
+	ZoneMaxActive = { HollowMines = 5, SiteZero = 5 } :: { [string]: number },
 	-- Chance of each rarity tier per spawn, shared out among the eligible species of
 	-- that tier (so adding a species to a tier never makes the tier more common).
-	-- Epic, Legendary and Mythic have no species yet (later zones).
+	-- Epic: the Echo and the Colossus (Hollow Mines). Legendary: the Eclipse and Mythic:
+	-- the Unknown (Site Zero only, Phase 7C); the Unknown is rarer still through its
+	-- own Spawn.Conditions (Chance, MinZonePlayers, MinDepth).
 	RarityWeights = { Common = 70, Uncommon = 22, Rare = 8, Epic = 3, Legendary = 1, Mythic = 0.3 },
 	PointCooldown = 30, -- seconds a spawn point rests after use
 

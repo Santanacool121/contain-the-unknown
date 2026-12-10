@@ -20,6 +20,12 @@
 --       StructuralCrack     repairs with their own prompts, tracked like crystal
 --                           growths; the last repair meets the need. A Colossus can
 --                           only be stored with Reinforced Containment.
+--       EnergyConsole       (Phase 7C) Eclipse maintenance (energy recalibration),
+--                           and stage 2 of the Unknown's. The Unknown's need runs in
+--                           order: IntegrityPanel -> EnergyConsole -> every
+--       RealityTear         sealed (ContainmentManager.Step enforces the order).
+--                           Both need Backup Power to be stored; the Unknown also
+--                           needs Reinforced Containment.
 --     Prompts exist for everyone (clients hide other owners' prompts), but every
 --     action is re-checked here: owner, distance, inventory, chamber state.
 --   * The contained anomaly is shown as an anchored copy of its model inside the
@@ -104,7 +110,6 @@ export type Rig = {
 	GrowthNeedSince: number?, -- the need the current growths belong to
 	ShowingDisguise: boolean, -- contained Mimic currently shown in its human shape
 	NextEchoCall: number?, -- contained Echo: when it next calls through the glass
-	CheckedNeedSince: number?, -- Colossus: the need whose integrity check has been run
 }
 
 local FacilityService: any
@@ -185,7 +190,7 @@ local world: ContainmentManager.World = {
 		if root == nil then
 			return nil
 		end
-		if (device == ChamberLayout.GrowthName or device == ChamberLayout.CrackName) and rig and rig.GrowthSite then
+		if ChamberLayout.isMark(device) and rig and rig.GrowthSite then
 			return (root.Position - rig.GrowthSite).Magnitude
 		end
 		if part == nil then
@@ -324,12 +329,22 @@ local function updatePrompts(rig: Rig, chamber: Chamber, now: number)
 			enabled, action = true, req.Label
 			object = if chamber.NeedActive then "MAINTENANCE NEEDED" else "Nominal"
 			prompt.HoldDuration = req.HoldDuration
-		elseif chamber.State == "Contained" and req and req.CheckDevice == device then
-			-- Colossus: the check is only offered while the need is active and unchecked.
-			local unchecked = chamber.NeedActive and rig.CheckedNeedSince ~= chamber.NeedSince
-			enabled, action = unchecked, req.CheckLabel
-			object = if unchecked then "STRUCTURAL STRESS" else "Nominal"
-			prompt.HoldDuration = req.CheckDuration or 2
+		elseif chamber.State == "Contained" and req then
+			-- Steps before the final device (Colossus check; the Unknown's check and
+			-- recalibration): only the next step in order is offered, while needed.
+			local steps = ContainmentManager.stepsOf(req)
+			local done = manager:StepsDone(chamber)
+			for i, step in steps do
+				if step.Device == device then
+					local open = chamber.NeedActive and i == done + 1
+					enabled, action = open, step.Label
+					object = if open
+						then (if #steps > 1 then `STAGE {i} OF {#steps + 1}` else "STRUCTURAL STRESS")
+						elseif chamber.NeedActive and i > done then "Waiting for the previous step"
+						else "Nominal"
+					prompt.HoldDuration = step.Duration or 2
+				end
+			end
 		end
 		if disrupted then
 			enabled, object = false, "Equipment disrupted"
@@ -346,7 +361,13 @@ local function updatePrompts(rig: Rig, chamber: Chamber, now: number)
 	end
 	-- Device screens turn red while their maintenance is overdue.
 	for device, light in rig.Lights do
-		local overdue = chamber.NeedActive and req ~= nil and (req.Device == device or req.CheckDevice == device)
+		local overdue = false
+		if chamber.NeedActive and req ~= nil then
+			overdue = req.Device == device
+			for i, step in ContainmentManager.stepsOf(req) do
+				overdue = overdue or (step.Device == device and i > manager:StepsDone(chamber))
+			end
+		end
 		local accent = Theme.Styles.Screen.Color
 		for _, list in { ChamberLayout.Devices, ChamberLayout.Consoles } do
 			for _, d in list do
@@ -412,7 +433,10 @@ local REFUSALS = {
 	InventoryFull = "Your containment cells are full",
 	WrongDevice = "This anomaly does not need that",
 	NeedsReinforced = "This anomaly needs Reinforced Containment (facility upgrade)",
-	AlreadyChecked = "Integrity check already done: repair the marked cracks",
+	NeedsBackupPower = "This anomaly needs the Backup Power System (facility upgrade)",
+	AlreadyDone = "Already done: go on to the next step",
+	OutOfOrder = "Do the earlier maintenance step first",
+	StepsPending = "Finish the earlier maintenance steps first",
 	NotNeeded = "No maintenance needed right now",
 	Unavailable = "Not available",
 }
@@ -492,45 +516,38 @@ end
 
 local updateNeedEffects: (rig: Rig, chamber: Chamber) -> () -- defined below
 
--- Colossus integrity check at the IntegrityPanel console: marks the cracks (they
--- appear on the next tick, updateNeedEffects). Same checks as maintenance: owner,
--- range, contained, need active, equipment not disrupted. Pays nothing by itself.
-local function onIntegrityCheck(player: Player, rig: Rig, device: string)
-	local chamber = manager:Get(rig.FacilityId, rig.Slot)
-	if chamber == nil then
-		return
-	end
-	if FacilityService:GetOwner(rig.FacilityId) ~= player then
-		refuse(player, "NotOwner")
-		return
-	end
-	local distance = world.distanceTo(player, rig.FacilityId, rig.Slot, device)
-	if distance == nil or distance > ContainmentConfig.InteractRange then
-		refuse(player, "TooFar")
-		return
-	end
-	local req = manager:RequirementOf(chamber)
-	if chamber.State ~= "Contained" or req == nil or req.CheckDevice ~= device then
-		refuse(player, "WrongDevice")
-		return
-	end
-	if not chamber.NeedActive then
-		refuse(player, "NotNeeded")
-		return
-	end
+-- A maintenance step at a console (Colossus integrity check; the Unknown's check
+-- and energy recalibration). ContainmentManager.Step checks owner, range, order and
+-- the active need; equipment must not be disrupted. When the last step is done the
+-- marks (cracks / tears) appear (updateNeedEffects). Pays nothing by itself.
+local function onStep(player: Player, rig: Rig, device: string)
 	if os.clock() < rig.DisruptedUntil then
 		refuse(player, "Unavailable")
 		return
 	end
-	if rig.CheckedNeedSince == chamber.NeedSince then
-		refuse(player, "AlreadyChecked")
+	local chamber, reason = manager:Step(player, rig.FacilityId, rig.Slot, device, os.clock())
+	if chamber == nil then
+		refuse(player, reason)
 		return
 	end
-	rig.CheckedNeedSince = chamber.NeedSince
+	local req = manager:RequirementOf(chamber)
+	local steps = ContainmentManager.stepsOf(req)
+	local done = manager:StepsDone(chamber)
 	updateNeedEffects(rig, chamber)
 	publish(rig, chamber, os.clock())
-	alert(player, "IntegrityChecked", { Slot = rig.Slot, Cracks = req.Cracks or 2 })
-	log:Info(`{player.Name} ran an integrity check on chamber {chamber.Key}: {req.Cracks or 2} cracks marked`)
+	local marks = req.Marks or req.Cracks or 2
+	if req.Need == "Integrity" then
+		alert(player, "IntegrityChecked", { Slot = rig.Slot, Cracks = marks }) -- Phase 7B toast
+	else
+		alert(player, "StepDone", {
+			Slot = rig.Slot,
+			Device = device,
+			Step = done,
+			Steps = #steps,
+			Marks = if done >= #steps then marks else nil,
+		})
+	end
+	log:Info(`{player.Name} did maintenance step {done}/{#steps} ({device}) on chamber {chamber.Key}`)
 end
 
 -- Shard crystal growths (scenery with a removal prompt; never an item or reward).
@@ -570,6 +587,7 @@ local function onRemoveGrowth(player: Player, rig: Rig, id: string)
 			Slot = rig.Slot,
 			Remaining = remaining,
 			Repaired = model.Name == ChamberLayout.CrackName, -- a crack is repaired, not removed
+			Sealed = model.Name == ChamberLayout.TearName, -- a reality tear is sealed
 		})
 		return
 	end
@@ -586,12 +604,19 @@ local function spawnGrowths(rig: Rig, chamber: Chamber, count: number)
 	local cell = ChamberLayout.Cell
 	local req = manager:RequirementOf(chamber) or {}
 	local cracks = req.Need == "Integrity"
-	local name = if cracks then ChamberLayout.CrackName else ChamberLayout.GrowthName
+	local tears = req.Need == "Reality"
+	local name = if cracks
+		then ChamberLayout.CrackName
+		elseif tears then ChamberLayout.TearName
+		else ChamberLayout.GrowthName
 	for _, id in growths:Start(key, count) do
 		local x = rng:range(area.MinX, area.MaxX)
 		local z = rng:range(area.MinZ, area.MaxZ)
 		local model
-		if cracks then
+		if tears then
+			local cf = rig.Core.WorldCFrame * CFrame.new(x, 0, z - cell.Center)
+			model = AnomalyModels.realityTear(cf, rng:range(0.9, 1.15))
+		elseif cracks then
 			local cf = rig.Core.WorldCFrame
 				* CFrame.new(x, 0, z - cell.Center)
 				* CFrame.Angles(0, rng:range(0, 6.28), 0)
@@ -637,18 +662,21 @@ function updateNeedEffects(rig: Rig, chamber: Chamber)
 			rig.GrowthNeedSince = chamber.NeedSince
 			spawnGrowths(rig, chamber, req.Growths or 3)
 		end
-	elseif need == "Integrity" and chamber.NeedActive and rig.CheckedNeedSince == chamber.NeedSince then
-		-- Cracks exist from the integrity check until the last one is repaired.
+	elseif
+		(need == "Integrity" or need == "Reality")
+		and chamber.NeedActive
+		and #ContainmentManager.stepsOf(req) > 0
+		and manager:StepsComplete(chamber)
+	then
+		-- Cracks (Colossus) / reality tears (Unknown) exist from the last step until
+		-- the last one is repaired or sealed.
 		if rig.GrowthNeedSince ~= chamber.NeedSince then
 			clearGrowths(rig)
 			rig.GrowthNeedSince = chamber.NeedSince
-			spawnGrowths(rig, chamber, req.Cracks or 2)
+			spawnGrowths(rig, chamber, req.Marks or req.Cracks or 2)
 		end
 	elseif next(rig.Growths) ~= nil or rig.GrowthNeedSince ~= nil then
 		clearGrowths(rig)
-	end
-	if not (need == "Integrity" and chamber.NeedActive) then
-		rig.CheckedNeedSince = nil
 	end
 	local disguise = need == "Verification" and chamber.NeedActive
 	if rig.Contained and rig.ShowingDisguise ~= disguise then
@@ -692,7 +720,15 @@ local function makePrompt(rig: Rig, device: string, part: BasePart)
 		if device == "TransferTerminal" then
 			onTransfer(player, rig)
 		elseif ChamberLayout.isConsole(device) then
-			onIntegrityCheck(player, rig, device)
+			-- A console is a step (check / recalibration before marks), or the final
+			-- device itself (the Eclipse's EnergyConsole).
+			local chamber = manager:Get(rig.FacilityId, rig.Slot)
+			local req = if chamber then manager:RequirementOf(chamber) else nil
+			if req and req.Device == device then
+				onMaintain(player, rig, device)
+			else
+				onStep(player, rig, device)
+			end
 		else
 			onMaintain(player, rig, device)
 		end
@@ -1149,6 +1185,7 @@ function ContainmentService:SetFacilityUpgrades(facilityId: number, effects: any
 		NeedIntervalMultiplier = effects.NeedIntervalMultiplier,
 		NeedDecayMultiplier = effects.NeedDecayMultiplier,
 		Reinforced = effects.Owned.ReinforcedContainment == true,
+		BackupPower = effects.Owned.BackupPower == true,
 	})
 	facilityUpgrades[facilityId] = {
 		DisruptionMultiplier = effects.DisruptionMultiplier,

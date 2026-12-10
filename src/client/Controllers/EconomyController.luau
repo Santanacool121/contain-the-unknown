@@ -86,6 +86,16 @@ local CARE = {
 		Device = "Integrity panel, then the cracks",
 		Behaviour = "Slow but enormous. Raises its arms before each ground slam: step out of the glowing ring. Needs Reinforced Containment.",
 	},
+	Eclipse = {
+		Need = "ENERGY RECALIBRATION",
+		Device = "Energy console",
+		Behaviour = "Floats at a distance. Its corona dims before it blacks out the lights and your scanner; it swells before a flare: step out of the ring. Needs Backup Power.",
+	},
+	Unknown = {
+		Need = "REALITY STABILISATION",
+		Device = "Integrity panel, energy console, then the tears",
+		Behaviour = "Three attacks, each shown on the ground first: a ring under you, bands from its body, or space caving in around it. Needs Reinforced Containment and Backup Power.",
+	},
 }
 
 -- "Blackwood" -> display name, from the shared zone list.

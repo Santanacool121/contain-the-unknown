@@ -20,6 +20,7 @@ local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local AnomalyDefinitions = require(Shared.Anomalies.AnomalyDefinitions)
+local AttackShapes = require(Shared.Anomalies.AttackShapes)
 local Equipment = require(Shared.Equipment)
 local Logger = require(Shared.Logger)
 local Validate = require(Shared.Net.Validate)
@@ -253,6 +254,24 @@ function CaptureService:Start()
 	end)
 
 	AnomalyService:OnPulse(function(position: Vector3, radius: number, duration: number)
+		for _, player in Players:GetPlayers() do
+			local _, root = aliveCharacter(player)
+			if root and (root.Position - position).Magnitude <= radius then
+				disrupt(player, duration)
+			end
+		end
+	end)
+	-- Phase 7C: shaped strikes (the Unknown's fold lanes) and Eclipse blackouts also
+	-- knock out the scanners of everyone caught in them.
+	AnomalyService:OnShapedPulse(function(shape: AttackShapes.Attack, duration: number)
+		for _, player in Players:GetPlayers() do
+			local _, root = aliveCharacter(player)
+			if root and AttackShapes.contains(shape, root.Position) then
+				disrupt(player, duration)
+			end
+		end
+	end)
+	AnomalyService:OnBlackout(function(position: Vector3, radius: number, duration: number)
 		for _, player in Players:GetPlayers() do
 			local _, root = aliveCharacter(player)
 			if root and (root.Position - position).Magnitude <= radius then

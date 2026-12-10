@@ -80,8 +80,10 @@ return function(ctx)
 		Test.it("has valid fields, a behaviour module and a model builder for every anomaly", function()
 			-- Spawn tags per zone (Phase 7B: species may live in Blackwood, the
 			-- Hollow Mines or both; each needs points in every zone it lists).
-			local spawnTags = { Blackwood = {}, HollowMines = {} }
-			for name, layout in { Blackwood = ZoneLayout, HollowMines = MineLayout } do
+			-- Phase 7C: and Site Zero.
+			local SiteZeroLayout = rt:require(SERVER .. ".World.SiteZeroLayout")
+			local spawnTags = { Blackwood = {}, HollowMines = {}, SiteZero = {} }
+			for name, layout in { Blackwood = ZoneLayout, HollowMines = MineLayout, SiteZero = SiteZeroLayout } do
 				for _, point in layout.SpawnPoints do
 					for _, tag in point.Tags do
 						spawnTags[name][tag] = true

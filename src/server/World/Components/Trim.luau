@@ -45,7 +45,7 @@ end
 -- Door frame plus a hazard-striped threshold on the floor.
 function Trim.door(parent: Instance, cf: CFrame, width: number, height: number, depth: number, floorY: number)
 	Trim.frame(parent, cf, width, 0, height, depth)
-	Hazard.floorStripes(parent, cf * CFrame.new(0, floorY, 0), width - FRAME * 2, depth + 1.2, 1.5)
+	Hazard.floorStripes(parent, cf * CFrame.new(0, floorY, 0), width - FRAME * 2, depth + 1.2, 2.2)
 end
 
 return Trim

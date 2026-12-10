@@ -130,9 +130,9 @@ One currency, **Research Credits (CR)**, earned only through play. No Robux, gam
 | CTU-005 | The Shard | Rare | High | Crystal quadruped; grows crystals when calm, splinter pulses up close; deep in the zone | 7 s within 16 studs; Improved Scanner | Crystals: remove each growth (3) |
 | CTU-006 | The Mimic | Rare | Moderate | Looks like a facility worker; scan it for 2.5 s to reveal it; then flees and blinks | 6 s; must be revealed first; Improved Scanner | Verification: confirm its identity |
 
-- **Rarity tiers:** Common, Uncommon, Rare, Epic, Legendary, Mythic (weights 70 / 22 / 8 / 3 / 1 / 0.3, shared within a tier). Epic and above have no species yet.
+- **Rarity tiers:** Common, Uncommon, Rare, Epic, Legendary, Mythic (weights 70 / 22 / 8 / 3 / 1 / 0.3, shared within a tier). Epic: Echo, Colossus; Legendary: Eclipse; Mythic: Unknown.
 - **The Mimic never imitates a real player:** no names, text, chat or avatars; its clues are visual (sleeves, head turn) and audio (footsteps while still).
-- **Zones:** Blackwood is open to all. The Hollow Mines opened in Phase 7B (see below). Planned: Site Zero (rank 5, 6 discoveries, Advanced Scanner).
+- **Zones:** Blackwood is open to all. The Hollow Mines opened in Phase 7B and Site Zero in Phase 7C (see below).
 - **Archive:** instructions, habitat, encounters / captured / contained, first sighting, required scanner; undiscovered species stay classified.
 
 ## The Hollow Mines (approved for Phase 7B prototype)
@@ -160,6 +160,38 @@ One currency, **Research Credits (CR)**, earned only through play. No Robux, gam
 
 - **Road to the Advanced Scanner (15,000 CR, unchanged):** Into the Dark and Which One Is Real (1,700 CR) do not need it, so a new mine visitor earns part of the price there.
 
+## Site Zero (approved for Phase 7C prototype)
+
+- **Reached by** the service elevator in the hub's west corner. Access is checked on the server: Senior Researcher (rank 5), 6 discovered species, Advanced Scanner and Reinforced Containment. A refused player sees every missing line.
+- **Layout:** an abandoned experimental research facility under emergency power. It has a safe entry and extraction checkpoint around the lift (anomalies never enter it), two security checkpoints, damaged laboratories, three destroyed containment chambers, a records room and a central reactor hall. Three hidden passages sit behind false wall panels (look for the vent grilles), and wall notes tell what happened to the research team.
+- **Residents:** Watcher (labs), Void (reactor), Shade (corridors), Mimic (checkpoints), and the two Site Zero species:
+
+| Id | Name | Rarity | Danger | Behaviour | Capturing it | Containment |
+| --- | --- | --- | --- | --- | --- | --- |
+| CTU-009 | The Eclipse | Legendary | High | A floating black disc in a burning corona. Hovers at a distance. Warns 1.2 s, then a blackout (26 studs): lights out, scanners down for 2.5 s. Too close (12 studs) and it winds up a flare ring for 1.6 s; the flare is its only damaging attack (breaches only) | 10 s within 26 studs, between blackouts; Advanced Scanner | Needs Backup Power to be stored. Energy: recalibrate at the Energy Console |
+| CTU-010 | The Unknown | Mythic | Extreme | A dark core in a flickering rim, fragments of reality drifting around it. Three telegraphed attacks, never the same twice in a row: Rift (circle under you), Fold (three lanes from its body), Collapse (circle around itself, only when you are close). Extremely rare (25 % roll on top of Mythic weight, deep only, someone in the zone, 30 min cooldown) | 12 s within 28 studs while dodging; it holds still while being captured; Advanced Scanner | Needs Reinforced Containment and Backup Power. Three stages in order: integrity check, energy recalibration, seal 3 reality tears |
+
+- **Income:** Eclipse 2,500 CR/min, Unknown 5,000 CR/min.
+
+| Contract | Goal | Reward |
+| --- | --- | --- |
+| Abandoned Science | Enter Site Zero | 1,500 CR |
+| Total Eclipse | Discover the Eclipse | 2,500 CR |
+| Catching the Dark | Capture the Eclipse | 6,000 CR |
+| Legendary Custody | Contain any Legendary anomaly | 5,000 CR |
+| Unknown Quantity | Discover the Unknown | 5,000 CR |
+| Contain the Unknown | Contain any Mythic anomaly | 10,000 CR |
+
+### High-tier income
+
+- **Income compared:** Echo 750, Colossus 1,000, Eclipse 2,500 and Unknown 5,000 CR/min. One of each Site Zero species is 7,500 CR/min.
+- **The way there costs** about 26,000 CR of upgrades (Advanced Scanner 15,000, Reinforced Containment 3,500, Backup Power 7,500), rank 5 and 6 species.
+- **Rarity and upkeep keep supply low:**
+  - Legendary is about 1 % of Site Zero spawns.
+  - Mythic is about 1 in 1,300 spawn rolls, with a 30 min cooldown.
+  - Income needs a contained, stable chamber with hands-on maintenance, and nothing accrues offline.
+- **Prices are unchanged** (as briefed). Credits will pile up for owners of these species because the most expensive item is 15,000 CR. A balance pass before release must add sinks or scale high-tier income (KNOWN_ISSUES #50).
+
 ## Open questions (TBD)
 
 - Setting, lore and tone of the universe.
@@ -184,6 +216,7 @@ One currency, **Research Credits (CR)**, earned only through play. No Robux, gam
 | 2026-12-08 | Phase 7A: three new anomalies, rarity tiers, zone access, archive statistics. |
 | 2026-12-08 | Phase 7B: The Hollow Mines and CTU-007 The Echo. |
 | 2026-12-09 | Phase 7B completed: Echo breach signals, CTU-008 The Colossus, mine contracts. |
+| 2026-12-10 | Phase 7C: Site Zero, CTU-009 The Eclipse, CTU-010 The Unknown, high-tier income. |
 | 2026-12-07 | Added hub world and starting facility (Phase 2 brief). |
 | 2026-12-07 | Added the Blackwood Exclusion Zone, first three anomalies and capture (Phase 3 brief). |
 | 2026-12-07 | Added containment, stability and breaches (Phase 4 brief). |

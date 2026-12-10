@@ -20,6 +20,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local AnomalyDefinitions = require(Shared.Anomalies.AnomalyDefinitions)
+local AttackShapes = require(Shared.Anomalies.AttackShapes)
 local Keys = require(Shared.Keys)
 local Logger = require(Shared.Logger)
 
@@ -292,6 +293,15 @@ local function onAttack(info: any)
 	if info.Players then
 		for _, player in info.Players do
 			hit(player, info.Uid, info.Key, now)
+		end
+	end
+	if info.Shape then
+		-- Phase 7C: a shaped strike (lanes) hits whoever stands inside the shape.
+		for _, player in Players:GetPlayers() do
+			local _, root = rootOf(player)
+			if root and AttackShapes.contains(info.Shape, root.Position) then
+				hit(player, info.Uid, info.Key, now)
+			end
 		end
 	end
 	if info.Radius then

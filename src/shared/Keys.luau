@@ -46,6 +46,18 @@ local Keys = {
 		SlamWindup = "SlamWindup",
 		SlamWarn = "SlamWarn",
 		SlamCount = "SlamCount",
+		-- Phase 7C: the attack's name and shape for the same wind-up/strike pair
+		-- (Shared/Anomalies/AttackShapes). AttackLanes is "" for a circle.
+		AttackKind = "AttackKind",
+		AttackLanes = "AttackLanes",
+		AttackLaneWidth = "AttackLaneWidth",
+		AttackLaneLength = "AttackLaneLength",
+		-- Eclipse blackouts: radius and duration are set before the counters move.
+		-- BlackoutWarn: the corona dims (a blackout is coming); BlackoutCount: lights out.
+		BlackoutRadius = "BlackoutRadius",
+		BlackoutDuration = "BlackoutDuration",
+		BlackoutWarn = "BlackoutWarn",
+		BlackoutCount = "BlackoutCount",
 		-- Crystal growth part: uid of the Shard that grew it (scenery, never collectable).
 		GrownBy = "GrownBy",
 

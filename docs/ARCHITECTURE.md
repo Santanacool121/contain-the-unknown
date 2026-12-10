@@ -450,6 +450,40 @@ No time-based effects: no decay and no income while away. Contained chambers ret
   - **Contract filters:** `Progression` contracts may set `Rarity` (looked up through a `rarityOf` map from the definitions) and `Zone`. `ZoneService` reports `ResearchService:ZoneEntered` after a lift ride.
   - **Mine lights:** `ZoneInfo` marks the mine `Enclosed` with its `ModelName`. `AnomalyEffectsController.setZoneLights` disables its lights on clients whose player is not in it.
 
+## Site Zero and high-tier anomalies (Phase 7C)
+
+- **Site Zero geometry:**
+  - `SiteZeroLayout` is a character grid like `MineLayout`, with spawn points, sites, lights, notes and hidden panels.
+  - `SiteZeroBuilder` reuses `MineBuilder.buildShell` (merged wall, floor and ceiling runs) with concrete styles, then builds each site kind.
+  - `LayoutValidator.checkMine` validates it too.
+  - False panels have collision, query and touch off; a vent grille is the visual hint.
+- **Zone arrivals:**
+  - `ZoneService.Arrivals` maps each zone to its `Down` arrival (inside) and `Up` arrival (at its hub lift).
+  - A "Hub" panel returns a player to the hub lift of the zone it stands in, and the sweep uses the same table.
+  - `MineBuilder.liftCage` labels its prompt from the `LiftObject` attribute.
+- **Access:** `ZoneAccess.Requirements.Upgrades` lists facility upgrades. Missing ones report as `Equipment`. Site Zero requires `ReinforcedContainment`.
+- **Attack shapes:**
+  - `shared/Anomalies/AttackShapes` defines circles and lanes, with `contains`, `escapeDistance` and angle encoding.
+  - A `Windup` decision may carry `AttackKind`, `Lanes`, `LaneWidth` and `LaneLength`.
+  - `AnomalyService` publishes `AttackKind`, `AttackLanes`, `AttackLaneWidth` and `AttackLaneLength` with the slam attributes.
+  - On impact, circles go to the pulse listeners as before. Lanes go to `OnShapedPulse`, and both go to the attack listeners with `info.Shape` and `info.Kind`.
+  - CaptureService disrupts, and BreachService damages, only players inside the shape.
+- **Blackouts:**
+  - `BlackoutWarn` sets `BlackoutRadius` and bumps the `BlackoutWarn` attribute.
+  - `Blackout` bumps `BlackoutCount` and calls `OnBlackout(position, radius, scannerDuration)`; CaptureService disrupts scanners in range.
+  - Clients disable lights in range inside the zone model and add a temporary `ColorCorrectionEffect`.
+- **Behaviours:**
+  - `Behaviors/Eclipse`: blackout and flare timers in `agent.Data`; hovers at `KeepDistance`.
+  - `Behaviors/Unknown`: `choose` never repeats a pattern and offers Collapse only up close; `attack` builds the shape; the strike copies the pending shape exactly; a slip after a Collapse, never while held.
+- **Spawn conditions:** `SpawnRules.Chance`, rolled once per check in `AnomalySpawner.Choose`, and `MinZonePlayers`, checked against `WorldState.ZonePlayers`.
+- **Ordered maintenance:**
+  - `Requirement.Steps` is a list of `{Device, Label, HoldDuration}`.
+  - `ContainmentManager.stepsOf` wraps the Colossus's single `CheckDevice`.
+  - Progress is `StepsFor` (the need's `NeedSince`) and `StepCount`.
+  - `Step` refuses with `WrongDevice`, `NotNeeded`, `AlreadyDone` or `OutOfOrder`. `Maintain` refuses with `StepsPending` only for explicit `Steps`.
+  - Marks (cracks, tears) appear once all steps are done; `ChamberLayout.isMark` gives floor marks their range check from the last mark's position.
+- **Storage modifiers:** `BackupPower` joins `Reinforced`; `Store` refuses with `NeedsBackupPower`. A second console, `EnergyConsole`, stands in front of every cell.
+
 ## Coding conventions
 
 - `--!strict` in every file; tabs; 120-column lines (StyLua enforces).
@@ -537,3 +571,11 @@ No time-based effects: no decay and no income while away. Contained chambers ret
 | 74 | 2026-12-09 | Contracts filter by rarity and zone instead of new event types | "Contain any Epic" and "enter the mines" without per-species code. |
 | 75 | 2026-12-09 | Clients switch off lights of enclosed zones they are not in | Hub players do not pay for 40 mine lights; atmosphere unchanged inside. |
 | 76 | 2026-12-09 | Mine trimmed by spacing sleepers and rocks, not by removing lights or props | Saves parts without losing the mine's look. |
+| 77 | 2026-12-10 | Facility headroom made by trimming trim, housings and fixtures, never devices or lights | 28 parts of headroom without losing any function; budgets stay test-enforced. |
+| 78 | 2026-12-10 | Site Zero reuses the mine's grid, shell builder and validator | One proven pipeline for enclosed zones; merged runs keep it at 381 parts. |
+| 79 | 2026-12-10 | Shared `AttackShapes` for server hits and client warnings | What the warning draws is exactly what the server tests, so every attack stays avoidable. |
+| 80 | 2026-12-10 | The Unknown's strike copies the announced pending attack | No re-aiming after the telegraph; dodging always works. |
+| 81 | 2026-12-10 | Rarity conditions as data (`Chance`, `MinZonePlayers`) in `SpawnRules` | Extremely rare spawns are configurable without code changes. |
+| 82 | 2026-12-10 | Ordered maintenance steps generalise the Colossus integrity check | One path for single and multi-stage needs; the Colossus behaves exactly as before. |
+| 83 | 2026-12-10 | Lift arrivals in one `ZoneService.Arrivals` table | Several zones and hub lifts without per-zone code; the sweep returns players to the right lift. |
+| 84 | 2026-12-10 | Eclipse scanner disruption (2.5 s) kept under `Recapture.ProgressResetAfter` (3 s), breach blackout every 14 s (tested) | A blackout pauses a recapture instead of resetting it; a solo recapture is always possible. |

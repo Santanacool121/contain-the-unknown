@@ -23,7 +23,10 @@ local EconomyConfig = {
 	-- (ContainmentConfig.Requirements): Shade 120 sits between Blob and Watcher;
 	-- Shard 300 and Mimic 450 need the Improved Scanner to capture; the Echo 750 and
 	-- the Colossus 1,000 (Epic, Phase 7B) need the Advanced Scanner and a Hollow
-	-- Mines expedition.
+	-- Mines expedition. Phase 7C: the Eclipse 2,500 (Legendary) and the Unknown
+	-- 5,000 (Mythic) live only in Site Zero (rank 5, six species discovered, Advanced
+	-- Scanner, Reinforced Containment) and need Backup Power to store. No existing
+	-- price or rate changed; see docs/GAME_DESIGN.md "High-tier income".
 	Income = table.freeze({
 		Blob = 60,
 		Watcher = 150,
@@ -33,6 +36,8 @@ local EconomyConfig = {
 		Mimic = 450,
 		Echo = 750,
 		Colossus = 1000,
+		Eclipse = 2500,
+		Unknown = 5000,
 	}),
 
 	-- Upgrades. Category "Equipment" = the player's own gear (equipment area),
@@ -277,6 +282,73 @@ local EconomyConfig = {
 			Reward = 1500,
 			Xp = 150,
 		}),
+		-- Phase 7C: Site Zero.
+		table.freeze({
+			Id = "EnterSiteZero",
+			Title = "Abandoned Science",
+			Description = "Take the elevator down into Site Zero.",
+			Event = "EnteredZone",
+			Zone = "SiteZero",
+			Target = 1,
+			Unique = true,
+			Reward = 1500,
+			Xp = 150,
+		}),
+		table.freeze({
+			Id = "DiscoverEclipse",
+			Title = "Total Eclipse",
+			Description = "Discover the Eclipse with your scanner. Keep it running through the blackouts.",
+			Event = "Discovered",
+			AnomalyKey = "Eclipse",
+			Target = 1,
+			Unique = true,
+			Reward = 2500,
+			Xp = 200,
+		}),
+		table.freeze({
+			Id = "CaptureEclipse",
+			Title = "Catching the Dark",
+			Description = "Capture the Eclipse. Step out of the ring when its corona swells.",
+			Event = "Captured",
+			AnomalyKey = "Eclipse",
+			Target = 1,
+			Unique = true,
+			Reward = 6000,
+			Xp = 400,
+		}),
+		table.freeze({
+			Id = "ContainLegendary",
+			Title = "Legendary Custody",
+			Description = "Store a Legendary anomaly in a chamber on backup power.",
+			Event = "Contained",
+			Rarity = "Legendary",
+			Target = 1,
+			Unique = true,
+			Reward = 5000,
+			Xp = 350,
+		}),
+		table.freeze({
+			Id = "DiscoverUnknown",
+			Title = "Unknown Quantity",
+			Description = "Discover the Unknown. Few researchers ever see it.",
+			Event = "Discovered",
+			AnomalyKey = "Unknown",
+			Target = 1,
+			Unique = true,
+			Reward = 5000,
+			Xp = 400,
+		}),
+		table.freeze({
+			Id = "ContainMythic",
+			Title = "Contain the Unknown",
+			Description = "Store a Mythic anomaly in a reinforced chamber on backup power.",
+			Event = "Contained",
+			Rarity = "Mythic",
+			Target = 1,
+			Unique = true,
+			Reward = 10000,
+			Xp = 800,
+		}),
 		table.freeze({
 			Id = "SecureChamber",
 			Title = "Steady Hands",
@@ -309,6 +381,8 @@ local EconomyConfig = {
 			Mimic = 80,
 			Echo = 140,
 			Colossus = 160,
+			Eclipse = 300,
+			Unknown = 500,
 		}),
 		FirstContainment = 25,
 		ResearchPerXp = 50,

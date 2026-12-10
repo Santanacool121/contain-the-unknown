@@ -17,20 +17,14 @@ export type CeilingOptions = {
 }
 
 -- Strip light hanging under a ceiling. cf: centre of the fixture, X along the strip.
+-- Performance (Phase 7C): one glowing part per fixture; the separate dark housing
+-- was dropped (13 parts per facility) because it is hardly visible under the glow.
 function Lights.ceiling(parent: Instance, cf: CFrame, length: number, options: CeilingOptions?)
 	local opts: CeilingOptions = options or {}
-	Parts.block({
-		Name = "LightHousing",
-		Size = Vector3.new(length, 0.4, 1.4),
-		CFrame = cf * CFrame.new(0, 0.2, 0),
-		Style = Theme.Styles.MetalDark,
-		Parent = parent,
-		CanCollide = false,
-	})
 	local strip = Parts.block({
 		Name = "LightStrip",
-		Size = Vector3.new(length - 0.4, 0.15, 0.7),
-		CFrame = cf * CFrame.new(0, -0.07, 0),
+		Size = Vector3.new(length - 0.4, 0.25, 0.9),
+		CFrame = cf * CFrame.new(0, 0.05, 0),
 		Style = if opts.Cold then Theme.Styles.LightCold else Theme.Styles.LightWarm,
 		Parent = parent,
 		CanCollide = false,
@@ -47,19 +41,12 @@ function Lights.ceiling(parent: Instance, cf: CFrame, length: number, options: C
 end
 
 -- Red emergency beacon mounted on a wall. cf: beacon centre; -Z points out of the wall.
+-- One part (Phase 7C): the beacon reaches back to the wall instead of a separate mount.
 function Lights.emergency(parent: Instance, cf: CFrame)
-	Parts.block({
-		Name = "BeaconMount",
-		Size = Vector3.new(1.2, 1.2, 0.4),
-		CFrame = cf * CFrame.new(0, 0, 0.3),
-		Style = Theme.Styles.MetalDark,
-		Parent = parent,
-		CanCollide = false,
-	})
 	local beacon = Parts.block({
 		Name = "EmergencyLight",
-		Size = Vector3.new(0.8, 0.8, 0.6),
-		CFrame = cf,
+		Size = Vector3.new(0.9, 0.9, 0.9),
+		CFrame = cf * CFrame.new(0, 0, 0.15),
 		Style = Theme.Styles.Emergency,
 		Parent = parent,
 		CanCollide = false,

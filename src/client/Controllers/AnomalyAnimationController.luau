@@ -15,6 +15,10 @@
 --   Colossus heavy stride; before a slam both arms rise overhead for the whole
 --            wind-up (the telegraph, kept at full size even with Reduce Motion), then
 --            crash down when it lands
+--   Eclipse  (Phase 7C) corona and halo turning, motes orbiting; the corona spins up
+--            through a flare wind-up and stutters to a stop before a blackout
+--   Unknown  (Phase 7C) fragments drifting round a slowly turning frame, with glitch
+--            jumps (none with Reduce Motion); everything pulls in during a wind-up
 -- Sounds: nearby anomalies make their species' sounds (Shared.Anomalies.AnomalyAudio).
 -- Anomalies far away are not animated (cheap on mobile). With Reduce Motion on,
 -- movement is smaller and slower and the sudden twitches are skipped.
@@ -47,6 +51,7 @@ type Entry = {
 	WindupStart: number?, -- Colossus: wind-up began (os.clock) and lasts WindupLen
 	WindupLen: number,
 	SlamAt: number?, -- Colossus: the slam landed
+	DimStart: number?, -- Eclipse: a blackout warning began
 }
 
 local entries: { [Model]: Entry } = {}
@@ -141,6 +146,11 @@ local function listen(entry: Entry)
 		entry.WindupStart = nil
 		entry.SlamAt = os.clock()
 		play(model, set and set.Slam)
+	end)
+	model:GetAttributeChangedSignal(A.BlackoutWarn):Connect(function()
+		local set = soundsFor(entry)
+		entry.DimStart = os.clock()
+		play(model, set and set.Blackout)
 	end)
 	model:GetAttributeChangedSignal(A.Disguised):Connect(function()
 		local set = soundsFor(entry)
@@ -316,6 +326,54 @@ poses.Colossus = function(j, t, e, k, _calm)
 		return CFrame.new(0, 0, -beat - 0.1 * math.max(raise, 0))
 	end
 	return CFrame.identity
+end
+
+-- Wind-up progress 0..1 (0 when none), for the Eclipse and the Unknown.
+local function windup(e: Entry): number
+	if e.WindupStart == nil then
+		return 0
+	end
+	return math.clamp((os.clock() - e.WindupStart) / math.max(e.WindupLen, 0.1), 0, 1)
+end
+
+poses.Eclipse = function(j, t, e, k, _calm)
+	local w = windup(e)
+	local dim = e.DimStart and os.clock() - e.DimStart < 2
+	if j.Name == "Corona" then
+		-- Spins faster as a flare builds (the warning, kept at full size); stalls
+		-- before a blackout.
+		local spin = if dim then 0 else t * 0.6 * k + w * w * 6
+		return CFrame.Angles(spin, 0, 0) * CFrame.new(0, 0, -w * 0.6)
+	elseif j.Name == "Halo" then
+		return CFrame.Angles(0, 0, t * 0.4 * k)
+	elseif j.Name == "Mote" then
+		-- Orbit the disc: turn the mote's whole offset about the root's Y axis
+		-- (Part1 = Part0 * C0 * Transform, so Transform = C0^-1 * turn * C0).
+		local c0 = j.Motor.C0
+		local turn = CFrame.Angles(0, t * (0.8 + w * 2) * k, 0)
+		return c0:Inverse() * turn * c0
+	end
+	return CFrame.identity
+end
+
+poses.Unknown = function(j, t, e, k, calm)
+	local w = windup(e)
+	if j.Name == "Frame" then
+		return CFrame.Angles(math.sin(t * 0.3) * 0.3 * k, t * 0.35 * k, 0)
+	elseif j.Name == "Rim" then
+		local flick = if calm then 0 else (math.noise(t * 3, e.Seed) * 0.15)
+		return CFrame.new(0, flick, 0)
+	end
+	-- Fragments: slow drift, pulled towards the core during a wind-up, and (without
+	-- Reduce Motion) an occasional glitch jump.
+	local drift = Vector3.new(math.sin(t * 0.7 + j.Phase), math.sin(t * 0.9 + j.Phase * 2), math.cos(t * 0.6 + j.Phase))
+		* 0.35
+		* k
+	local glitch = Vector3.zero
+	if not calm and twitch(t * 2 + j.Phase, e.Seed) > 0.75 then
+		glitch = Vector3.new(math.noise(t, j.Phase), math.noise(j.Phase, t), math.noise(t, t)) * 1.2
+	end
+	return CFrame.new(drift + glitch) * CFrame.Angles(0, t * 0.5 * k + j.Phase, w * 0.8)
 end
 
 local function step()

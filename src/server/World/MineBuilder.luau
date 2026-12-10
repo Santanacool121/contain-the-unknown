@@ -86,13 +86,19 @@ end
 
 -- Rock shell: floor, cap, ceilings, walls ----------------------------------
 
-local function buildShell(parent: Instance, L: Layout)
+-- Styles of the shell's parts. Site Zero (Phase 7C) passes concrete ones.
+export type ShellStyles = { Floor: Theme.Style, Cap: Theme.Style, Ceiling: Theme.Style, Wall: Theme.Style }
+local MINE_SHELL: ShellStyles =
+	{ Floor = S.MineFloor, Cap = S.MineRockDark, Ceiling = S.MineRockDark, Wall = S.MineRock }
+
+local function buildShell(parent: Instance, L: any, styles: ShellStyles?)
+	local st = styles or MINE_SHELL
 	local shell = Parts.model("Shell", parent)
 	local b = L.Bounds
 	local w, d = b.MaxX - b.MinX, b.MaxZ - b.MinZ
 	local cx, cz = (b.MinX + b.MaxX) / 2, (b.MinZ + b.MaxZ) / 2
-	block(shell, "Floor", Vector3.new(w + 8, 2, d + 8), CFrame.new(cx, -1, cz), S.MineFloor)
-	block(shell, "Cap", Vector3.new(w + 8, 4, d + 8), CFrame.new(cx, L.CapHeight + 2, cz), S.MineRockDark)
+	block(shell, "Floor", Vector3.new(w + 8, 2, d + 8), CFrame.new(cx, -1, cz), st.Floor)
+	block(shell, "Cap", Vector3.new(w + 8, 4, d + 8), CFrame.new(cx, L.CapHeight + 2, cz), st.Cap)
 	local rows, cols = #L.Map, #L.Map[1]
 	local T = L.WallThickness
 
@@ -113,7 +119,7 @@ local function buildShell(parent: Instance, L: Layout)
 					"Ceiling",
 					Vector3.new(x1 - x0, 2, L.Cell),
 					CFrame.new((x0 + x1) / 2, h + 1, z),
-					S.MineRockDark
+					st.Ceiling
 				)
 			end
 			c += 1
@@ -173,18 +179,12 @@ local function buildShell(parent: Instance, L: Layout)
 					local x = cellWest(L, start) + len / 2
 					local z = cellNorth(L, e) - offset
 					cf = CFrame.new(x, bottom + h / 2, z)
-					block(
-						shell,
-						kind,
-						Vector3.new(len + (if kind == "Wall" then T * 2 else 0), h, thick),
-						cf,
-						S.MineRock
-					)
+					block(shell, kind, Vector3.new(len + (if kind == "Wall" then T * 2 else 0), h, thick), cf, st.Wall)
 				else
 					local z = cellNorth(L, start) - len / 2
 					local x = cellWest(L, e) + offset
 					cf = CFrame.new(x, bottom + h / 2, z)
-					block(shell, kind, Vector3.new(thick, h, len), cf, S.MineRock)
+					block(shell, kind, Vector3.new(thick, h, len), cf, st.Wall)
 				end
 				i += 1
 			end
@@ -322,20 +322,23 @@ end
 
 -- Notes -----------------------------------------------------------------------
 
+-- Map directions in world space. Row 0 is the north edge at the largest Z (rows
+-- count towards -Z), so north is +Z here. (Phase 7C fix: N and S were swapped,
+-- which hung north/south notes on the opposite side of their cell.)
 local WALL_DIRS = {
-	N = Vector3.new(0, 0, -1),
-	S = Vector3.new(0, 0, 1),
+	N = Vector3.new(0, 0, 1),
+	S = Vector3.new(0, 0, -1),
 	E = Vector3.new(1, 0, 0),
 	W = Vector3.new(-1, 0, 0),
 }
 
-local function note(parent: Instance, L: Layout, n: any)
+local function note(parent: Instance, L: any, n: any, textColor: Color3?)
 	local dir = WALL_DIRS[n.Wall]
 	local centre = L.cell(n.Cell[1], n.Cell[2])
 	local p = centre + dir * (L.Cell / 2 - 0.3) + Vector3.new(0, 5, 0)
 	Sign.build(parent, "Note", CFrame.lookAt(p, p - dir), 9, 3.4, n.Text, {
 		Stripe = false,
-		TextColor = Color3.fromRGB(214, 196, 168),
+		TextColor = textColor or Color3.fromRGB(214, 196, 168),
 	})
 end
 
@@ -516,7 +519,14 @@ end
 -- Lifts -------------------------------------------------------------------------
 
 -- A cage lift with a call panel. `to` is where the panel's prompt sends players.
-local function liftCage(parent: Instance, at: Vector3, facing: Vector3, to: string, label: string): Model
+local function liftCage(
+	parent: Instance,
+	at: Vector3,
+	facing: Vector3,
+	to: string,
+	label: string,
+	object: string?
+): Model
 	local m = Parts.model("Lift", parent)
 	local cf = CFrame.lookAt(at, at + facing)
 	block(m, "CageFloor", Vector3.new(8, 0.6, 8), cf * CFrame.new(0, 0.3, 0), S.Grate)
@@ -539,6 +549,7 @@ local function liftCage(parent: Instance, at: Vector3, facing: Vector3, to: stri
 	local panel = block(m, "LiftCall", Vector3.new(1.6, 2.2, 0.6), cf * CFrame.new(5.6, 4, -3.6), S.MetalPanel)
 	panel:SetAttribute(LIFT_TAG_ATTRIBUTE, to)
 	panel:SetAttribute("LiftLabel", label)
+	panel:SetAttribute("LiftObject", object or "Mine lift")
 	local button =
 		block(m, "CallLight", Vector3.new(0.6, 0.6, 0.2), cf * CFrame.new(5.6, 4.4, -3.95), S.DialGlow, false)
 	pointLight(button, Color3.fromRGB(255, 150, 60), 6, 0.8)
@@ -707,5 +718,12 @@ end
 -- For tests and layout checks.
 MineBuilder.kindAt = kindAt
 MineBuilder.isOpen = isOpen
+-- Shared with SiteZeroBuilder (Phase 7C): same grid shell, lift car and wall notes.
+MineBuilder.block = block
+MineBuilder.pointLight = pointLight
+MineBuilder.buildShell = buildShell
+MineBuilder.liftCage = liftCage
+MineBuilder.note = note
+MineBuilder.WallDirs = WALL_DIRS
 
 return MineBuilder

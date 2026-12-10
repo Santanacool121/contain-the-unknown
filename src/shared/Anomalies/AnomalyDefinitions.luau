@@ -30,6 +30,9 @@ export type SpawnRules = {
 	MaxLight: number?, -- only at points at most this bright (0 dark - 1 lit)
 	MinLight: number?, -- only at points at least this bright
 	MinDepth: number?, -- only at points at least this far (studs) into the zone
+	-- Phase 7C, for the rarest species:
+	Chance: number?, -- 0-1: considered on only this share of spawn checks
+	MinZonePlayers: number?, -- only while at least this many players are in the zone
 }
 
 export type CaptureSpec = {
@@ -166,8 +169,8 @@ local list: { Definition } = {
 		DetectionRange = 70,
 		ThinkInterval = 0.2,
 		Spawn = {
-			Zones = { "Blackwood", "HollowMines" },
-			SpawnTags = { "Forest", "Outpost", "Machinery", "Research" },
+			Zones = { "Blackwood", "HollowMines", "SiteZero" },
+			SpawnTags = { "Forest", "Outpost", "Machinery", "Research", "Lab" },
 			MaxActive = 1,
 			RespawnCooldown = 45,
 			MinPlayerDistance = 60,
@@ -214,8 +217,8 @@ local list: { Definition } = {
 		DetectionRange = 45,
 		ThinkInterval = 0.25,
 		Spawn = {
-			Zones = { "Blackwood" },
-			SpawnTags = { "Ruins", "Clearing" },
+			Zones = { "Blackwood", "SiteZero" },
+			SpawnTags = { "Ruins", "Clearing", "Reactor" },
 			MaxActive = 1,
 			RespawnCooldown = 90,
 			MinPlayerDistance = 60,
@@ -265,8 +268,8 @@ local list: { Definition } = {
 		DetectionRange = 40,
 		ThinkInterval = 0.25,
 		Spawn = {
-			Zones = { "Blackwood", "HollowMines" },
-			SpawnTags = { "Forest", "Tunnel" },
+			Zones = { "Blackwood", "HollowMines", "SiteZero" },
+			SpawnTags = { "Forest", "Tunnel", "Corridor" },
 			MaxActive = 2,
 			RespawnCooldown = 40,
 			MinPlayerDistance = 50,
@@ -374,8 +377,8 @@ local list: { Definition } = {
 		DetectionRange = 30,
 		ThinkInterval = 0.25,
 		Spawn = {
-			Zones = { "Blackwood" },
-			SpawnTags = { "Outpost" },
+			Zones = { "Blackwood", "SiteZero" },
+			SpawnTags = { "Outpost", "Checkpoint" },
 			MaxActive = 1,
 			RespawnCooldown = 150,
 			MinPlayerDistance = 55,
@@ -530,6 +533,134 @@ local list: { Definition } = {
 			RoamRadius = 22,
 			IdleChance = 0.6,
 			CalmDistance = 48,
+		},
+	},
+	{
+		Id = "CTU-009",
+		Key = "Eclipse",
+		DisplayName = "The Eclipse",
+		Description = "A floating disc of perfect dark inside a burning corona, found near Site Zero's reactor. Lights die around it, and its corona swells before it flares.",
+		Rarity = "Legendary",
+		DangerLevel = 4,
+		Behavior = "Eclipse",
+		States = { "Idle", "Roaming", "Alerted", "Hostile", "Stunned", "Captured" },
+		MoveSpeed = 6,
+		DetectionRange = 40,
+		ThinkInterval = 0.25,
+		Spawn = {
+			Zones = { "SiteZero" },
+			SpawnTags = { "Reactor", "Chamber" },
+			MaxActive = 1,
+			RespawnCooldown = 600,
+			MinPlayerDistance = 60,
+			Conditions = { MinDepth = 120 }, -- never near the entrance
+		},
+		Capture = {
+			ChannelTime = 10,
+			MaxRange = 26, -- beyond its flare: capture from outside the ring, between blackouts
+			RequiresLineOfSight = true,
+			RequiresObservation = false,
+			HoldsTarget = false,
+			SpeedWhileCaptured = 0.25,
+			Difficulty = 5,
+			ScannerTier = 2, -- needs the Advanced Scanner
+		},
+		Containment = {
+			ChamberType = "PowerBacked",
+			Notes = "Only a cell on backup power holds it: it drinks the main supply. Its field drifts and must be recalibrated.",
+			Instructions = {
+				"Storage needs the BACKUP POWER facility upgrade.",
+				"When the cell reports field drift, recalibrate energy at the ENERGY CONSOLE by the cell.",
+				"In the field: lights die and scanners fail during its blackouts. Capture between them.",
+				"Its corona swells before every flare. Step out of the ring.",
+			},
+		},
+		Model = { Builder = "Eclipse", HoverHeight = 6, Color = rgb(255, 196, 90), Scale = 1 },
+		ResearchValue = 260,
+		Tuning = {
+			BlackoutRadius = 26, -- lights out and scanners down this far from it
+			BlackoutDuration = 6, -- seconds the lights stay out
+			BlackoutWarnTime = 1.2, -- its corona dims this long before a blackout
+			BlackoutCooldown = 16,
+			BreachBlackoutCooldown = 14, -- escaped: darker more often, still room for a 10 s capture
+			FirstBlackoutDelay = 4, -- after it first notices someone
+			ScannerDisrupt = 2.5, -- under Recapture.ProgressResetAfter: a blackout pauses a recapture, never resets it
+			FlareTrigger = 12, -- someone this close makes it flare
+			FlareRadius = 13, -- the flare's ring
+			FlareWindup = 1.6, -- corona swelling: time to step out (studs: 16/s walk)
+			FlareCooldown = 6,
+			FlareDisrupt = 2,
+			KeepDistance = 18, -- it hovers this far from the nearest player
+			HoverSpeed = 0.8,
+			AlertTime = 1,
+			RoamRadius = 20,
+			IdleChance = 0.5,
+			CalmDistance = 55,
+		},
+	},
+	{
+		Id = "CTU-010",
+		Key = "Unknown",
+		DisplayName = "The Unknown",
+		Description = "A cluster of fragments around a hole in the world. Space folds where it looks. Nobody has seen it twice in the same shape.",
+		Rarity = "Mythic",
+		DangerLevel = 5,
+		Behavior = "Unknown",
+		States = { "Idle", "Roaming", "Alerted", "Hostile", "Stunned", "Captured" },
+		MoveSpeed = 7,
+		DetectionRange = 44,
+		ThinkInterval = 0.25,
+		Spawn = {
+			Zones = { "SiteZero" },
+			SpawnTags = { "Sealed", "Reactor" },
+			MaxActive = 1,
+			RespawnCooldown = 1800, -- half an hour before another can appear
+			MinPlayerDistance = 70,
+			-- Extremely rare: Mythic tier weight, and even then only on Chance of the
+			-- spawn checks, deep inside, with someone in the zone. Tune here.
+			Conditions = { Chance = 0.25, MinDepth = 150, MinZonePlayers = 1 },
+		},
+		Capture = {
+			ChannelTime = 12,
+			MaxRange = 28,
+			RequiresLineOfSight = true,
+			RequiresObservation = false,
+			HoldsTarget = true, -- the beam pins it, but it keeps attacking: dodge while you hold
+			SpeedWhileCaptured = 0,
+			Difficulty = 5,
+			ScannerTier = 2, -- needs the Advanced Scanner
+		},
+		Containment = {
+			ChamberType = "Anchored",
+			Notes = "Needs a reinforced cell on backup power. Holding it in one shape takes three steps, in order.",
+			Instructions = {
+				"Storage needs REINFORCED CONTAINMENT and BACKUP POWER.",
+				"Maintenance has three stages, in order: 1. integrity check at the INTEGRITY PANEL,",
+				"2. recalibrate energy at the ENERGY CONSOLE, 3. seal every reality tear in the cell (hold E).",
+				"In the field: a ring under you, bands from its body, or space caving in around it. Every attack is shown first: move.",
+			},
+		},
+		Model = { Builder = "Unknown", HoverHeight = 4.5, Color = rgb(255, 80, 110), Scale = 1 },
+		ResearchValue = 400,
+		Tuning = {
+			AttackRange = 32, -- it attacks anyone this close
+			AttackCooldown = 4.5, -- seconds between attacks
+			BreachCooldown = 3.2, -- escaped: more often
+			RiftRadius = 8, -- Rift: a circle under the nearest player
+			RiftWindup = 1.5,
+			FoldLanes = 3, -- Fold: bands from its body, the first aimed at the nearest player
+			FoldWidth = 6,
+			FoldLength = 34,
+			FoldWindup = 1.4,
+			CollapseRadius = 13, -- Collapse: around itself, only when someone is close
+			CollapseWindup = 1.7,
+			DisruptDuration = 2.5,
+			SlipDistance = 8, -- the jump after a Collapse
+			KeepDistance = 18,
+			AlertTime = 1,
+			RoamRadius = 18,
+			IdleChance = 0.5,
+			CalmDistance = 60,
 		},
 	},
 }

@@ -14,6 +14,8 @@ local FacilityLayout = require(WorldFolder.FacilityLayout)
 local LayoutValidator = require(WorldFolder.LayoutValidator)
 local MineBuilder = require(WorldFolder.MineBuilder)
 local MineLayout = require(WorldFolder.MineLayout)
+local SiteZeroBuilder = require(WorldFolder.SiteZeroBuilder)
+local SiteZeroLayout = require(WorldFolder.SiteZeroLayout)
 local WorldBuilder = require(WorldFolder.WorldBuilder)
 local WorldLayout = require(WorldFolder.WorldLayout)
 local ZoneBuilder = require(WorldFolder.ZoneBuilder)
@@ -85,6 +87,9 @@ local function validateLayout()
 	for _, message in LayoutValidator.checkMine(MineLayout) do
 		log:Error("Mine layout: " .. message)
 	end
+	for _, message in LayoutValidator.checkMine(SiteZeroLayout) do
+		log:Error("Site Zero layout: " .. message)
+	end
 end
 
 function WorldService:Init()
@@ -99,19 +104,23 @@ function WorldService:Init()
 	zone = ZoneBuilder.build(zoneFolder)
 	local mines = MineBuilder.build(zoneFolder)
 	MineBuilder.buildHubLift(built.Folder)
-	zones = { zone, mines }
+	local siteZero = SiteZeroBuilder.build(zoneFolder)
+	SiteZeroBuilder.buildHubLift(built.Folder)
+	zones = { zone, mines, siteZero }
 	if not workspace.StreamingEnabled then
 		log:Warn("Workspace.StreamingEnabled is off; turn it on for mobile performance")
 	end
 	log:Info(
 		string.format(
-			"World built in %.0f ms (%d plots, zones %s %d points, %s %d points)",
+			"World built in %.0f ms (%d plots, zones %s %d points, %s %d points, %s %d points)",
 			(os.clock() - startTime) * 1000,
 			#built.Plots,
 			zone.Name,
 			#zone.SpawnPoints,
 			mines.Name,
-			#mines.SpawnPoints
+			#mines.SpawnPoints,
+			siteZero.Name,
+			#siteZero.SpawnPoints
 		)
 	)
 end
