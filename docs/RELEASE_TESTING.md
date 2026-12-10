@@ -1,55 +1,98 @@
 # Release Testing — Contain the Unknown
 
 Saved progress (Phase 6) is fully tested against a mock DataStore in Lune, but has
-**never run against a real Roblox DataStore**. Until every test below passes on a
-private development place, these stay **release blockers** (KNOWN_ISSUES #32–#34).
+**never run against a real Roblox DataStore**. Until every test below passes on the
+private alpha place, these stay **release blockers** (KNOWN_ISSUES #32–#34, #63).
 
 Hard rules for every step here:
 
-- **Do not publish the game publicly.** The test place stays Private.
-- **Do not enable production DataStore access.** `DataConfig.ProductionPlaceIds`
-  stays empty, so every server (Studio, the test place, any other place) uses
-  `CTU_Players_DEV_v1`. Only the release itself adds the real place id.
-- Nothing here costs Robux or needs a paid service.
+- **Do not publish the game publicly.** The alpha place stays Private.
+- **Do not enable production saves.** `DataConfig.ProductionPlaceIds` stays empty
+  (a test in `tests/specs/phase7e.spec.luau` fails if it is not), so no server can
+  use `CTU_Players_PROD_v1`. Only the release itself adds the real place id.
+- Nothing here costs Robux or needs a paid service. Do not add Developer Products,
+  Game Passes or paid access.
 
-## How DEV and PROD stay apart
+## How the stores stay apart (Phase 7E)
 
-`DataService.chooseStore` picks the store:
+`Data/StoreChoice.name` picks the store (unit-tested):
 
-| Where it runs | `ProductionPlaceIds` | Store used |
-| --- | --- | --- |
-| Studio, place not published or API access off | — | in-memory store (lost on stop) |
-| Studio, published place with API access on | ignored (Studio never uses PROD) | `CTU_Players_DEV_v1` |
-| Live server of the private test place | empty | `CTU_Players_DEV_v1` |
-| Live server of the release place | contains its id | `CTU_Players_PROD_v1` |
+| Where it runs | Store used |
+| --- | --- |
+| Studio, place not published or API access off | in-memory store (lost on stop) |
+| Studio, published place with API access on | `CTU_Players_DEV_v1` (Studio never uses PROD or ALPHA) |
+| Live server of the private alpha place (`ProductionPlaceIds` empty) | `CTU_Players_ALPHA_v1` |
+| Live server of a place listed in `ProductionPlaceIds` (none today) | `CTU_Players_PROD_v1` |
 
-The server log line `Using profile store CTU_Players_DEV_v1` (or `… (memory)`) at
-start confirms the choice. If any test server ever prints `PROD`, stop and report it.
+Why a separate ALPHA store: Studio sessions have debug hooks that can grant credits
+and spawn anomalies. Testers on the live alpha servers therefore never share profiles
+with Studio, and their progress is a clean record of real play. Wiping the alpha later
+only means bumping the suffix (`_v2`) and noting it in DEVELOPMENT_LOG.
 
-## 1. Publish a private development place
+The server log line `Using profile store …` at start confirms the choice. Live alpha
+servers must print `CTU_Players_ALPHA_v1`. **If any server ever prints `PROD`, shut
+down all servers and report it.**
 
-1. In Studio, open the project place (Place1) with the Rojo plugin connected, so
-   the place holds the current code.
-2. **File → Publish to Roblox As… → Create new experience.** Name it something like
-   `CTU Dev Test`. Leave genre/devices as they are. Publish.
-3. **Game Settings → Permissions:** Playability **Private**. (Friends / Public
-   would let strangers in: don't.)
-4. **Game Settings → Security:** turn on **Enable Studio Access to API Services**
-   (Studio can then use the DEV DataStore instead of the memory store).
-   Leave HTTP requests off; the game does not use them.
-5. **Game Settings → Places → (the place) → Configure:** Max Players **8**
-   (KNOWN_ISSUES #4). Optionally turn on `Workspace.StreamingEnabled` if it is off.
-6. Do **not** edit `src/server/Data/DataConfig.luau`. `ProductionPlaceIds` stays `{}`.
-7. Play in Studio once and check Output for `Using profile store CTU_Players_DEV_v1`
-   (no `(memory)`): Studio is now reading and writing the DEV store.
+## 1. Publish the private alpha place
 
-To let a second tester join a private place, add them in
-**Game Settings → Permissions → Collaborators** (play access), or test with two
-Studio clients (below).
+Do these steps yourself in Roblox Studio; Claude does not publish anything.
+
+1. **Get the current code into Place1.** Open the existing Place1 window, check the
+   Rojo plugin says *Connected* (`rojo serve` running in the repository), and wait for
+   the sync to finish. Check `ReplicatedStorage.Shared.Config` shows `VERSION` = the
+   value in `src/shared/Config.luau`.
+2. **File → Publish to Roblox As… → Create new experience.** Name: `CTU Private Alpha`
+   (any name works; avoid the final game name). Creator: your own account (not a
+   group). Genre and devices: leave as they are. Click **Create**.
+3. **Game Settings → Permissions → Playability: Private.** Not *Friends*, not *Public*.
+   Save. Only you (the owner) can join.
+4. **Game Settings → Security:**
+   - **Enable Studio Access to API Services: On** (Studio then uses the DEV store
+     instead of memory; it still never touches ALPHA or PROD).
+   - **Allow HTTP Requests: Off.** **Allow Third Party Sales / Teleports: Off.**
+5. **Game Settings → Places → CTU Private Alpha → ⋯ → Edit / Configure Place:**
+   **Max Players 8** (KNOWN_ISSUES #4). Server fill: Roblox optimised. Save.
+6. **Workspace properties** (Explorer → Workspace): `StreamingEnabled` **true**.
+   **Lighting**: `Technology` = **Future** (the zones were tuned for it). If you change
+   either, **File → Publish to Roblox** again.
+7. **Do not edit** `src/server/Data/DataConfig.luau`. `ProductionPlaceIds` stays `{}`.
+8. **Monetisation stays off:** Game Settings → Monetization: no passes, no products,
+   paid access off. Do not set a price.
+9. **Check Studio:** press Play once. Output shows
+   `Using profile store CTU_Players_DEV_v1` (no `(memory)`). Stop.
+10. **Check the live server:** open the experience page (Creator Dashboard →
+    Creations → CTU Private Alpha → *View on Roblox*), press Play. Press **F9** (Developer
+    Console) → **Server** log: it must show `Using profile store CTU_Players_ALPHA_v1`.
+    No debug-level lines appear there: `Config.DEBUG` is off on live servers, so the
+    testing aids (`DebugAccess`) do not exist.
+
+### Letting alpha testers in, safely
+
+A Private experience admits only its owner and people given access by you:
+
+- **Game Settings → Permissions → Collaborators** (or Creator Dashboard →
+  Collaborators): add each tester's Roblox account with **Play** permission only.
+  Never *Edit* (an editor could change the code, the stores or the settings).
+- Remove testers the same way when the alpha ends.
+- Do not switch Playability to *Friends* or *Public* to "make it easier": that admits
+  people you did not invite.
+- Send testers `docs/PLAYTEST_CHECKLIST.md`, and ask them not to share the link.
+
+### Updating the alpha
+
+Sync with Rojo into Place1, then **File → Publish to Roblox** (not *Publish As*). On the
+Creator Dashboard, **Shut down all servers** (or *Migrate to latest update*) so
+testers get the new version. BindToClose saves everyone first.
+
+### Resetting the alpha's saves (only if needed)
+
+Change `StoreNames.Alpha` to `CTU_Players_ALPHA_v2` in a commit that says why, publish,
+and shut down all servers. The old store is simply no longer read.
 
 ## 2. Live persistence tests (blocker #32)
 
-Run on the published place (Roblox client, or Studio with API access on).
+Run on the live alpha place (Roblox client; ALPHA store). Repeat P1 once in Studio with
+API access on (DEV store) to check both namespaces.
 
 | # | Steps | Pass when |
 | --- | --- | --- |
@@ -129,6 +172,8 @@ again after a rejoin (needs the live store, blocker #32).
 
 - Remove KNOWN_ISSUES #28, #29, #32–#34 only for the tests that passed; log the
   rest with what failed.
+- Live event scheduling (blocker #63): leave two live servers running for an hour and
+  note when each one's events started; they are independent today.
 - The release step (later, with approval): add the release place id to
   `DataConfig.ProductionPlaceIds`, re-run P1 on the release place before it is made
   public.

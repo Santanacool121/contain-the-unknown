@@ -186,6 +186,24 @@ Progress is saved. In Studio (unpublished place) saves go to an in-memory develo
 6. Inspect or control a run: `Invoke("Status")`, `Invoke("Interact", "<player>", "Generator1")`, `Invoke("Strike")`, `Invoke("Expire")`, `Invoke("End", "Cancelled")`, `Invoke("Next", 60)`.
 7. A new Studio player is still in the tutorial and counts as a beginner: skip the tutorial to feel event pressure.
 
+## Phase 7E: balance simulations and private alpha
+
+- Balance report and proposals: `docs/BALANCE_REPORT.md`. Re-run the simulations from the repository root (each takes a few minutes):
+
+  ```powershell
+  lune run tests/sim/run rarity
+  ```
+
+  ```powershell
+  lune run tests/sim/run progression
+  ```
+
+  ```powershell
+  lune run tests/sim/scaling
+  ```
+
+- Private alpha publishing steps: `docs/RELEASE_TESTING.md` section 1. Playtest checklist for testers: `docs/PLAYTEST_CHECKLIST.md`.
+
 ## Everyday commands
 
 ```powershell

@@ -1,14 +1,17 @@
 --!strict
 -- Persistent player data settings (Phase 6). Server only.
 --
--- Namespaces: Studio always uses the development store. A live server uses the
--- production store only when its PlaceId is listed in ProductionPlaceIds, so test
--- places and Studio can never read or write real player data.
+-- Namespaces (Data/StoreChoice): Studio always uses the development store. A live
+-- server uses the production store only when its PlaceId is listed in
+-- ProductionPlaceIds; every other live server (the private alpha, Phase 7E) uses the
+-- alpha store. Test places and Studio can never read or write real player data, and
+-- alpha testers never share profiles with Studio sessions.
 
 return table.freeze({
 	-- DataStore names. Bump the suffix only for a deliberate, documented data reset.
 	StoreNames = table.freeze({
 		Development = "CTU_Players_DEV_v1",
+		Alpha = "CTU_Players_ALPHA_v1",
 		Production = "CTU_Players_PROD_v1",
 	}),
 	-- Places allowed to use the production store (fill in when the game is published).

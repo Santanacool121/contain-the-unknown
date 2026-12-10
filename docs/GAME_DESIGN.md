@@ -235,6 +235,7 @@ One currency, **Research Credits (CR)**, earned only through play. No Robux, gam
 | 2026-12-09 | Phase 7B completed: Echo breach signals, CTU-008 The Colossus, mine contracts. |
 | 2026-12-10 | Phase 7C: Site Zero, CTU-009 The Eclipse, CTU-010 The Unknown, high-tier income. |
 | 2026-12-10 | Phase 7D: world events (Power Failure, Containment Crisis, Anomalous Surge, Reality Collapse). |
+| 2026-12-10 | Phase 7E: balance measured; proposals in docs/BALANCE_REPORT.md (not applied). No design values changed. |
 | 2026-12-07 | Added hub world and starting facility (Phase 2 brief). |
 | 2026-12-07 | Added the Blackwood Exclusion Zone, first three anomalies and capture (Phase 3 brief). |
 | 2026-12-07 | Added containment, stability and breaches (Phase 4 brief). |

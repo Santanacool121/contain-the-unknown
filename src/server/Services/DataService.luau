@@ -35,6 +35,7 @@ local Validate = require(Shared.Net.Validate)
 
 local Server = script.Parent.Parent
 local DataConfig = require(Server.Data.DataConfig)
+local StoreChoice = require(Server.Data.StoreChoice)
 local MemoryStore = require(Server.Data.MemoryStore)
 local ProfileSchema = require(Server.Data.ProfileSchema)
 local ProfileSections = require(Server.Data.ProfileSections)
@@ -90,11 +91,8 @@ local MESSAGES = {
 ---------------------------------------------------------------------------
 
 local function chooseStore(): (any, string, boolean)
-	local production = false
-	if not RunService:IsStudio() then
-		production = table.find(DataConfig.ProductionPlaceIds, game.PlaceId) ~= nil
-	end
-	local name = if production then DataConfig.StoreNames.Production else DataConfig.StoreNames.Development
+	local name =
+		StoreChoice.name(RunService:IsStudio(), game.PlaceId, DataConfig.StoreNames, DataConfig.ProductionPlaceIds)
 	local ok, result = pcall(function()
 		local ds = DataStoreService:GetDataStore(name)
 		ds:GetAsync("__probe") -- fails fast when the place has no DataStore access

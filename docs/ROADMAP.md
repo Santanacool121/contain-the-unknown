@@ -131,7 +131,19 @@ Release blockers before any public release are unchanged: #32–#34 (docs/RELEAS
 - [x] 20–35 minute interval; beginner protection; no stacking, double rewards or AFK rewards; prices unchanged; event income evaluated
 - [x] Automated tests (382), Studio single-player and two-client checks
 
-Release blockers before any public release are unchanged: #32–#34 (docs/RELEASE_TESTING.md). Phase 7E is not started.
+Release blockers before any public release are unchanged: #32–#34 (docs/RELEASE_TESTING.md).
+
+## Phase 7E — Economy balancing and private alpha preparation ✅ (2026-12-10)
+
+- [x] Fresh-player progression simulated at 15 min, 30 min, 1 h, 3 h, 10 h and 25 h (income, purchases, discoveries, zones, waiting)
+- [x] High-tier income inflation analysed; income rates, credit sinks and upgrade tiers **proposed** (docs/BALANCE_REPORT.md, awaiting approval)
+- [x] Natural spawn rates simulated in every zone with 1 and 8 players; Legendary/Mythic changes **proposed** (awaiting approval)
+- [x] Private alpha place prepared: separate ALPHA DataStore, exact publishing steps (docs/RELEASE_TESTING.md section 1); nothing published
+- [x] Fresh-player playtest checklist (docs/PLAYTEST_CHECKLIST.md)
+- [x] Release blockers prioritised (KNOWN_ISSUES): persistence, session locking, multiplayer tutorial and economy, mobile performance, live event scheduling
+- [x] Automated tests (389)
+
+Not started: Phase 8, monetisation, and every balance change (each needs approval).
 
 ## Later phases (to be defined)
 

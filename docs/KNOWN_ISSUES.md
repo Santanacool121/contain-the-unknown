@@ -2,7 +2,21 @@
 
 Open problems, limitations and risks. Remove an entry (and note it in DEVELOPMENT_LOG.md) when it is resolved.
 
-**Release blockers:** #32, #33 and #34 must pass on a private development place (docs/RELEASE_TESTING.md) before any public release.
+## Release blockers (prioritised, Phase 7E)
+
+None of these can be closed in Lune or Studio alone; each needs the private alpha place (docs/RELEASE_TESTING.md).
+
+| Priority | Blocker | Issue | Why this order |
+| --- | --- | --- | --- |
+| 1 | Real DataStore persistence | #32 | Losing progress is the worst failure; every other live test depends on saves working. Tests P1–P6. |
+| 2 | Cross-server session locking | #33 | Rollback or duplication across servers corrupts saves. Needs two live servers. Tests L1–L3. |
+| 3 | Multiplayer tutorial and economy | #34 | Onboarding is what every new player sees first. Tests M1–M5, playtest checklist sections 1 and 6. |
+| 4 | Mobile performance | #9, #39, #49 | Most Roblox players are on phones; profile all three zones on a real phone. |
+| 5 | Live event scheduling | #63 | Events work per server; the live schedule (timing across servers, restarts, no repeats) is untested. |
+
+Also before a public release, though not blockers for the alpha: the inventory lock-up (#59) and the balance proposals (#60–#62, docs/BALANCE_REPORT.md), which need approval first.
+
+## All open issues
 
 | # | Opened | Issue | Impact | Next step |
 | --- | --- | --- | --- | --- |
@@ -41,12 +55,19 @@ Open problems, limitations and risks. Remove an entry (and note it in DEVELOPMEN
 | 47 | 2026-12-10 | The Unknown's spawn rules (Mythic weight, 25 % roll, ≥150 studs deep, someone in Site Zero, 30 min cooldown) were tested only with seeded simulations (Phase 7D) and debug spawns; no natural spawn was seen in a live session. | Tuning untested live. | Watch natural spawns in playtests; see #53 for the rate the simulation found. |
 | 48 | 2026-12-10 | Progress through the Unknown's maintenance stages is not saved: after a rejoin or server restart the current need starts again from stage 1. | Small repeat of work (two console holds). | Acceptable; save `StepCount` with the chamber if players notice. |
 | 49 | 2026-12-10 | Site Zero (381 parts, 22 lights, no shadows, flickering emergency lamps) was not profiled on a phone. | Possible frame drops on low-end devices. | Profile with the mine (#39); reduce flicker or lamp range first. |
-| 50 | 2026-12-10 | High-tier income (Eclipse 2,500, Unknown 5,000 CR/min) has nothing to be spent on: the most expensive item is 15,000 CR and prices were kept unchanged as briefed. | Credit inflation for players who hold them. | Balance pass before release: new sinks (e.g. late upgrades) or income scaled by maintenance quality. See GAME_DESIGN "High-tier income". |
+| 50 | 2026-12-10 | High-tier income (Eclipse 2,500, Unknown 5,000 CR/min) has nothing to be spent on: the most expensive item is 15,000 CR and prices were kept unchanged as briefed. | Credit inflation for players who hold them. | Measured in Phase 7E (#62); proposals E2–E5 in docs/BALANCE_REPORT.md await approval. |
 | 51 | 2026-12-10 | Eclipse blackouts darken lights on each client only; the server decides scanner disruption. | A modified client could keep its lights on (no gameplay advantage: the disruption still applies). | Acceptable. |
 | 52 | 2026-12-10 | An escaped Unknown deals 18 per hit about every 3–4 s; a player who stands still dies in about 40 s, and recapture needs dodging between its telegraphs (19 s channel during a breach). | May feel punishing solo. | Tune `BreachCooldown` / `ContainmentConfig.Damage` after playtests; co-op recapture is faster (helper bonus). |
-| 53 | 2026-12-10 | Seeded simulations (Phase 7D) show the Unknown spawning about **1.9 times an hour** for a solo player staying in Site Zero, and the Eclipse about 4.8 times. Both are limited by their cooldowns, not their weights: once the other species are capped, Mythic is often the only eligible tier, so its 25 % roll is retried until it passes. | Far more common than the Phase 7C estimate (1 in 1,300 rolls); with 5,000 CR/min income this feeds #50. | Balance pass: weight tiers by base weight even when others are capped, or raise `RespawnCooldown` / lower `Chance`. Spawn rules were not changed in 7D. |
+| 53 | 2026-12-10 | Seeded simulations (Phase 7D) show the Unknown spawning about **1.9 times an hour** for a solo player staying in Site Zero, and the Eclipse about 4.8 times. Both are limited by their cooldowns, not their weights: once the other species are capped, Mythic is often the only eligible tier, so its 25 % roll is retried until it passes. | Far more common than the Phase 7C estimate (1 in 1,300 rolls); with 5,000 CR/min income this feeds #50. | Re-measured in Phase 7E with an agent model (solo: Eclipse every 14 min, Unknown every 35 min). Proposals R1–R4 in docs/BALANCE_REPORT.md await approval. |
 | 54 | 2026-12-10 | A world event's reward is paid only to players present when it ends; a player who leaves and does not return before then forfeits it. | Rare frustration after a disconnect. | Acceptable (prevents reward farming by leaving); could pay on rejoin within the same server later. |
 | 55 | 2026-12-10 | Power-failure pressure drains contained chambers to a floor of 30 stability. A chamber whose own need is neglected at the same time can still breach (from that need, not from the event). | Events make neglect riskier for veterans. | Intended; tune `PowerFailure.Tuning.Floor` / `DrainPerSecond` after playtests. Beginners are exempt. |
 | 56 | 2026-12-10 | Event objects (generators, tears, pylons) and event progress are not saved; a server shutdown mid-event ends it without rewards. | Small loss of a running event. | Acceptable; events are short and server-local. |
 | 57 | 2026-12-10 | Event targets, rewards, cooldowns and the 20–35 minute interval were tested in simulation and short Studio runs only, not in long live sessions with many players. | Events may feel too frequent, too rare or too generous. | Tune `EventDefinitions` after playtests. |
 | 58 | 2026-12-10 | Reality Collapse strike damage (20, every 9 s, up to 3 players) applies to anyone in the ring, including players with low health. | Can finish off a wounded player. | Acceptable (telegraphed for 2.5 s); tune `StrikeDamage` after playtests. |
+| 59 | 2026-12-10 | **Inventory lock-up:** a captured anomaly leaves the inventory only by being stored; there is no release action, and retrieving needs a free cell. With a full inventory and every chamber occupied, a player can never capture or swap again. The progression simulation reached this after 3–10 hours. | Late-game players are stuck for good. | Proposal E1 (Transfer to the Archive) in docs/BALANCE_REPORT.md; recommended first. |
+| 60 | 2026-12-10 | Rarity tiers are bent by caps: weights apply only among tiers with an eligible species, so when Commons are capped the rarer tiers get the whole roll. Blackwood spawns are 35 % Rare (weight table: 8 %); Site Zero has no Common, so Void appears every 3 min solo. | Rare species feel common. | Proposal R5 (review later); see BALANCE_REPORT "Rarity". |
+| 61 | 2026-12-10 | Respawn cooldowns run in real time, including while nobody is in the zone, so a player who visits Site Zero briefly finds the Eclipse and Unknown ready on most visits. With 8 players, the same few spawns are shared, so each player meets them far less. | Rarity targets ("per exploration hour") cannot be met. | Proposals R3 (count cooldown only while someone eligible is in the zone) and R4 (player-count scaling). |
+| 62 | 2026-12-10 | The upgrade catalogue (70,000 CR) is bought out after about 1.5 hours of efficient play; credits then pile up to 5–14 million by 25 hours with nothing to buy, and ranks max out at about 3 hours. | No long-term goal for credits or XP. | Proposals E2–E5 (income, duplicate research, six upgrades, Applied Research) and ranks 7–10. |
+| 63 | 2026-12-10 | **Release blocker:** world events are scheduled by each server on its own (first after 10–20 min, then every 20–35 min); there is no live schedule across servers, and the timing has not been observed on live servers over hours or across restarts. | Events may bunch up, repeat or feel absent in a live game. | Watch two live alpha servers for an hour (RELEASE_TESTING "After the tests"); decide whether a shared schedule is needed. |
+| 64 | 2026-12-10 | Balance numbers come from simulations of an efficient player (no learning time, perfect route choices); real pacing is unknown. | Early pacing may be slower than shown. | Compare with the alpha playtest checklist times (docs/PLAYTEST_CHECKLIST.md). |
+| 65 | 2026-12-10 | Alpha profiles live in `CTU_Players_ALPHA_v1` and will not carry over to the production store. | Alpha testers start over at release. | Intended; tell testers before the alpha starts. |

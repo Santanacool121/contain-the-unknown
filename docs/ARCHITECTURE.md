@@ -364,7 +364,7 @@ No plot or facility number is stored: chambers are saved by slot and rebuilt on 
 
 ### Protection
 
-- **Namespaces:** `DataConfig.StoreNames` — DEV for Studio and any place not in `ProductionPlaceIds` (empty until release), PROD otherwise. An unpublished place uses `MemoryStore` (in memory, lost on stop).
+- **Namespaces:** `DataConfig.StoreNames`, chosen by `Data/StoreChoice` (pure, Phase 7E): DEV for Studio, PROD only for a live place listed in `ProductionPlaceIds` (empty until release), ALPHA for every other live server (the private alpha). An unpublished place uses `MemoryStore` (in memory, lost on stop).
 - **Session lock:** `ProfileStore` writes `Lock = { Session, Time }` (session = job id + GUID) inside `UpdateAsync`; another server waits (`LockRetries` × `LockRetryDelay`) and a lock older than `LockTimeout` (600 s) is treated as stale. Every save checks the lock is still ours; if not, the player is kicked rather than overwriting newer data.
 - **Retries:** failed requests retry with backoff `BackoffBase × 2^(n-1)`, capped at 16 s, up to 5 attempts, after waiting for `GetRequestBudgetForRequestType`.
 - **Failed load:** status `Failed` with RETRY / LEAVE; the player is never given a blank profile that could overwrite the real one, and nothing is saved for them. Captures are refused (`NotReady`) until the profile is loaded.
@@ -513,6 +513,16 @@ No time-based effects: no decay and no income while away. Contained chambers ret
   - ReplicatedStorage attributes: `WorldEvent` (active event id) and `CrisisAssist` (bool).
 - **Studio debug hook:** `ServerStorage.CTU_EventDebug` takes `Start(id, warningSeconds, zone?)`, `Status`, `Interact(playerName, objectName)`, `End(outcome)`, `Expire`, `Next(seconds)` and `Strike`. It is gated like the other hooks (DebugAccess).
 
+## Balance simulations (Phase 7E)
+
+Offline tools in `tests/sim`, run with Lune. They are not part of the game and change no game data.
+
+- `Rarity.luau`: agent model of players walking between the real spawn points of a built zone, driving the real `AnomalySpawner` every 3 s. Counts spawns per zone hour and meetings per player hour; overrides (cooldowns, chances) apply to copies of the definitions only.
+- `Progression.luau`: an efficient fresh player over 25 hours, using the real `Ledger`, `Progression` and `Upgrades` with `EconomyConfig`, `ZoneAccess`, `ContainmentConfig` and `EventDefinitions`; meetings come from `Rarity`.
+- `Proposal.luau`: the proposed values (docs/BALANCE_REPORT.md), applied to copies only.
+- `run.luau` prints the report tables; `scaling.luau` sweeps the proposed player-count cooldown scaling.
+- `tests/specs/phase7e.spec.luau` runs short smoke versions so the tools keep working, and checks the proposals are not applied.
+
 ## Coding conventions
 
 - `--!strict` in every file; tabs; 120-column lines (StyLua enforces).
@@ -616,3 +626,5 @@ No time-based effects: no decay and no income while away. Contained chambers ret
 | 90 | 2026-12-10 | Crisis assist covers maintenance only (`canAssist`); storage and transfer stay owner-only | Helping can never remove or take an owned anomaly. |
 | 91 | 2026-12-10 | Surge multiplies tier weights only (Rare, Epic, Legendary); eligibility, caps, zones and scanners unchanged | More rare encounters without bypassing progression or population limits. |
 | 92 | 2026-12-10 | Collapse strikes target players, wait 2.5 s and hit only if the same run is still active | Telegraphed, dodgeable damage that cannot hit after an event ends. |
+| 93 | 2026-12-10 | Live servers not listed in `ProductionPlaceIds` use a separate ALPHA store (`StoreChoice`, unit-tested) | Alpha testers never share profiles with Studio sessions, where debug hooks can grant credits; PROD stays unreachable. |
+| 94 | 2026-12-10 | Balance is measured with simulations built on the real modules (`tests/sim`), and proposals live in a sim-only `Proposal` module until approved | Numbers stay comparable between current and proposed rules, and nothing changes in the game without approval. |

@@ -2,6 +2,48 @@
 
 Newest entries first. Add an entry after each development milestone: what changed, how it was tested, and anything left open.
 
+## 2026-12-10 — Phase 7E: economy balancing and private alpha preparation
+
+The Phase 7E brief was received in full, including its closing line ("END OF BRIEF"). Work started from commit b257e98 (Phase 7D). Phase 8 and monetisation were not started. **No balance change was applied:** every income rate, price and spawn rule is unchanged, and the proposals await approval.
+
+**Done**
+
+- **Simulations** (`tests/sim`, run with Lune, built on the real modules; see ARCHITECTURE "Balance simulations"):
+  - Rarity: an agent model of 1 and 8 players walking between the real spawn points, driving the real `AnomalySpawner`. 3 seeds per zone.
+  - Progression: an efficient fresh player over 25 hours with the real ledger, ranks, contracts, upgrades, zone access, containment drain and world events. 3 seeds, plus a run with the proposed values.
+  - Scaling sweep of the proposed Site Zero cooldowns for 1–8 players.
+- **Findings** (full tables in docs/BALANCE_REPORT.md):
+  - The whole catalogue (70,000 CR) is bought by about 1.5 h; by 25 h a player has earned 5.5–13.9 million CR with nothing to buy. Ranks max out at about 3 h (#62).
+  - **Inventory lock-up:** with a full inventory and full chambers a player can never capture or swap again; reached at 3–10 h (#59).
+  - Solo in Site Zero, the Eclipse is met every 14 min and the Unknown every 35 min (targets: 45–120 min and 3–6 h). Cooldowns run while the zone is empty (#61), and capped tiers hand their weight to rarer ones, so Blackwood spawns are 35 % Rare (#60).
+- **Proposals (not applied):**
+  - E1 "Transfer to the Archive" (fixes the lock-up).
+  - E2 income: Echo 600, Colossus 750, Eclipse 1,200, Unknown 2,000.
+  - E3 duplicate research (100/50/25 %).
+  - E4 six upgrade tiers (20k–120k).
+  - E5 Applied Research levels.
+  - R1–R2 Eclipse cooldown 3,600 s and Unknown 14,400 s.
+  - R3 cooldowns count only while someone eligible is in the zone.
+  - R4 player-count scaling.
+  - Simulated with the proposals: something to buy at every checkpoint through 25 h, no lock-up, Eclipse every 1.1–2.0 h and Unknown every 4.4–7.6 h per player.
+- **Private alpha:**
+  - New `Data/StoreChoice` (pure, tested). Live servers not listed in `ProductionPlaceIds` now use `CTU_Players_ALPHA_v1`, so alpha testers never share profiles with Studio sessions (DEV). PROD stays unreachable.
+  - Exact publishing, tester-access and update steps are in docs/RELEASE_TESTING.md section 1. Nothing was published.
+- **Playtest checklist:** docs/PLAYTEST_CHECKLIST.md covers onboarding, capturing, containment, progression, exploration, co-op, events, UI/devices and enjoyment, with the simulated times to compare against.
+- **Release blockers prioritised** in KNOWN_ISSUES:
+  1. persistence (#32);
+  2. session locking (#33);
+  3. multiplayer tutorial and economy (#34);
+  4. mobile performance (#9, #39, #49);
+  5. live event scheduling (new #63).
+- **Known issues:** new #59–#65; #50 and #53 updated.
+
+**Tested**
+
+- `stylua --check src tests`, `selene src` (and the sim folder), `rojo build`: clean.
+- `lune run tests/run`: **389 passed** (382 before + 7 in `phase7e.spec`: store isolation, `ProductionPlaceIds` empty, sim smoke tests, and proposals not applied).
+- The ALPHA store choice is unit-tested only. It needs the live check in RELEASE_TESTING section 1 step 10.
+
 ## 2026-12-10 — Phase 7D: world events
 
 The Phase 7D brief was received in full, including its closing line ("END OF BRIEF"). Work started from commit be2f857 (Phase 7C, already pushed). Phase 7E was not started.
