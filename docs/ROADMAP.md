@@ -167,6 +167,17 @@ Still open before release: live blockers #32–#34, #63 and mobile performance (
 - [ ] Live tests: persistence (P1–P8), session locking (L1–L3), multiplayer (M1–M5), events, mobile
 - [ ] Owner playtest and feedback, before any new progression system
 
+## Phase 8 — Gameplay and visual overhaul (direction set, brief not yet approved)
+
+Goals are in docs/GAME_DESIGN.md ("Phase 8 direction"): horror exploration, tracking through clues and scanner signals, a unique capture for each species, smarter and less predictable anomalies, hidden locations and rewards, visible facility progression, and meaningful co-op.
+
+- [ ] Phase 8 brief approved
+- [ ] Blackwood and its starter anomalies: polished gameplay prototype
+- [ ] Prototype reviewed in the private alpha
+- [ ] Then: the Hollow Mines and Site Zero
+
+Not started. No implementation, plugins or major architecture changes before the brief is approved.
+
 ## Later phases (to be defined)
 
 Placeholders in core-loop order. Scope, order and details are decided by design and approval, not here.

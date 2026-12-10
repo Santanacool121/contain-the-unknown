@@ -2,6 +2,15 @@
 
 Newest entries first. Add an entry after each development milestone: what changed, how it was tested, and anything left open.
 
+## 2026-12-10 — Phase 8 direction set (documentation only)
+
+The brief was received in full, including its closing line ("END OF BRIEF").
+
+- **Feedback:** sprint helps, but gameplay and visuals still feel bland. Phase 8 becomes a gameplay and visual overhaul, Blackwood and its starter anomalies first.
+- **Documented:** seven design goals, the approach and open questions in GAME_DESIGN ("Phase 8 direction"); a Phase 8 section in ROADMAP.
+- **Release-blocker tests:** the remaining live tests are grouped into three sessions in RELEASE_TESTING ("Shortest practical path").
+- **Not done, by instruction:** no implementation, no plugins, no architecture changes. Tests still 444 passed.
+
 ## 2026-12-10 — Phase 7F: private alpha publishing and sprint
 
 The sprint brief was received in full, including its closing line ("END OF BRIEF"). Phase 8 was not started.

@@ -26,6 +26,33 @@ Run in this order; each later test leans on saves working. Never mark a blocker 
 | 5 | Live world event scheduling (#63) | "After the tests" | two live servers left running for an hour |
 | 6 | Mobile compatibility and performance (#9, #39, #49) | checklist U1–U3, a phone in each zone | a phone; Developer Console (F9 / chat `/console`) → Memory and frame rate |
 
+### Shortest practical path (three sessions, about 2½ hours in all)
+
+The tests above, grouped so that one session covers several blockers. Each session starts on a **fresh server** (everyone leaves, wait a minute, rejoin), so it runs the latest version.
+
+**Session A: one account, PC only (about 40 min). Closes #32 except P7.**
+
+1. **Server size:** F9 → Server log after about 20 s; expect `Server size 8` and `SprintService Ready`.
+2. **P1 and P6:** play the tutorial, capture and store a Blob, buy one upgrade, change Reduce Motion. Then transfer one specimen to the archive (**P8**: force-close Roblox about 10 s after the transfer).
+3. **P2:** rejoin, play 5 minutes, force-close, rejoin after 30 s.
+4. **P3:** with an anomaly contained, leave for 10 minutes, then rejoin.
+5. **P4:** wait in the facility for a breach (or neglect a need), leave during it, then rejoin.
+6. **P5:** Creator Dashboard → Shut down all servers while playing, then rejoin.
+
+**Session B: the same account on PC and a phone (about 30 min). Closes #33 and the mobile blocker.**
+
+1. **L1:** play on PC; join from the phone without leaving. Only one session may hold the profile.
+2. **L2 and L3:** earn credits on one device, leave, and join at once on the other; then the shutdown version.
+3. **Mobile (#9, #39, #49):** on the phone, walk through the hub, Blackwood, the mines and Site Zero with F9 → Memory and frame rate open. Note the lowest frame rate in each zone. Also checklist U1–U3 and sprint S4 (touch SPRINT button).
+
+**Session C: two accounts on one server, then two servers (about 75 min). Closes #34 and #63.**
+
+1. **Needs** a second Roblox account with access to the private experience (Creator Dashboard → Collaborators or Playtesters; the owner adds it).
+2. **M1–M5:** both start the tutorial together, then capture, buy upgrades, a breach while visiting, and both rejoin.
+3. **Events (#63):** keep playing past the first world event (10–20 min) and note its time. Then put each account on its own server for 45 minutes and write down every event's start time on both. Roblox disconnects idle players after 20 minutes, so move now and then.
+
+**Left for later in the alpha:** P7 needs credits for Inventory Expansion II and Applied Research 1, so it is done by whoever reaches them. L4 (a real server crash) stays covered by `tests/specs/data.spec.luau`.
+
 Crashes and disconnects: force-closing the client (P2, P8) is a disconnect; **Shut down all servers** (P5, L3) is a graceful shutdown. A real server crash cannot be caused safely on a live server; the stale-lock tests in `tests/specs/data.spec.luau` cover it (L4).
 
 ## How the stores stay apart (Phase 7E)

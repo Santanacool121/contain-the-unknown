@@ -237,6 +237,35 @@ Alpha feedback: movement felt too slow for travelling around the map. Values liv
 - **Server authority:** clients only say whether they want to sprint. The server decides whether a sprint is allowed, tracks stamina and sets the walk speed. A new character starts with full stamina, walking.
 - **Unchanged:** anomaly movement, capture, containment and progression.
 
+## Phase 8 direction: gameplay and visual overhaul (goals only, awaiting the Phase 8 brief)
+
+Alpha feedback after sprint: movement is better, but gameplay and visuals still feel bland. Phase 8 becomes a major gameplay and visual overhaul. **Nothing here is implemented or approved in detail yet**; the Phase 8 brief will turn these goals into mechanics.
+
+**Design goals**
+
+1. **Immersive horror exploration:** zones that feel tense and alive (sound, light, weather, a sense of being watched), not just areas to walk through.
+2. **Monster tracking:** anomalies are found by reading environmental clues (tracks, damage, sounds, cold spots, disturbed objects) and scanner signals that grow stronger as you close in, rather than by spotting them in the open.
+3. **Unique capture per species:** each anomaly has its own interactive way to be captured, based on how it behaves, instead of one hold-to-capture action for all.
+4. **Smarter, less predictable anomalies:** behaviour that reacts to players, noise, light and each other, with enough variety that encounters do not repeat.
+5. **Hidden locations and secrets:** off-path places, secrets and exploration rewards that make leaving the path worthwhile.
+6. **Visually rewarding facility progression:** each upgrade and contained species visibly changes the facility, so progress can be seen.
+7. **Meaningful cooperative play:** tasks that are better, or only possible, with others (tracking, distracting, carrying, defending), not just playing side by side.
+
+**Approach**
+
+- **Blackwood first:** Blackwood and its starter anomalies become one polished gameplay prototype. The starters are The Blob, The Watcher and The Void; The Shade, The Shard and The Mimic also appear in Blackwood, and the brief decides whether they are in the prototype. The Hollow Mines and Site Zero are overhauled only after that prototype is approved.
+- **Kept as they are:** the 444 passing tests, saved progress (profiles, session locking, early saves), the economy and upgrades, inventory and archive, the multiplayer architecture (server authority, remotes, rate limits) and the private alpha.
+- **Not before the brief is approved:** no implementation, no plugins and no major architectural changes.
+
+**Questions for the Phase 8 brief**
+
+- How much of the current capture flow (scanner, hold to capture, server checks) stays as the base for species-specific captures?
+- Do clues and tracking replace the scanner's current "nearby" list, or add to it?
+- How scary should Blackwood be for younger players (Roblox audience) while staying horror?
+- Which facility visuals matter most: per-species chamber dressing, upgrade visuals, or the facility exterior?
+- Which cooperative roles, and must solo play stay fully possible?
+- What can the alpha's 8-player servers and phone performance budget (#9) afford in new effects and AI?
+
 ## Open questions (TBD)
 
 - Setting, lore and tone of the universe.
@@ -262,6 +291,7 @@ Alpha feedback: movement felt too slow for travelling around the map. Values liv
 | 2026-12-08 | Phase 7B: The Hollow Mines and CTU-007 The Echo. |
 | 2026-12-09 | Phase 7B completed: Echo breach signals, CTU-008 The Colossus, mine contracts. |
 | 2026-12-10 | Phase 7C: Site Zero, CTU-009 The Eclipse, CTU-010 The Unknown, high-tier income. |
+| 2026-12-10 | Phase 8 redirected to a gameplay and visual overhaul (goals only), Blackwood first. |
 | 2026-12-10 | Phase 7F: sprint (walk 16, sprint 25, 12 s stamina, 8 s recovery, unlimited outside exploration zones and in safe areas). |
 | 2026-12-10 | Phase 7D: world events (Power Failure, Containment Crisis, Anomalous Surge, Reality Collapse). |
 | 2026-12-10 | Phase 7E: balance measured; proposals in docs/BALANCE_REPORT.md (not applied). No design values changed. |
