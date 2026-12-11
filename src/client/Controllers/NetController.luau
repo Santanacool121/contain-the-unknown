@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Logger = require(Shared.Logger)
 local Remotes = require(Shared.Net.Remotes)
+local EventBuffer = require(Shared.Net.EventBuffer)
 
 local log = Logger.new("NetController")
 
@@ -17,6 +18,8 @@ local NetController = {
 }
 
 local folder: Instance? = nil
+local buffer = EventBuffer.new(task.spawn :: any)
+local connected: { [string]: boolean } = {}
 
 local function specOf(name: string): Remotes.EventSpec
 	local spec = Remotes.Events[name]
@@ -52,13 +55,26 @@ function NetController:Fire(name: string, ...: any)
 end
 
 -- Listen to a server-to-client remote. May yield until remotes are available.
-function NetController:On(name: string, callback: (...any) -> ()): RBXScriptConnection?
+-- Messages are held until Open, so every controller that listens during start-up
+-- receives them, not only the first one to connect (see Shared/Net/EventBuffer).
+function NetController:On(name: string, callback: (...any) -> ())
 	assert(specOf(name).Direction == "ServerToClient", `Remote "{name}" is not ServerToClient`)
+	buffer:Listen(name, callback)
+	if connected[name] then
+		return
+	end
+	connected[name] = true
 	local event = getEvent(name)
 	if event then
-		return event.OnClientEvent:Connect(callback)
+		event.OnClientEvent:Connect(function(...)
+			buffer:Receive(name, ...)
+		end)
 	end
-	return nil
+end
+
+-- Called once by the client entry point after every controller has started.
+function NetController:Open()
+	buffer:Open()
 end
 
 return NetController

@@ -15,6 +15,11 @@ log:Info(`{Config.GAME_NAME} v{Config.VERSION} client starting`)
 
 local _, ok = Loader.Run(script:WaitForChild("Controllers"), "Controllers")
 
+-- Every controller has now had the chance to listen: hand over the messages the
+-- server sent during start-up (the first inventory, economy and dashboard states).
+local NetController = require(script.Controllers.NetController) :: any
+NetController:Open()
+
 if ok then
 	log:Info("Client ready")
 else
