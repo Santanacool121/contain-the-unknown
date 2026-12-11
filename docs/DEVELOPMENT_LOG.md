@@ -2,6 +2,19 @@
 
 Newest entries first. Add an entry after each development milestone: what changed, how it was tested, and anything left open.
 
+## 2026-12-11 — Phase 8B: art direction and quality prototype, first pass (branch `phase-8-overhaul`)
+
+The brief was received in full, including its closing line ("END OF BRIEF").
+
+- **Blob:** original "Pitch Blob" built in Blender: 186k-triangle sculpt, 5,143-triangle game body (1,498 far), strands, core; 13-bone skeleton, four poses, one stepped action. 6,395 triangles in game.
+- **Blackwood prototype:** terrain, a nine-mesh forest kit (1,255 pieces), Field Station 04 (458 parts), night lighting, built by scripts in `sandbox/roblox/blackwood/`.
+- **Measured in Studio:** 258k–533k triangles and 103–137 draw calls at player height. Triangles are over a phone budget; the plan to cut them is in the notes.
+- **Screenshots:** 8 Blender renders and 12 player-level Roblox captures in `sandbox/screenshots/`.
+- **Not done:** no uploads, no texture maps, no moving Blob in Roblox, no phone measurement. No change to game code, environments or anomalies; the private alpha was not opened or published.
+- **Tests:** 449 passed, 0 failed (unchanged).
+- **Release blockers:** unchanged and still open: live saves P5–P8 (#32), cross-server locking (#33), two-player tutorial and economy (#34), event scheduling (#63), mobile (#9, #39, #49).
+- Details: docs/PHASE8B_ART_PROTOTYPE.md.
+
 ## 2026-12-11 — Phase 8A: tool setup and capability demo (branch `phase-8-overhaul`)
 
 The brief was received in full, including its closing line ("END OF BRIEF").

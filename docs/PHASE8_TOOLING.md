@@ -31,10 +31,10 @@ Not used: Studio's AI generation tools (`generate_mesh`, `generate_avatar`, `gen
 | Blender: edit | Changed material emission and roughness, moved and scaled objects through MCP. |
 | Blender: inspect | Read back evaluated geometry: 21,802 triangles, 6.4 × 4.3 × 2.9 m. |
 | Blender: render and export | EEVEE renders to `sandbox/screenshots/`; glTF export of the creature (545 KB). |
-| Studio: environment | `build_environment.luau` built a night clearing: 821 parts, 30 branching trees, rocks, pool, lamp, beacon. |
-| Studio: materials | `tune_lighting.luau` re-materialled 787 parts. |
+| Studio: environment | `phase8a/build_environment.luau` built a night clearing: 821 parts, 30 branching trees, rocks, pool, lamp, beacon. |
+| Studio: materials | `phase8a/tune_lighting.luau` re-materialled 787 parts. |
 | Studio: lighting | Atmosphere fog, colour correction, bloom, sky, spot and point lights with shadows. |
-| Studio: meshes | `tools/mesh_json_to_studio.py` rebuilt the Blender creature as four mesh parts (11,187 vertices). |
+| Studio: meshes | A loader script (now `tools/kit_to_studio.py`) rebuilt the Blender creature as four mesh parts (11,187 vertices). |
 | Studio: screenshots | `screen_capture` from a chosen camera position. |
 
 ## Limits found
