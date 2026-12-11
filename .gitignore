@@ -23,3 +23,9 @@ roblox.yml
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Phase 8A sandbox: generated files (rebuilt by the scripts in sandbox/)
+/sandbox/blender/*.blend
+/sandbox/blender/*.blend1
+/sandbox/blender/*.glb
+/sandbox/blender/*.json

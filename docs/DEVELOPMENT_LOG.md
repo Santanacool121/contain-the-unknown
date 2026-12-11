@@ -2,6 +2,19 @@
 
 Newest entries first. Add an entry after each development milestone: what changed, how it was tested, and anything left open.
 
+## 2026-12-11 — Phase 8A: tool setup and capability demo (branch `phase-8-overhaul`)
+
+The brief was received in full, including its closing line ("END OF BRIEF").
+
+- **Branch:** `phase-8-overhaul`, created from `main` at d646279 and pushed. `main` and the published alpha (version 10) are untouched.
+- **Roblox Studio MCP:** built into Studio and already enabled; verified with `tools/studio_mcp.py` and registered in `.mcp.json`.
+- **Blender:** 5.3.1 portable from download.blender.org (checksum verified) after the administrator installer was not approved; the Blender Lab MCP add-on installed and connected.
+- **Sandbox:** `sandbox/` with a blank local Roblox place and a Blender file; scripts refuse to run in a published place.
+- **Demo:** an original test creature ("Tidewick") in Blender and a small night clearing in Studio, with the creature rebuilt there as meshes. Screenshots in `sandbox/screenshots/`.
+- **Not done:** no change to the game's environments, anomalies or code. No AI generation tools and no asset uploads were used.
+- **Release blockers:** unchanged. Session A passed for server size, P2, P3 and P4 only; P5, P6, P7 and P8 and blockers #32, #33, #34, #63 and mobile stay open.
+- Details: docs/PHASE8_TOOLING.md.
+
 ## 2026-12-11 — Phase 7F: Session A on the live alpha (partial) and a live-only fix
 
 The brief was received up to "The goal is immersive exploration, environmental tracking, unique capture mechanics, memorable"; it ends there, with no closing line.

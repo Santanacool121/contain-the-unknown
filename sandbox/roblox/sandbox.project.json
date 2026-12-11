@@ -1,0 +1,20 @@
+{
+  "name": "CTU_Phase8_Sandbox",
+  "tree": {
+    "$className": "DataModel",
+    "Workspace": {
+      "$className": "Workspace",
+      "SandboxFloor": {
+        "$className": "Part",
+        "$properties": {
+          "Anchored": true,
+          "Size": [240, 2, 240],
+          "Position": [0, -1, 0],
+          "Material": "Slate",
+          "Color": [0.09, 0.1, 0.09]
+        }
+      }
+    },
+    "Lighting": { "$className": "Lighting" }
+  }
+}
