@@ -2,6 +2,15 @@
 
 Newest entries first. Add an entry after each development milestone: what changed, how it was tested, and anything left open.
 
+## 2026-12-11 — Phase 7F: Session A on the live alpha (partial) and a live-only fix
+
+The brief was received up to "The goal is immersive exploration, environmental tracking, unique capture mechanics, memorable"; it ends there, with no closing line.
+
+- **Session A (live, owner's account):** server size 8 confirmed on fresh servers (#4); P2, P3, P4 and the rejoin half of P1 passed on `CTU_Players_ALPHA_v1`. P5, P6, P7 and P8 were not run, so blocker #32 stays open. Details: RELEASE_TESTING, "Session A results".
+- **Live-only bug found and fixed (#74):** the cells panel was empty after joining although the server held 5 specimens. `Shared/Net/EventBuffer` now holds start-up messages until every controller listens. 5 new tests (449 passed); published as version 10 and confirmed live (panel shows 5 / 5).
+- **Possible issue (#76):** HUD menu buttons did not react to automated clicks in the live client; needs a check by hand.
+- **Phase 8A not started** (Session A has not fully passed). Findings only: Roblox Studio has a built-in MCP server and its launcher (`%LOCALAPPDATA%\Roblox\mcp.bat`) is present; Blender is not installed on this PC, so the Blender MCP connector has nothing to connect to yet.
+
 ## 2026-12-10 — Phase 8 direction set (documentation only)
 
 The brief was received in full, including its closing line ("END OF BRIEF").

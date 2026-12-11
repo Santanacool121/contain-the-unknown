@@ -53,6 +53,23 @@ The tests above, grouped so that one session covers several blockers. Each sessi
 
 **Left for later in the alpha:** P7 needs credits for Inventory Expansion II and Applied Research 1, so it is done by whoever reaches them. L4 (a real server crash) stays covered by `tests/specs/data.spec.luau`.
 
+### Session A results (2026-12-11, live server, owner's account, version 9 then 10)
+
+| Test | Result | Evidence (F9 → Server log) |
+| --- | --- | --- |
+| Server size | **Pass** | `Server size 8 (at start 60)` on four fresh servers; join line `(1/8, designed 8)`. The start-up value is not the live one. |
+| Store | **Pass** | `Using profile store CTU_Players_ALPHA_v1` every time; 16 services, SprintService ready. |
+| P1 | **Partly** | Rejoin after a day: `profile Loaded … (save #22, 4448 CR, 5 item(s))`, rank and chambers A and B restored. The new-player half (tutorial, first capture, first upgrade) was not repeated. |
+| P2 | **Pass** | Force-close after about 2 minutes at 4,530 CR; rejoin 35 s later loaded save #27 with 4,535 CR. Not the full 5 minutes. |
+| P3 | **Pass** | Away 9 minutes with A and B contained: loaded save #28 with 4,537 CR, then 4,565 CR after offline income; chambers recovered from an offline breach. |
+| P4 | **Pass** | Force-close with A (Blob) and B (Shade) loose: next server logged `restored chambers A,B (recovered from breach: A,B)`; both back in their chambers with a need active. |
+| P5 | **Not run** | Needs the Creator Dashboard (Shut down all servers); the in-app browser was signed out. |
+| P6 | **Not run** | The SETTINGS button did not react to automated clicks in the live client (KNOWN_ISSUES #76). |
+| P8 | **Not run** | The cells panel was empty on version 9 (#74, fixed in 10). On version 10 the confirmation dialog was hidden behind another app's window, so the transfer was not confirmed. |
+| P7 | **Not run** | Needs credits for the later upgrades. |
+
+Blocker #32 stays **open** until P5, P6 and P8 pass.
+
 Crashes and disconnects: force-closing the client (P2, P8) is a disconnect; **Shut down all servers** (P5, L3) is a graceful shutdown. A real server crash cannot be caused safely on a live server; the stale-lock tests in `tests/specs/data.spec.luau` cover it (L4).
 
 ## How the stores stay apart (Phase 7E)

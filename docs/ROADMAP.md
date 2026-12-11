@@ -164,7 +164,9 @@ Still open before release: live blockers #32–#34, #63 and mobile performance (
 - [x] Owner's fresh-player session plan (docs/PLAYTEST_CHECKLIST.md) and Phase 7F live test order (docs/RELEASE_TESTING.md)
 - [x] Publish the private alpha (owner, step by step; CTU Private Alpha, Private, 8 players, ALPHA store)
 - [x] Sprint from alpha feedback (walk 16, sprint 25, 12 s stamina, 8 s recovery; server-authoritative)
-- [ ] Live tests: persistence (P1–P8), session locking (L1–L3), multiplayer (M1–M5), events, mobile
+- [x] Session A, part 1 (2026-12-11): server size 8, P2, P3, P4 pass live; cells-panel fix published (version 10)
+- [ ] Session A, rest: P5, P6, P8 (owner), then P7
+- [ ] Live tests: session locking (L1–L3), multiplayer (M1–M5), events, mobile
 - [ ] Owner playtest and feedback, before any new progression system
 
 ## Phase 8 — Gameplay and visual overhaul (direction set, brief not yet approved)
