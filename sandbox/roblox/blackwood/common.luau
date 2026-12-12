@@ -64,3 +64,33 @@ local function stamp(name, cf, scale, parent)
 	part.Parent = parent
 	return part
 end
+
+-- remove forest pieces (near and far sets, shown or not) within `radius` studs of a spot
+local function clearForest(pos, radius)
+	local forest = _G.ctuForest
+	if not forest then
+		return
+	end
+	for _, cell in forest.cells do
+		for _, group in { cell.model, cell.near, cell.far } do
+			for _, item in group:GetChildren() do
+				if item:IsA("MeshPart") and ((item:GetPivot().Position - pos) * Vector3.new(1, 0, 1)).Magnitude < radius then
+					item:Destroy()
+				end
+			end
+		end
+	end
+end
+
+-- Studio's drag tool draws white guide lines over whatever the mouse last touched; keep them out of captures.
+local function hideStudioGuides()
+	local ui = game:GetService("CoreGui"):FindFirstChild("DraggerUI")
+	for _, d in (if ui then ui:GetChildren() else {}) do
+		if d:IsA("PVAdornment") then
+			pcall(function()
+				d.Visible = false
+			end)
+		end
+	end
+end
+hideStudioGuides()

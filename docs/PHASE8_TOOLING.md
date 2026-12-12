@@ -43,3 +43,23 @@ Not used: Studio's AI generation tools (`generate_mesh`, `generate_avatar`, `gen
 - The test creature is about 21,800 triangles, far too heavy for a phone; game models need a low-polygon pass (the part budgets in KNOWN_ISSUES #9 still apply).
 - Studio's viewport was a thin strip during the test, so Studio captures are wide and short. Resetting Studio's layout fixes that.
 - Rojo still owns all game code. The MCP is for looking, building sandbox scenes and playtesting; game changes keep going through files, tests and Git.
+
+## Added in Phase 8B, second pass (2026-12-12)
+
+| Tool | What it does |
+| --- | --- |
+| `tools/studio_mcp.py call <tool> '<json>'` | Now fills in the Studio id itself and prints text results. |
+| `tools/blob_to_studio.py` | Builds the skinned, textured Blob (three levels of detail) and its animation data in `ReplicatedStorage.Phase8Kit`. Takes several minutes. |
+| `sandbox/blender/texture_blob.py`, `animate_blob.py` | Bake the Blob's maps and write its four animations and the rig export. |
+| `sandbox/roblox/blackwood/stats.luau` | Reads render statistics for six views at three settings (`run.sh stats`). |
+| `sandbox/roblox/blackwood/anim_frames.py` | Captures each animation pose by pose into `sandbox/screenshots/anim/`. |
+| `tools/compose_review.py` | Run with Blender's Python (`blender -b --python tools/compose_review.py`): before/after sheets, animation sheets and MP4s. No extra packages. |
+
+More limits found:
+
+- **Publishing assets through the MCP needs the owner's switch.** Studio → Assistant settings → MCP Permissions → "Publish & manage assets" (`asset:read`, `asset:write`), and an approved upload folder. Both read "not granted" today, so nothing has been uploaded.
+- Studio's panels can be opened and closed without the mouse through `list_plugin_actions` / `open_plugin` (Explorer, Properties, "Collapse toolbar"). Third-party panels such as Rojo's are closed by setting their widget's `Enabled` to false.
+- `video_capture` records only during a playtest, where the preview meshes do not exist; videos are assembled from stills instead.
+- A skinned EditableMesh needs its Bone objects added by hand.
+- Studio's edit-mode graphics quality (`settings().Rendering.EditQualityLevel`) can be set by script to imitate a low graphics setting; `stats.luau` puts it back to Automatic.
+- Closing Studio loses every preview mesh; the sandbox place on disk holds only parts, terrain and lighting.

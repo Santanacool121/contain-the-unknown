@@ -29,3 +29,5 @@ desktop.ini
 /sandbox/blender/*.blend1
 /sandbox/blender/*.glb
 /sandbox/blender/*.json
+/sandbox/blender/tex/*.bin
+/sandbox/screenshots/anim/

@@ -2,6 +2,20 @@
 
 Newest entries first. Add an entry after each development milestone: what changed, how it was tested, and anything left open.
 
+## 2026-12-12 — Phase 8B: second pass on the Blob and Blackwood (branch `phase-8-overhaul`)
+
+The brief was received in full, including its closing line ("END OF BRIEF").
+
+- **Blob:** baked colour, normal and roughness maps; body split into opaque hide and see-through gel over a glowing core; 13-bone skinning working in Studio; Idle, Crawl, Flee and Capture animations played by script with ground-following movement; three levels of detail (6,395 / 2,750 / 1,281 triangles).
+- **Blackwood:** brighter night lighting; forest kit grown to 23 meshes; resin pools rebuilt; seven landmarks (172 parts); forest in 98 cells with near and far versions; streaming switched on in the sandbox place.
+- **Measured in Studio:** low detail draws 183k–288k triangles at automatic quality and 117k–159k at graphics quality 3 (first pass: 258k–533k). Draw calls 102–198.
+- **Review material:** 15 player-level captures, 7 before/after sheets, 4 animation sheets and 4 short videos in `sandbox/screenshots/`.
+- **Upload approved but not done:** Studio's MCP lacks the `asset:read` / `asset:write` permissions, which only the owner can switch on. The Blob is still a local preview that is rebuilt by script and not saved with the place.
+- **Not done:** no phone measurement; animations are not Roblox animation assets; no change to game code, environments or anomalies; the private alpha was not opened or published.
+- **Tests:** 449 passed, 0 failed (unchanged; no game code touched). `selene src` 0 warnings, `stylua --check` clean, `rojo build` succeeds.
+- **Release blockers:** unchanged and still open: live saves P5–P8 (#32), cross-server locking (#33), two-player tutorial and economy (#34), event scheduling (#63), mobile (#9, #39, #49). #76 still needs a check by hand.
+- Details: docs/PHASE8B_ART_PROTOTYPE.md.
+
 ## 2026-12-11 — Phase 8B: art direction and quality prototype, first pass (branch `phase-8-overhaul`)
 
 The brief was received in full, including its closing line ("END OF BRIEF").

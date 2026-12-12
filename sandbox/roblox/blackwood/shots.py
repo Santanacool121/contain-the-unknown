@@ -28,6 +28,10 @@ code = f'''
 local params = RaycastParams.new()
 params.FilterType = Enum.RaycastFilterType.Include
 params.FilterDescendantsInstances = {{ workspace.Terrain }}
+local ui = game:GetService("CoreGui"):FindFirstChild("DraggerUI")
+for _, d in (if ui then ui:GetChildren() else {{}}) do
+	if d:IsA("PVAdornment") then pcall(function() d.Visible = false end) end -- Studio's drag guides
+end
 local out = {{}}
 for _, p in {{ {points} }} do
 	local hit = workspace:Raycast(Vector3.new(p[1], 300, p[2]), Vector3.new(0, -600, 0), params)

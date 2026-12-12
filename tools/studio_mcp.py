@@ -98,15 +98,28 @@ def main() -> int:
             elif item.get("type") == "text":
                 print(item["text"][:6000])
     else:
+        import time
         raw = sys.argv[3] if len(sys.argv) > 3 else "{}"
         if raw.startswith("@"):
             with open(raw[1:], encoding="utf-8") as handle:
                 raw = handle.read()
+        arguments = json.loads(raw)
+        if sys.argv[2] != "list_roblox_studios" and "studio_id" not in arguments:
+            for attempt in range(15):  # fill in the open Studio's id
+                send({"jsonrpc": "2.0", "id": 100 + attempt, "method": "tools/call",
+                      "params": {"name": "list_roblox_studios", "arguments": {}}})
+                studios = json.loads(read(100 + attempt)["result"]["content"][0]["text"])["studios"]
+                if studios:
+                    arguments["studio_id"] = studios[0]["id"]
+                    break
+                time.sleep(2)
         send({
             "jsonrpc": "2.0", "id": 2, "method": "tools/call",
-            "params": {"name": sys.argv[2], "arguments": json.loads(raw)},
+            "params": {"name": sys.argv[2], "arguments": arguments},
         })
-        print(json.dumps(read(2).get("result") or read(2), indent=1)[:20000])
+        result = read(2).get("result") or {}
+        texts = [item["text"] for item in result.get("content", []) if item.get("type") == "text"]
+        print("\n".join(texts)[:60000] if texts else json.dumps(result, indent=1)[:20000])
     proc.stdin.close()
     try:
         proc.wait(timeout=5)

@@ -1,4 +1,5 @@
--- Night in Blackwood: cold moon through cloud, heavy low fog, restrained colour.
+-- Night in Blackwood: cold moon through cloud, pale moonlit mist so trees read as dark shapes
+-- against it, warm man-made light only where people were.
 local Lighting = game:GetService("Lighting")
 for _, child in Lighting:GetChildren() do
 	if child:IsA("PostEffect") or child:IsA("Atmosphere") or child:IsA("Sky") then
@@ -16,15 +17,15 @@ for _, try in {
 end
 Lighting.ClockTime = 23.4
 Lighting.GeographicLatitude = 22
-Lighting.Brightness = 3.0
-Lighting.Ambient = Color3.fromRGB(66, 80, 88)
-Lighting.OutdoorAmbient = Color3.fromRGB(112, 132, 146)
+Lighting.Brightness = 3.2
+Lighting.Ambient = Color3.fromRGB(76, 90, 100)
+Lighting.OutdoorAmbient = Color3.fromRGB(132, 152, 168)
 Lighting.ColorShift_Top = Color3.fromRGB(70, 90, 110)
 Lighting.ColorShift_Bottom = Color3.fromRGB(10, 14, 18)
-Lighting.EnvironmentDiffuseScale = 0.05
-Lighting.EnvironmentSpecularScale = 0.2
+Lighting.EnvironmentDiffuseScale = 0.25
+Lighting.EnvironmentSpecularScale = 0.4
 Lighting.ShadowSoftness = 0.35
-Lighting.ExposureCompensation = 1.35
+Lighting.ExposureCompensation = 1.5
 Lighting.GlobalShadows = true
 
 local function make(class, props, parent)
@@ -35,7 +36,7 @@ local function make(class, props, parent)
 	inst.Parent = parent or Lighting
 	return inst
 end
-make("Atmosphere", { Density = 0.36, Offset = 0, Color = Color3.fromRGB(84, 100, 106), Decay = Color3.fromRGB(34, 44, 50), Glare = 0, Haze = 1.7 })
+make("Atmosphere", { Density = 0.33, Offset = 0, Color = Color3.fromRGB(106, 124, 134), Decay = Color3.fromRGB(44, 56, 64), Glare = 0, Haze = 2.0 })
 make("Sky", { StarCount = 1800, MoonAngularSize = 9, SunAngularSize = 0, CelestialBodiesShown = true })
 make("ColorCorrectionEffect", { Contrast = 0.14, Saturation = -0.16, Brightness = 0.02, TintColor = Color3.fromRGB(214, 232, 238) })
 make("BloomEffect", { Intensity = 0.75, Size = 30, Threshold = 1.05 })
